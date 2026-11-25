@@ -41,7 +41,7 @@ const copy = new Map(Object.entries({
   'Spellbook': '法术书', 'More spells': '更多法术',
   wield: '持握', unwield: '放下武器', wear: '穿上', 'put on': '戴上', 'take off': '脱下', remove: '取下',
   drop: '丢下', quaff: '饮用', read: '阅读', evoke: '发动', quiver: '备弹', fire: '发射',
-  inscribe: '题记', 'memorise this spell': '记忆此法术',
+  inscribe: '题记', adjust: '调整物品快捷键', 'skill target': '设定技能目标', 'memorise this spell': '记忆此法术',
   'Camera & display': '视角与显示', 'Dungeon tilt': '地牢倾角', 'Dungeon zoom': '地牢缩放',
   'Corridor cutaways': '走廊矮墙', 'FPS counter': '帧率计数', 'World animation': '场景动画',
   'Line of sight fade': '视野渐变', 'Idle intensity': '待机动作幅度', 'Foliage sway': '植被摆动', 'Liquid motion': '液面波动',
@@ -151,7 +151,12 @@ export function offlineState(channel: 'Stable' | 'Trunk', ready: boolean, versio
 /** The raw action has already been parsed; preserve its printed key. */
 export function actionCopy(label: string, key: string | null): string {
   if (!isZh() || !key) return label
-  const verb = label.replace(`(${key})`, key).trim().toLowerCase()
+  const marker = `(${key})`
+  const at = label.indexOf(marker)
+  const before = at < 0 ? label : label.slice(0, at)
+  const after = at < 0 ? '' : label.slice(at + marker.length)
+  const inWord = /^[a-z]$/i.test(key) && (/[a-z]$/i.test(before) || /^[a-z]/i.test(after))
+  const verb = (before + (inWord ? key : '') + after).trim().toLowerCase()
   const zh = copy.get(verb)
   return zh ? `${zh} (${key})` : label
 }

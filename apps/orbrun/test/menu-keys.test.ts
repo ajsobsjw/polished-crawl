@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { initialState, reduce, MouseMode, MenuFlag, Keys, type ClientMessage, type GameState } from '@orbrun/webtiles'
 import { Overlays } from '../src/overlays'
+import { setLang } from '../src/i18n'
 import { deriveContext, type Context } from '../src/context'
 import { actionLabel, buttonAction, resolve, screenKey } from '../src/bindings'
 import useItem from './fixtures/menus/menu-use_item-1.json'
@@ -344,7 +345,26 @@ describe('a server menu on the keyboard', () => {
     expect(hovered()).toBe(0)
     expect(sent).toEqual([{ msg: 'menu_hover', hover: 0, mouse: false }])
   })
-    it('the cursor walks off the last row onto the more line\'s switches, and space fires the one it sits on', async () => {
+  it('renders Chinese shop rows and switches but sends the original key', async () => {
+    await setLang('zh')
+    try {
+      const { ov, st, host, sent, frame } = setup()
+      openShop(st)
+      frame()
+      expect(host.querySelector('.title')?.textContent).toContain('Bob的杂货店')
+      expect(host.querySelector('li')?.textContent).toMatch(/a -\s*30 金币\s+.*药水/)
+      expect(host.querySelector('.more')?.textContent).toContain('加入购物清单')
+      const switches = [...host.querySelectorAll<HTMLElement>('.more-hot')]
+      expect(switches.map(el => el.textContent)).toEqual(['[Esc] 退出', '[!] 购买|查看物品', '[/] 排序（默认）', '[Enter] 购买已标记物品'])
+      expect(ov.menuSwitches()[1]).toMatchObject({ key: '!', word: 'buy|examine items' })
+      sent.length = 0
+      switches[2].click()
+      expect(sent).toEqual([{ msg: 'input', text: '/' }])
+    } finally {
+      await setLang('en')
+    }
+  })
+  it('the cursor walks off the last row onto the more line\'s switches, and space fires the one it sits on', async () => {
     // ShopMenu::update_help prints [Esc] exit, [!] buy|examine items, [/] sort and [Enter] buy marked items
     const { ov, st, sent, frame, k, host, key } = setup()
     openShop(st)

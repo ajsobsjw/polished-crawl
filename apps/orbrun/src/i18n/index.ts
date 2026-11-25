@@ -1351,7 +1351,7 @@ export function hasUiLabel(text: string): boolean {
 }
 
 /** Menu-footer nav keyhelp: a closed vocabulary, applied word-wise. */
-const SHOP_SORT_ZH: Record<string, string> = { type: '类型', price: '价格', name: '名称' }
+const SHOP_SORT_ZH: Record<string, string> = { type: '类型', price: '价格', name: '名称', default: '默认' }
 const SPELL_MODE_ZH: Record<string, string> = {
   cast: '施法', memorise: '记忆', describe: '描述', hide: '隐藏', show: '显示', imbue: '灌注', adjust: '调整',
 }
@@ -1359,6 +1359,18 @@ const SPELL_HEAD_ZH: Record<string, string> = {
   Type: '学派', Failure: '失败率', Level: '等级', Power: '威力', Damage: '伤害', Range: '射程', Noise: '噪音',
 }
 const MORE_WORDS: Array<[RegExp, string]> = [
+  [/\bChoose to examine item\b/gi, '选择要查看的物品'],
+  [/\bchoose item\b/gi, '选择物品'],
+  [/\bdescribe selected\b/gi, '查看所选项'],
+  [/\bmark item for purchase\b/gi, '标记购买'],
+  [/\bput item on shopping list\b/gi, '加入购物清单'],
+  [/\bselect all\b(?! with)/gi, '全选'],
+  [/\bdeselect all\b/gi, '取消全选'],
+  [/\bdelete\b/gi, '删除'],
+  [/\bquaff\b/gi, '饮用'],
+  [/\bread\b/gi, '阅读'],
+  [/\bevoke\b/gi, '发动'],
+  [/\bmemorize\b/gi, '记忆'],
   [/\bbuy marked items\b/gi, '购买已标记物品'],
   [/\bbuy shopping list\b/gi, '购买购物清单'],
   [/\bselect gizmo to assemble\b/gi, '选择要组装的小装置'],
@@ -1395,8 +1407,6 @@ const MORE_WORDS: Array<[RegExp, string]> = [
   [/\bsell\b/gi, '出售'],
   [/\btoggle\b/gi, '切换'],
   [/\bletters toggle\b/gi, '字母切换'],
-  [/\bmark item for purchase\b/gi, '标记购买'],
-  [/\bput item on shopping list\b/gi, '加入购物清单'],
   [/\bsort\b/gi, '排序'],
   [/\bgold\b/gi, '金币'],
   [/\bitems\b/gi, '物品'],
@@ -1405,6 +1415,17 @@ const MORE_WORDS: Array<[RegExp, string]> = [
 
 export function tMore(text: string): string {
   if (lang !== 'zh' || !text) return text
+  // Work on visible runs only. Hotkey labels in brackets and tag names are not prose.
+  return text.split('\n').map(line => {
+    // Spell search prints the player's query as the final field on its line.
+    const matches = line.indexOf('Matches: ')
+    const source = matches < 0 ? line : line.slice(0, matches)
+    const query = matches < 0 ? '' : '匹配：' + line.slice(matches + 'Matches: '.length)
+    return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\])/i).map((run, i) => i % 2 ? run : localizeMoreRun(run)).join('') + query
+  }).join('\n')
+}
+
+function localizeMoreRun(text: string): string {
   const plain = text.replace(/<[^>]*>/g, '').trim()
   if (plain === '--more--') return text.replace('--more--', '--继续--')
   if (plain === '[Y]es or [N]o only, please.') {
@@ -1417,9 +1438,11 @@ export function tMore(text: string): string {
     })
     .replace(/\bHit any key to exit\b/gi, '按任意键退出')
     .replace(/\bPress any key to continue\b/gi, '按任意键继续')
-    .replace(/\bsort \((type|price|name)\)/gi, (_all, order: string) => `排序（${SHOP_SORT_ZH[order.toLowerCase()]}）`)
+    .replace(/\bsort \((type|price|name|default)\)/gi, (_all, order: string) => `排序（${SHOP_SORT_ZH[order.toLowerCase()]}）`)
+    .replace(/\bPurchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?/g,
+      (_all, list, gold, voucher) => `花费 ${gold} 金币购买${list ? '购物清单中的' : '所选'}物品吗？${voucher ? '这将使用购物券。' : ''}`)
+    .replace(/You don't have enough money\./g, '你的金币不足。')
     .replace(/\b(\d+) spells? hidden\b/gi, '已隐藏 $1 个法术')
-    .replace(/\bMatches:/g, '匹配：')
     .replace(/\bclear(?=\s*$)/g, '清除')
     .replace(/\bSearch for what\? \(regex\)/g, '搜索什么？（正则表达式）')
     .replace(/\b(?:Casting|Select a spell to cast) with Divine Exegesis: (\d+) MP available\b/g, '神谕阐释：可用 $1 点法力')
@@ -1438,8 +1461,8 @@ export function tMore(text: string): string {
 }
 
 function shopKind(kind: string): string {
-  const kinds: Record<string, string> = { 'General Store': '杂货店', 'Weapon Shop': '武器店', 'Armour Shop': '护甲店', 'Jewellery Shop': '首饰店', 'Wand Shop': '魔杖店', 'Book Shop': '书店', 'Food Shop': '食品店', 'Potion Shop': '药水店', 'Scroll Shop': '卷轴店' }
-  return kinds[kind] ?? t(kind)
+  const kinds: Record<string, string> = { 'General Store': '杂货店', Weapon: '武器店', Armour: '护甲店', Jewellery: '首饰店', Wand: '魔杖店', Book: '书店', Food: '食品店', 'Removed Food': '食品店', Potion: '药水店', Scroll: '卷轴店', 'Magic Scroll': '卷轴店', 'Antique Weapon': '古董武器店', 'Antique Armour': '古董护甲店', 'Assorted Antiques': '古董杂货店', Distillery: '药水店', Gadget: '道具店' }
+  return kinds[kind] ?? kinds[kind.replace(/ (?:Shoppe|Boutique|Emporium|Shop)$/, '')] ?? t(kind)
 }
 
 function translateRole(role: string): string {
@@ -1498,10 +1521,12 @@ export function tTitle(text: string): string {
   if (hydra) return `${NUM[hydra[1].toLowerCase()]}头九头蛇`
   const feat = featureName(plain)
   if (feat) return feat
-  const shop = /^Welcome to (.+?)[’']s (.+?)! What would you like(?: to do)?\?$/i.exec(plain)
+  const shop = /^Welcome to (.+?)[’']s (.+?)!(?: What would you like(?: to do)?\?)?$/i.exec(plain)
   if (shop) {
     return `欢迎光临${shop[1]}的${shopKind(shop[2])}！想买点什么？`
   }
+  const namedShop = /^Welcome to (.+)! What would you like(?: to do)?\?$/i.exec(plain)
+  if (namedShop) return `欢迎光临 ${namedShop[1]}！你想做什么？`
   const shoppingList = /^Shopping list: (\d+) items?, total cost (\d+) gold pieces?$/i.exec(plain)
   if (shoppingList) return `购物清单：${shoppingList[1]} 件物品，共 ${shoppingList[2]} 金币`
   // "Welcome, crawler the Minotaur. Please select your background."

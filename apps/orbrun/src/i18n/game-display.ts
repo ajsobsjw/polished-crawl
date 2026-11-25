@@ -1,5 +1,5 @@
 import { stripDcss } from '../game/dcss-colors'
-import { isZh, t, tItem, tTitle } from './index'
+import { isZh, t, tItem, tTitle, translatePlaceValue } from './index'
 import { translateBody } from './body'
 import { lookupProse, translateGodSection, zhDescribe } from './describe'
 import { isMutationMenu, localizeMutationDetail, translateMutationRow } from './mutations'
@@ -19,6 +19,19 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   const kind = tag ?? ''
   if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind)) return text
   const plain = stripDcss(text)
+  if (kind === 'shop' || kind === 'shopping_list') {
+    const stock = /^\s*(?:\S\s+[-+$]\s+)?(?:\[([^\]\n]+)\]\s*)?(\d+ gold)\s+(.+?)\s*$/.exec(plain)
+    if (stock) {
+      const item = stock[3].replace(/(?: \(unknown\))?(?: \(owned: \d+\))$/, '')
+      let shown = formattedLabel(text, visibleItemName, item)
+      shown = formattedLabel(shown, p => p.replace(' gold', ' 金币'), stock[2])
+      shown = formattedLabel(shown, () => '（未鉴定）', '(unknown)')
+      const owned = /\(owned: (\d+)\)$/.exec(stock[3])
+      if (owned) shown = formattedLabel(shown, () => `（已有 ${owned[1]} 件）`, owned[0])
+      if (stock[1]) shown = formattedLabel(shown, () => `[${translatePlaceValue(stock[1])}]`, `[${stock[1]}]`)
+      return shown
+    }
+  }
   if (kind === 'inventory' || kind === 'drop') {
     const heading = /^\s*(.+?)(?:\s+\(go to first with .+\))?\s*$/.exec(plain)?.[1]
     const label = heading && inventorySections.get(heading)

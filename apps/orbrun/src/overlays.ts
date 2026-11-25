@@ -27,7 +27,7 @@ import { glyph, glyphName } from './glyphs'
 import { packRows, packStrip, turnKeys, type PackStrip } from './pack-tabs'
 import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
-import { isZh, t, tTitle } from './i18n'
+import { isZh, t, tMore, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
 import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel, newgameTitle } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
@@ -489,7 +489,7 @@ function clickifyActions(text: string): string {
     .map((w) => {
       const a = parseActionWord(w)
       const attr = a.key ? ` data-hotkey="${escapeHtml(a.key)}"` : ''
-      return a.prefix + `<span${attr}>${escapeHtml(actionCopy(a.text, a.key))}</span>` + a.suffix
+      return (isZh() && a.prefix === 'or ' ? '或 ' : a.prefix) + `<span${attr}>${escapeHtml(actionCopy(a.text, a.key))}</span>` + (isZh() && a.suffix === '.' ? '。' : a.suffix)
     })
     .join(', ')
 }
@@ -1437,9 +1437,10 @@ export class Overlays {
       if (pct.length === 2) pct = ' ' + pct
     }
     shown = (shown || '').replace(/XXX/, pct)
-    more.innerHTML = formattedStringToHtml(shown)
+    more.classList.toggle('localized-more', isZh())
+    more.innerHTML = formattedStringToHtml(tMore(shown))
     more.classList.toggle('hidden', shown.length === 0)
-    if (menu === this.menuTop) this.markMoreSwitches(more, menu)
+    if (menu === this.menuTop) this.markMoreSwitches(more, menu, shown)
   }
 
   /**
@@ -1478,12 +1479,17 @@ export class Overlays {
    * is remeasured on every scroll, so the cursor's place in it is kept while
    * the menu stands.
    */
-  private markMoreSwitches(more: HTMLElement, menu: MenuState) {
+  private markMoreSwitches(more: HTMLElement, menu: MenuState, raw: string) {
     if (this.menuFooterOf !== menu) {
       this.menuFooterOf = menu
       this.menuFooterIndex = -1
     }
     this.menuFooter = this.hotSwitches(more)
+    const original = parseMoreSwitches(formattedStringToText(raw))
+    if (original.length === this.menuFooter.length && original.every((sw, i) => sw.key === this.menuFooter[i].key)) {
+      // Preserve semantic labels used by the controls; the DOM supplies the visible copy and colours.
+      this.menuFooter.forEach((sw, i) => { sw.label = original[i].label })
+    }
     if (this.menuFooterIndex >= this.menuFooter.length) this.menuFooterIndex = -1
     this.paintFooter()
   }

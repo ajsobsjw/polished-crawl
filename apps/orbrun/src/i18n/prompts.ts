@@ -1,4 +1,4 @@
-import { isZh, t, tTitle } from './index'
+import { isZh, t, tItem, tTitle } from './index'
 
 const labels = new Map([
   ['Yes', '是'], ['No', '否'], ['Cancel', '取消'], ['Confirm', '确认'],
@@ -118,9 +118,11 @@ export function promptText(text: string): string {
   const exact = labels.get(text)
   if (exact) return exact
   const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text)
-  if (suffix) return promptText(suffix[1]) + suffix[2]
-  const purchase = /^Purchase items for (\d+) gold\?$/.exec(text)
-  if (purchase) return `花费 ${purchase[1]} 金币购买这些物品吗？`
+  if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
+  const purchase = /^Purchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?$/.exec(text)
+  if (purchase) return `花费 ${purchase[2]} 金币购买${purchase[1] ? '购物清单中的' : '所选'}物品吗？${purchase[3] ? '这将使用购物券。' : ''}`
+  const travel = /^Travel to: (.+)\nYou cannot afford this item; travel there anyway\?$/.exec(text)
+  if (travel) return `前往：${tItem(travel[1])}\n金币不足，仍要前往吗？`
   const memorise = /^Memorise (.+?), consuming (\d+) spell levels? and leaving (\d+)\?$/.exec(text)
   if (memorise) return `要记忆${t(memorise[1])}吗？将消耗 ${memorise[2]} 个法术等级，剩余 ${memorise[3]} 个。`
   const forget = /^Forget (.+?), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/.exec(text)

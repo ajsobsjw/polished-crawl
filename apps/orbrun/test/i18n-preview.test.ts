@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
-import { setLang } from '../src/i18n'
+import { setLang, tMore } from '../src/i18n'
 import { choiceLabel, describeDisplay, menuLabel, newgameTitle } from '../src/i18n/game-display'
 import { gameChoice, offlineState, shellText } from '../src/i18n/shell'
 import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
@@ -11,6 +11,19 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('keeps shop metadata, unidentified labels, and the literal spell search intact', async () => {
+    const stock = '<red>b $ </red><lightgrey>[Orc:2]  23 gold  a scroll labelled IBITAO DEOCH (unknown) (owned: 2)</lightgrey>'
+    const footer = 'Matches: <w>read|buy</w>\n[<w>Ctrl-F</w>] search'
+    const purchase = 'Purchase items in shopping list for 23 gold? This will use your shop voucher. (y/N)'
+    await setLang('zh')
+    expect(menuLabel(stock, '', 'shop')).toMatch(/^<red>b \$ <\/red><lightgrey>\[[^\]]+:2\]  23 金币 {2}.*IBITAO DEOCH.*（未鉴定）.*（已有 2 件）<\/lightgrey>$/)
+    expect(tMore(footer)).toBe('匹配：<w>read|buy</w>\n[<w>Ctrl-F</w>] 搜索')
+    expect(promptText(purchase)).toBe('花费 23 金币购买购物清单中的物品吗？这将使用购物券。 (y/N)')
+    await setLang('en')
+    expect(menuLabel(stock, '', 'shop')).toBe(stock)
+    expect(tMore(footer)).toBe(footer)
+    expect(promptText(purchase)).toBe(purchase)
+  })
   it('fits full-width characters in a coloured grid without splitting them', () => {
     const row = [{ text: '护甲:7', fg: 6 }]
     expect(rowLength(row)).toBe(6)

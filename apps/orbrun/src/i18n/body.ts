@@ -316,6 +316,11 @@ export function translateBody(body: string): string {
   body = body.split(/(\n[ \t]*\n)/).map((block, i) => {
     if (i % 2) return block
     const plain = stripTags(block).trim()
+    const noTargets = translateSpellNoEffect(plain.replace(/\s+/g, ' '))
+    if (noTargets) {
+      const outerColor = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(block)
+      return outerColor ? `${outerColor[1]}${noTargets}${outerColor[3]}` : noTargets
+    }
     if (plain.startsWith('Miscasting this spell ') && plain.includes('\n')) {
       const detail = translateSpellDetail(plain.replace(/\s+/g, ' '))
       if (detail) {
@@ -496,8 +501,16 @@ function translateMiscast(tail: string): string | null {
   return `施法失误会造成魔法污染，并${alternatives ? '可能' : '额外'}${translated.join('，或')}。`
 }
 
+function translateSpellNoEffect(plain: string): string | null {
+  if (plain === "This spell would have no effect right now because you can't see any hostile targets that would be affected.")
+    return '目前看不到任何会受此法术影响的敌对目标，施放它不会产生效果。'
+  return null
+}
+
 function translateSpellDetail(line: string): string | null {
   const plain = stripTags(line).trim()
+  const noEffect = translateSpellNoEffect(plain)
+  if (noEffect) return noEffect
   if (/^You (?:aren't|are not) experienced enough to cast this spell\.$/.test(plain)) {
     return '你的经验等级不足，无法施放此法术。'
   }
