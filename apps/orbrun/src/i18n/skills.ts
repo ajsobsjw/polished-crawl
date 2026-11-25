@@ -1,0 +1,80 @@
+import { crtPlainText, type CrtHotkey } from '../crt-scrape'
+import { rowLength } from '../grid/rows'
+import { escapeHtml } from '../dom'
+import { isZh, t } from './index'
+
+const heads = new Map([['Skill', '技能'], ['Level', '等级'], ['Train', '训练'], ['Apt', '资质'], ['Cost', '消耗'], ['Target', '目标'], ['Progr', '进度'], ['Points', '点数'], ['New', '新']])
+const switches = new Map([
+  ['Help', '帮助'], ['set a skill target', '设定技能目标'], ['clear selected target', '清除选中目标'], ['clear all targets', '清除所有目标'],
+  ['Skill descriptions', '技能说明'], ['skill descriptions', '技能说明'], ['Return to skill selection', '返回技能选择'],
+  ['auto', '自动'], ['manual', '手动'], ['mode', '模式'], ['useful', '有用'], ['all', '全部'], ['skills', '技能'],
+  ['training', '训练'], ['cost', '消耗'], ['targets', '目标'], ['progress', '进度'], ['points', '点数'], ['new level', '新等级'], ['base', '基础'], ['modified', '修正'],
+])
+const help = new Map([
+  ['You have gained great experience. Select the skills to train.', '你获得了大量经验。请选择要训练的技能。'],
+  ['Press the letter of a skill to read its description.', '按对应的字母查看技能说明。'],
+  ['Press the letter of a skill to set its target.', '按对应的字母设定技能目标。'],
+  ['Press the letter of a skill to clear its target.', '按对应的字母清除技能目标。'],
+  ['Press ? for a general explanation of skilling and the various toggles.', '按 ? 查看技能训练和切换选项的说明。'],
+  ['The species aptitude is in white.', '物种资质以白色显示。'],
+  ['The relative cost of raising each skill is in cyan.', '提高各项技能的相对消耗以青色显示。'],
+  ['The current training targets, if any.', '已设定的技能训练目标。'],
+  ["Press the letter of a skill to choose whether you want to practise it. Skills marked with '-' will not be trained.", '按对应的字母选择是否练习该技能。标有「-」的技能不会被训练。'],
+  ['The percentage of the progress done before reaching next level is in cyan.', '以青色显示升到下一级所需进度的完成百分比。'],
+  ['Bonus from skill manuals is in red.', '技能手册的加成以红色显示。'],
+  ['Your training target must be 27 or below!', '训练目标不得超过 27！'],
+  ['You need to enable at least one skill.', '你必须启用至少一项技能。'],
+  ['Press the letter of a skill to cycle between disabled (-), enabled (+) and focused (*). Focused skills train twice as fast relative to others.', '按对应的字母在停用（-）、启用（+）和专注（*）之间切换。专注技能的训练速度是其他技能的两倍。'],
+])
+
+const fit = (zh: string, width: number): string | null => {
+  const padding = width - rowLength([{ text: zh }])
+  return padding < 0 ? null : zh + ' '.repeat(padding)
+}
+
+/** Work on display HTML only; live hotkeys remain based on the untouched CRT. */
+export function skillLine(html: string, keys: CrtHotkey[]): string {
+  if (!isZh() || !html) return html
+  const plain = crtPlainText(html)
+  const rows = keys.filter(key => key.kind === 'row')
+  if (rows.length) {
+    let out = html
+    for (const { label } of rows) {
+      const zh = t(label)
+      if (zh === label) continue
+      let done = false
+      const pattern = new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( *)')
+      out = out.split(/(<[^>]+>)/).map((run, i) => i % 2 || done ? run : run.replace(pattern, full => {
+        const display = fit(zh, full.length)
+        if (display === null) return full
+        done = true
+        return escapeHtml(display)
+      })).join('')
+    }
+    return out
+  }
+  if (/\bSkill\s{2,}Level\b/.test(plain)) return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/\b(Skill|Level|Train|Apt|Cost|Target|Progr|Points|New)( *)/g, (full, word: string) => fit(heads.get(word)!, full.length) ?? (word === 'Apt' ? '资' + ' '.repeat(full.length - 2) : full))).join('')
+  // Distributed training has read-only rows with a training sign but no
+  // letter, so the hotkey scraper intentionally does not return these rows.
+  if (!keys.length && /(?:^|\s)[+*-]\s+.+?\s{2,}\d+\.\d+/.test(plain)) {
+    return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/([+*-] )(\S(?:.*?\S)?)( {2,})(?=\d|$)/g, (full, sign: string, name: string, gap: string) => {
+      const zh = t(name.replace(/&amp;/g, '&'))
+      const fitted = zh === name ? null : fit(zh, name.replace(/&amp;/g, '&').length + gap.length)
+      return fitted === null ? full : sign + escapeHtml(fitted)
+    })).join('')
+  }
+  // Keep shortcut markers on their original character cells. Replace longer
+  // footer prose only in the last switch, where there is no next key to move.
+  if (keys.length) return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/\b(?:set a skill target|clear selected target|clear all targets|Return to skill selection|[Ss]kill descriptions|Help|auto|manual|mode|useful|all|skills|training|cost|targets|progress|points|new level|base|modified)\b( *)/g,
+    (full, gap: string, offset: number) => {
+      const zh = switches.get(full.trimEnd())!
+      return fit(zh, full.length) ?? (keys.length === 1 && offset + full.length === run.length ? zh + gap : full)
+    })).join('')
+  const text = plain.trim()
+  const zh = help.get(text) ?? t(text)
+  if (zh === text) return html
+  // These explanatory lines have no controls. Use the line's leading colour
+  // if the source puts a separately coloured word in the middle of a sentence.
+  const first = /^(\s*)(<span\b[^>]*>)?/i.exec(html)!
+  return first[1] + (first[2] ? first[2] + escapeHtml(zh) + '</span>' : escapeHtml(zh))
+}

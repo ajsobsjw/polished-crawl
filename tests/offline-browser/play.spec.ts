@@ -55,8 +55,11 @@ function positionSnapshot(page: Page) {
 }
 
 test('install, save, close every page, resume and start another profile offline', async ({ context, page, origin }, testInfo) => {
+  const zh = process.env.OFFLINE_TEST_ZH === '1'
+  const playOffline = zh ? '离线游玩' : 'Play Offline'
   await context.routeWebSocket(/^wss:/, ws => ws.send(JSON.stringify({ msg: 'lobby_complete' })))
   await context.route(/^https:\/\//, route => route.abort())
+  await context.addInitScript(lang => localStorage.setItem('polished-crawl:language', lang), zh ? 'zh' : 'en')
   await context.addInitScript(() => {
     window.observedPlayer = {}
     window.receivedMap = false
@@ -91,22 +94,34 @@ test('install, save, close every page, resume and start another profile offline'
   const engineRequests: string[] = []
   context.on('request', req => { if (req.url().includes('/engine/')) engineRequests.push(req.url()) })
   await page.goto(origin.url)
-  await expect(page.getByRole('button', { name: 'Play Offline' })).toBeVisible()
+  await expect(page.getByRole('button', { name: playOffline })).toBeVisible()
   expect(engineRequests).toEqual([])
-  await page.getByRole('button', { name: 'Play Offline' }).click()
+  await page.getByRole('button', { name: playOffline }).click()
   // Fixed generation through DCSS's normal per-profile RC setting.
   await page.evaluate(() => {
     for (const profile of ['player', 'anotherplayer']) localStorage.setItem('orbrun.offline.rc:' + profile, 'game_seed = 1')
   })
-  const channel = testInfo.project.name === 'firefox' ? 'Trunk' : 'Stable'
+  const channel = process.env.OFFLINE_TEST_CHANNEL === 'trunk' || testInfo.project.name === 'firefox' ? 'Trunk' : 'Stable'
+  const ready = zh ? new RegExp(`${channel === 'Trunk' ? '开发版' : '稳定版'} · 离线已就绪`) : new RegExp(channel + ' · Ready offline')
   const install = page.locator('[data-focus="install:' + channel.toLowerCase() + '"]')
   await expect(install).toContainText('MiB', { timeout: 20000 })
   await install.click()
-  await expect(page.getByText(new RegExp(channel + ' · Ready offline'))).toBeVisible({ timeout: 60000 })
+  await expect(page.getByText(ready)).toBeVisible({ timeout: 60000 })
   await page.screenshot({ path: testInfo.outputPath('offline-ready.png') })
   const game = page.locator('[data-focus^="play:offline-"]').first()
   await game.click()
   await finishCreation(page)
+  await page.keyboard.press('m')
+  const skills = page.locator('.crt-line').filter({ hasText: zh ? /格斗/ : /Fighting/ }).first()
+  await expect(skills).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(skills).toBeHidden()
+  await page.keyboard.press('Control+p')
+  const history = page.locator('.type-formatted-scroller')
+  await expect(history).toBeVisible()
+  if (zh) await expect(history).toContainText('消息历史')
+  await page.keyboard.press('Escape')
+  await expect(history).toBeHidden()
   if (testInfo.project.name === 'chromium') {
     const competing = await context.newPage()
     await competing.goto(page.url())
@@ -129,14 +144,15 @@ test('install, save, close every page, resume and start another profile offline'
   expect(saved.turn).toBeGreaterThan(0)
   expect(new Set(saved.area).size).toBeGreaterThan(1)
   await page.keyboard.press('Shift+S')
+  await expect(page.locator('.prompt-card')).toContainText(zh ? '保存游戏并退出吗？' : 'Save game and exit?')
   await page.keyboard.press('y')
   await expect(page.locator('.polished-home')).toBeVisible({ timeout: 15000 })
   await page.close()
   origin.disconnect()
   const reopened = await context.newPage()
   await reopened.goto(origin.url)
-  await reopened.getByRole('button', { name: 'Play Offline' }).click()
-  await expect(reopened.getByText(new RegExp(channel + ' · Ready offline'))).toBeVisible()
+  await reopened.getByRole('button', { name: playOffline }).click()
+  await expect(reopened.getByText(ready)).toBeVisible()
   await reopened.locator('[data-focus^="play:offline-"]').first().click()
   await expect.poll(() => positionSnapshot(reopened)).toEqual(saved)
   await reopened.keyboard.press('.')
@@ -149,7 +165,7 @@ test('install, save, close every page, resume and start another profile offline'
   await reopened.keyboard.press('y')
   await expect(reopened.locator('.polished-home')).toBeVisible()
   await reopened.locator('[data-focus="account"]').click()
-  await reopened.getByRole('button', { name: /Add an offline account/ }).click()
+  await reopened.getByRole('button', { name: zh ? /添加本地档案/ : /Add an offline account/ }).click()
   await reopened.locator('input').filter({ visible: true }).first().fill('AnotherPlayer')
   await reopened.locator('input').filter({ visible: true }).first().press('Enter')
   await reopened.locator('[data-focus^="play:offline-"]').first().click()

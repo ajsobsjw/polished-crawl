@@ -5,6 +5,7 @@ import { Overlays } from '../src/overlays'
 import { deriveContext, type Context } from '../src/context'
 import { bindingTable, actionLabel, buttonAction, resolve, screenKey, type Action } from '../src/bindings'
 import { isTextEntry } from '../src/keys'
+import { setLang } from '../src/i18n'
 import skills from './fixtures/skills-crt.json'
 
 /**
@@ -342,6 +343,23 @@ describe('skills screen (crt menu)', () => {
 })
 
 describe('prompt card', () => {
+  it('shows a translated confirmation while sending the original answer keys', async () => {
+    await setLang('zh')
+    try {
+      const { st, sent, host, frame, press } = setup()
+      reduce(st, { msg: 'msgs', messages: [{ text: 'Really attack? (y/N)', channel: 2 }] })
+      reduce(st, { msg: 'input_mode', mode: MouseMode.YESNO })
+      const ctx = frame()
+      expect(ctx.prompt?.text).toBe('Really attack? (y/N)')
+      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('确定要攻击吗？ (y/N)')
+      expect([...host.querySelectorAll('.prompt-card .chip .label')].map(el => el.textContent)).toEqual(['是', '否'])
+      press('B', ctx)
+      expect(sent).toEqual([{ msg: 'input', text: 'N' }])
+    } finally {
+      await setLang('en')
+    }
+  })
+
   it("yes/no: A is Yes and B is No whatever the default, with no cursor; the keyboard's Enter and Space are crawl's default, Escape is No", () => {
     const { st, sent, frame, host, key, press } = setup()
     reduce(st, { msg: 'msgs', messages: [{ text: 'Really attack? (y/N)', channel: 2 }] })
@@ -1243,6 +1261,37 @@ describe('scroller popups with unprinted keys', () => {
     reduce(st, { msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: '', text: 'You hit the rat.' })
     const ctx = frame()
     expect(ctx.popupActions).toEqual([])
+  })
+
+  it('localizes the untagged message history after a state update', async () => {
+    await setLang('zh')
+    try {
+      const { st, frame, host } = setup()
+      reduce(st, { msg: 'ui-push', type: 'formatted-scroller', start_at_end: true, text: ' <red>You feel a surge of power!<lightgrey>' })
+      frame()
+      expect(host.querySelector('.type-formatted-scroller .header')?.textContent).toContain('消息历史')
+      expect(host.querySelector('.type-formatted-scroller .body .fg4')?.textContent).toMatch(/\p{Script=Han}/u)
+      reduce(st, { msg: 'ui-state', text: '_<cyan>Press: ? - help, Dir - move target<lightgrey>' })
+      frame()
+      expect(host.querySelector('.type-formatted-scroller .body')?.textContent).toContain('_按键：? - 帮助，方向键 - 移动准星')
+    } finally {
+      await setLang('en')
+    }
+  })
+
+  it('does not pass startup logs or player notes through the message translator', async () => {
+    await setLang('zh')
+    try {
+      for (const meta of [{ title: 'Initialization log:' }, { tag: 'notes', start_at_end: true }]) {
+        const { st, frame, host } = setup()
+        reduce(st, { msg: 'ui-push', type: 'formatted-scroller', ...meta, text: 'You feel a surge of power!' })
+        frame()
+        expect(host.querySelector('.type-formatted-scroller .body')?.textContent).toContain('You feel a surge of power!')
+        expect(host.querySelector('.type-formatted-scroller')?.textContent).not.toContain('消息历史')
+      }
+    } finally {
+      await setLang('en')
+    }
   })
 })
 

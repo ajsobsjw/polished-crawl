@@ -33,6 +33,9 @@ import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, go
 import { actionCopy, shellText } from './i18n/shell'
 import { spellSchools } from './i18n/titles'
 import { rowLength } from './grid/rows'
+import { translateMessageHistory } from './i18n/messages'
+import { promptText } from './i18n/prompts'
+import { skillLine } from './i18n/skills'
 import { attachSwipe } from './swipe'
 import { TabLean } from './tab-lean'
 import { WindowTransitions } from './ui-motion'
@@ -2044,12 +2047,13 @@ export class Overlays {
       case 'formatted-scroller': {
         // the character overview (`%`, output.cc `print_overview_screen`) is "resists": styles.css dims the world behind it
         if (str('tag')) el.dataset.tag = str('tag')
-        header(str('title'))
+        const history = /^(messages|message_history)$/.test(str('tag')) || (!str('tag') && !!d.start_at_end && !str('title'))
+        header(history && isZh() ? '消息历史' : formattedLabel(str('title')))
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
         el.append(h('div', { class: 'body', html: str('tag') === 'resists'
-          ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text)) : formattedStringToHtml(text) }))
-        if (str('more')) el.append(h('div', { class: 'more', html: formattedStringToHtml(str('more')) }))
+          ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text)) : formattedStringToHtml(history ? translateMessageHistory(text) : text) }))
+        if (str('more')) el.append(h('div', { class: 'more', html: formattedStringToHtml(history ? formattedLabel(str('more'), promptText) : str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
         actions(scrollerActions(str('tag'), text, str('text')), false)
@@ -2458,7 +2462,7 @@ export class Overlays {
       if (layout.font) pre.style.fontSize = layout.font + 'px'
     }
     const hotkeys = scrapeCrt(tag, lines)
-    const els = lines.map((l, i) => h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: l || ' ' }))
+    const els = lines.map((l, i) => h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: (tag === 'skills' && isZh() ? skillLine(l, hotkeys.filter(key => key.line === i)) : l) || ' ' }))
     pre.append(...els)
     if (!top) return pre
     this.crtFooter = hotkeys.filter((hk) => hk.kind === 'footer' && els[hk.line]).map((hk) => ({ sw: printedSwitch(hk.key, hk.label), root: els[hk.line], start: hk.col, end: hk.col + hk.len }))
@@ -2472,7 +2476,7 @@ export class Overlays {
     for (const hk of hotkeys) {
       const line = els[hk.line]
       if (!line) continue
-      const marker = h('span', { class: 'crt-hot ' + hk.kind, style: { left: hk.col + 'ch', width: hk.len + 'ch' }, title: hk.label })
+      const marker = h('span', { class: 'crt-hot ' + hk.kind, style: { left: hk.col + 'ch', width: hk.len + 'ch' }, title: tag === 'skills' ? t(hk.label) : hk.label })
       const send = () => this.hooks.send(cm.input(hk.key))
       line.append(marker)
       // rows sit in the screen's columns; footer switches get columns of their own so a
@@ -2631,13 +2635,13 @@ export class Overlays {
     const padKind = this.hooks.padKind?.() ?? 'xbox'
     const pad = device === 'pad'
     const el = h('div', { class: 'prompt-card' + (pad ? '' : ' kbd'), 'data-client': '1' })
-    if (text && lead === null) el.append(h('div', { class: 'text' }, text))
+    if (text && lead === null) el.append(h('div', { class: 'text' }, promptText(text)))
     if (letters) {
       this.letterGrid(el, letters, chips)
     } else {
       this.promptFocusOpts = { wrap: true, linear: true }
       const rowEl = h('div', { class: 'chips' })
-      if (lead) rowEl.append(h('span', { class: 'lead' }, lead))
+      if (lead) rowEl.append(h('span', { class: 'lead' }, promptText(lead)))
       chips.forEach((c, i) => {
         const b = buttons.get(c.hotkey)
         const keyName = c.hotkey === '\t' ? 'Tab' : c.hotkey === '\r' ? 'Enter' : c.hotkey
@@ -2647,7 +2651,7 @@ export class Overlays {
         // the keyboard's Enter is crawl's default answer: the chip it takes says so
         if (!pad && c.hotkey === dflt) caps.push(h('kbd', { class: 'default' }, 'Enter'))
         const title = pad ? (b ? glyphName(b, padKind) : c.label) : 'Press ' + keyName + (c.hotkey === dflt ? ' or Enter' : '')
-        const chip = h('span', { class: 'chip' + (b ? ' ' + b : '') + (c.hotkey === dflt ? ' default' : ''), title }, ...caps, h('span', { class: 'label' }, c.label))
+        const chip = h('span', { class: 'chip' + (b ? ' ' + b : '') + (c.hotkey === dflt ? ' default' : ''), title }, ...caps, h('span', { class: 'label' }, promptText(c.label)))
         chip.addEventListener('click', c.send)
         rowEl.append(chip)
         // a yes/no's answers are on A and B, not under a cursor
@@ -2932,11 +2936,11 @@ export class Overlays {
     // skill-menu.cc read_skill_target asks "Enter a skill target for Fighting: ": the skill stands out, the colon goes
     const skill = ti.tag === 'skill_target' ? /^Enter a skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
     const header = skill
-      ? h('div', { class: 'header' }, h('span', { class: 'what' }, 'Skill target'), h('span', { class: 'skill' }, skill[1]))
+      ? h('div', { class: 'header' }, h('span', { class: 'what' }, isZh() ? '技能目标' : 'Skill target'), h('span', { class: 'skill' }, t(skill[1])))
       : h('div', { class: 'header', html: formattedStringToHtml(formattedLabel(ti.prompt || 'Input here (ESC to cancel): ')) })
     el.append(header, h('div', { class: 'body' }, input))
     // the keys, for a keyboard: the pad's keyboard brings its own line, and stands this one down (styles.css)
-    if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), ' set'), h('span', null, h('b', null, '-'), ' clear'), h('span', null, h('b', null, 'Esc'), ' cancel')))
+    if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), isZh() ? ' 设定' : ' set'), h('span', null, h('b', null, '-'), isZh() ? ' 清除' : ' clear'), h('span', null, h('b', null, 'Esc'), isZh() ? ' 取消' : ' cancel')))
     this.wireInput(input, ti, true)
     return el
   }

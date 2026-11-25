@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { stripDcss } from '../src/game/dcss-colors'
 import { setLang } from '../src/i18n'
@@ -12,6 +12,7 @@ type Clip = { version: string; initial: Message[]; frames: { messages: Message[]
 it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message coverage', async () => {
   const dir = new URL('../public/menu/clips/', import.meta.url)
   const seen = new Map<string, boolean>()
+  const byChannel = new Map<number, Map<string, boolean>>()
   const builds = new Set<string>()
   let clips = 0
   await setLang('zh')
@@ -29,6 +30,9 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
           const zh = gameMessageText(text, channel)
           const hit = zh !== text && /\p{Script=Han}/u.test(zh)
           seen.set(source, (seen.get(source) ?? true) && hit)
+          const entries = byChannel.get(channel!) ?? new Map<string, boolean>()
+          entries.set(source, (entries.get(source) ?? true) && hit)
+          byChannel.set(channel!, entries)
         }
       }
     }
@@ -36,7 +40,11 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
     await setLang('en')
   }
   const misses = [...seen].filter(([, hit]) => !hit).map(([source]) => source)
+  if (process.env.I18N_MISSES_OUT) writeFileSync(process.env.I18N_MISSES_OUT, JSON.stringify(misses, null, 2) + '\n')
   expect(seen.size).toBeGreaterThan(0)
   console.info({ clips, builds: builds.size, translated: seen.size - misses.length, distinct: seen.size,
     percent: (100 * (seen.size - misses.length) / seen.size).toFixed(1), exampleMisses: misses.slice(0, 16) })
+  console.info('replay coverage by channel', [...byChannel].sort(([a], [b]) => a - b).map(([channel, entries]) => ({
+    channel, translated: [...entries.values()].filter(Boolean).length, distinct: entries.size,
+  })))
 })

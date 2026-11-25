@@ -3,7 +3,10 @@ import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang } from '../src/i18n'
 import { describeDisplay, menuLabel } from '../src/i18n/game-display'
 import { gameChoice, offlineState, shellText } from '../src/i18n/shell'
-import { gameMessageText } from '../src/i18n/messages'
+import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
+import { skillLine } from '../src/i18n/skills'
+import { crtPlainText, scrapeCrt } from '../src/crt-scrape'
+import { promptText } from '../src/i18n/prompts'
 
 afterEach(() => setLang('en'))
 
@@ -47,5 +50,34 @@ describe('Chinese preview', () => {
     expect(gameMessageText(line)).toBe(line)
     await setLang('en')
     expect(gameMessageText(line, 0)).toBe(line)
+  })
+
+  it('shows the same translations in history, without changing row count, prefix or colour', async () => {
+    const raw = '<darkgrey>_<red>You feel a surge of power!<lightgrey>\n <cyan>Press: ? - help, Dir - move target<lightgrey>'
+    await setLang('zh')
+    const [first, second] = translateMessageHistory(raw).split('\n')
+    expect(first).toMatch(/^<darkgrey>_<red>\p{Script=Han}+.*<lightgrey>$/u)
+    expect(second).toBe(' <cyan>按键：? - 帮助，方向键 - 移动准星<lightgrey>')
+    await setLang('en')
+    expect(translateMessageHistory(raw)).toBe(raw)
+  })
+
+  it('keeps the highlighted health and original hit chance in targeting copy', async () => {
+    const raw = '<cyan>Aim: <lightgrey>an iron dragon (<yellow>moderately wounded<lightgrey>, 91% to hit)<lightgrey>'
+    await setLang('zh')
+    const shown = gameMessageText(raw, 2)
+    expect(shown).toMatch(/^<cyan>瞄准： <lightgrey>[^<]+（<yellow>[^<]+<lightgrey>，命中率 91%）<lightgrey>$/u)
+    expect(shown).not.toContain('wounded')
+  })
+
+  it('preserves both skill shortcuts and display-cell positions and leaves prompt keys visible', async () => {
+    const raw = '  <span class="fg8">a - Fighting         0.0   </span><span class="fg15">-2    </span><span class="fg7">f + Spellcasting     3.4</span>'
+    const keys = scrapeCrt('skills', [raw])
+    await setLang('zh')
+    const display = skillLine(raw, keys)
+    const text = crtPlainText(display)
+    expect(text).toMatch(/a - \p{Script=Han}+.*f \+ \p{Script=Han}+/u)
+    expect(rowLength([{ text: text.slice(0, text.indexOf('f +')) }])).toBe(keys[1].col)
+    expect(promptText('Really attack? (y/N)')).toBe('确定要攻击吗？ (y/N)')
   })
 })

@@ -18,6 +18,28 @@ requires a changed output containing Han characters; that does not verify
 translation quality. The first run measured **2,651 / 4,575 (57.9%)** across
 37 clips and five builds. These builds are not the current engine pins.
 
+The skills, targeting/confirmation, history and combat/exploration pass
+raised the observed message hit rate to **3,924 / 4,575 (85.8%)**. This is
+not the release coverage: 651 sampled strings still miss, and the hit
+criterion allows a translated label with an untranslated body. Set
+`I18N_MISSES_OUT` to write the misses as JSON; the audit also prints channel
+breakdowns. Both pinned `mpr.h` files agree on the channel numbering, and
+both `message.cc` files distinguish normal history (starts at the end) from
+the startup log (titled, not flagged to start at the end).
+
+Run the existing offline browser workflow with `OFFLINE_TEST_ZH=1` to
+exercise installation, basic skills and history display, and save/resume
+using Chinese selectors. Its ordinary mode explicitly uses English. With
+the pinned hosted engine binaries staged and checksums verified, these
+checks passed in desktop Chromium for both engines and both languages,
+and in a 390px touch viewport for Trunk in Chinese. `OFFLINE_TEST_CHANNEL=trunk`
+selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
+Neither mode by itself audits the full skills, targeting, history or gameplay
+message corpus. The two pin source trees contain 3,714 and 3,791 direct
+message-emitter call-site matches respectively; those raw counts include
+non-translatable branches and omit other output paths, so they are not a
+coverage denominator. The eligible pin-specific message inventory remains open.
+
 ### Pinned description catalogues
 
 | Description catalogue | Stable `1eebc1a289` | Trunk `5324288027` |

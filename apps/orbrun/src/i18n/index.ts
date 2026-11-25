@@ -134,9 +134,11 @@ const STATUS_WORDS: Record<string, string> = {
   'quivering stones': '备有石头', 'fleeing': '逃跑中', 'confused': '混乱',
   'invulnerable': '无敌', 'invisible': '隐形', 'berserk': '狂暴',
   'ally target': '盟友目标', 'summoned': '召唤物', 'friendly': '友好',
+  'will become unable to see you': '将无法看见你', 'catching its breath': '正在喘息',
+  'magical condensation': '魔法凝结', 'black smoke': '黑烟', 'umbra': '幽影',
 }
 
-function translateStatusWord(word: string): string {
+export function translateStatusWord(word: string): string {
   const w = word.trim()
   const direct = STATUS_WORDS[w.toLowerCase()]
   if (direct) return direct
@@ -144,6 +146,10 @@ function translateStatusWord(word: string): string {
   if (hit) return `命中率 ${hit[1]}%`
   const affect = /^chance to affect:\s*(\d+)%$/i.exec(w)
   if (affect) return `影响几率 ${affect[1]}%`
+  const pacify = /^chance to pacify:\s*(\d+)%$/i.exec(w)
+  if (pacify) return `安抚几率 ${pacify[1]}%`
+  const space = /^empty space bonus: (\d+\/\d+)$/.exec(w)
+  if (space) return `空地加成：${space[1]}`
   return w
 }
 
@@ -204,6 +210,23 @@ function translateCapture(raw: string): string {
     }
   }
   const noArticle = trimmed.replace(/^(?:a|an|the|some)\s+/i, '')
+  const dancing = /^dancing (\+\d+ .+)$/i.exec(noArticle)
+  if (dancing) {
+    const weapon = translateItem(matcher, dancing[1])
+    if (weapon && weapon !== dancing[1]) return `舞动的${weapon}`
+  }
+  const derivative = /^(.+?) (simulacrum|corpse|zombie|skeleton|spectre)$/i.exec(noArticle)
+  if (derivative) {
+    const base = translateCapture(derivative[1])
+    if (base !== derivative[1]) {
+      const form = derivative[2].toLowerCase()
+      if (form === 'simulacrum') return `${base}的冰雕复制体`
+      if (form === 'corpse') return `${base}的尸体`
+      if (form === 'zombie') return `${base}僵尸`
+      if (form === 'skeleton') return `${base}骷髅`
+      return `${base}的幽魂`
+    }
+  }
   // Dungeon features ("a stone staircase leading down") have their own grammar.
   const feat = featureName(trimmed)
   if (feat && feat !== trimmed) return feat
@@ -242,6 +265,7 @@ const VERB_ZH: Record<string, string> = {
   nibbles: '轻咬了', nibble: '轻咬了', blasts: '轰击了', blast: '轰击了',
   puncture: '刺穿了', punctures: '刺穿了', bash: '猛击了', bashes: '猛击了',
   'clumsily bash': '笨拙地撞击了', 'tail-slap': '用尾巴拍击了', 'tail-slaps': '用尾巴拍击了',
+  burn: '灼烧了', burns: '灼烧了', shock: '电击了', shocks: '电击了', melt: '熔化了', melts: '熔化了',
   'tentacle-slap': '用触手拍击了', 'tentacle-slaps': '用触手拍击了',
   touches: '触碰了', touch: '触碰了',
   carve: '砍进了', dice: '切碎了', slice: '切割了', fracture: '击裂了', shave: '削伤了',
@@ -250,6 +274,75 @@ const VERB_ZH: Record<string, string> = {
   mangle: '撕烂了', eviscerate: '剖开了', batter: '猛击了', pummel: '连击了',
   squash: '压扁了', beat: '殴打了',
 }
+
+const explorationCopy = new Map([
+  ['Your hands begin to glow red.', '你的双手开始泛起红光。'],
+  ['You hear a horrible gurgling sound!', '你听见一阵可怕的咕噜声！'],
+  ['You hear an angry squeal.', '你听见一声愤怒的尖叫。'],
+  ['You hear a faint skittering sound.', '你听见一阵微弱的窸窣声。'],
+  ['You hear a chilling moan.', '你听见一声令人胆寒的呻吟。'],
+  ['You hear a hideous shriek!', '你听见一声可怕的尖啸！'],
+  ['You hear a deafening roar!', '你听见一声震耳欲聋的咆哮！'],
+  ['You hear a trumpeting!', '你听见一声嘹亮的长鸣！'],
+  ['You hear some strange, mumbled words.', '你听见几句奇怪而含糊的话。'],
+  ['You hear the flapping of tiny wings.', '你听见细小翅膀拍打的声音。'],
+  ['You feel disoriented.', '你感到晕头转向。'],
+  ['You feel very sick.', '你感到很不舒服。'],
+  ['You are engulfed in whirling frost.', '你被翻腾的冰霜吞没了。'],
+  ['You are engulfed in poison gas.', '你被毒气吞没了。'],
+  ['You are engulfed in flames.', '你被火焰吞没了。'],
+  ['You are on fire!', '你身上着火了！'],
+  ['You are covered in liquid fire! Move or burn!', '你浑身沾满了液态火焰！快移动，不然会继续被灼烧！'],
+  ['You are knocked back by the blast.', '你被冲击波击退了。'],
+  ['You are knocked back.', '你被击退了。'],
+  ['You are yanked forward by the harpoon shot.', '你被射来的鱼叉猛地向前拽去。'],
+  ['You conjure some foxfire!', '你召唤出几簇狐火！'],
+  ['You fall into the shallow water.', '你跌入了浅水。'],
+  ['You fly downwards.', '你向下飞去。'],
+  ['Your life force feels restored.', '你感到生命力恢复了。'],
+  ['The ice statue glitters chillingly in the dim dungeon light.', '冰雕像在地牢幽暗的光线下闪着刺骨的寒光。'],
+  ['A torrent of water rises up through the elemental wellspring!', '一股激流从元素泉眼中涌出！'],
+  ['You reach down and open the door.', '你俯身打开了门。'],
+  ['You ignite the poison in your surroundings!', '你点燃了周围的毒素！'],
+  ['You start waiting.', '你开始等待。'],
+  ['You shout for attention!', '你大喊一声，引起注意！'],
+  ['Your pack is full.', '你的背包已满。'],
+  ['Something unseen opens the door.', '某个看不见的东西打开了门。'],
+  ['Deactivating autopickup; reactivate with Ctrl-A.', '已关闭自动拾取；按 Ctrl-A 重新启用。'],
+  ['You furiously retaliate!', '你愤怒地反击！'],
+  ['You float gracefully downwards.', '你轻盈地飘落下来。'],
+  ['You need to wait for the winds to calm down.', '你得等风势平息。'],
+  ['Your extra speed is starting to run out.', '你的加速效果即将结束。'],
+  ['With a horrendous wail, an alarm goes off!', '一阵刺耳的尖啸响起，警报触发了！'],
+])
+
+const combatEvents = new Map([
+  ['gestures.', '做了个手势。'], ['gestures at you.', '朝你做了个手势。'], ['casts a spell at you.', '对你施放了法术。'],
+  ['dissipates.', '消散了。'], ['is severely damaged.', '严重受损。'], ['is chilled terribly!', '受到了猛烈的冰寒冲击！'],
+  ['is engulfed in a cloud of scalding steam.', '被一团滚烫的蒸汽吞没了。'], ['seems to speed up.', '似乎加快了速度。'],
+  ['roars deafeningly!', '发出震耳欲聋的咆哮！'], ['roars!', '咆哮起来！'], ['barks!', '吠叫起来！'], ['convulses!', '抽搐起来！'],
+  ['draws vitality from your injuries!', '从你的伤口汲取生命力！'],
+  ['bursts into living lightning!', '化作一道活体闪电！'],
+  ['blinks!', '瞬移了！'],
+  ['flickers and vanishes for a moment.', '身影一闪，暂时消失了。'],
+  ['gestures wildly while chanting.', '一边吟唱，一边猛烈地挥动双手。'],
+  ['gurgles horribly!', '发出可怕的咕噜声！'],
+  ['falls from the air.', '从空中坠落了。'],
+  ['is moderately damaged.', '受到了中等程度的损伤。'],
+  ['is heavily damaged.', '受损严重。'],
+  ['is smitten.', '遭到神力打击。'],
+  ['is burned terribly!', '被严重灼伤了！'],
+  ['is shoved backwards!', '被推得向后退去！'],
+])
+
+const attackEffects = new Map([
+  ['The great blast of fire engulfs', '猛烈的焰爆吞没了'], ['The fireball engulfs', '火球吞没了'],
+  ['The fiery plasma hits', '炽热的等离子体击中了'], ['The living lightning misses', '活体闪电没能击中'],
+  ['The spray of metal splinters misses', '飞溅的金属碎片没能击中'],
+  ['The air twists around and strikes', '空气扭成涡流，击中了'],
+  ['The confined air twists around weakly and strikes', '受限的气流微弱地旋动，击中了'],
+  ['The open air twists around violently and strikes', '开阔处的气流猛烈地旋动，击中了'],
+])
 
 const combatVerbs = Object.keys(VERB_ZH).sort((a, b) => b.length - a.length).join('|')
 // Consume the article first so "The zap hits …" uses "zap" as the subject.
@@ -294,10 +387,11 @@ function combatBody(actor: string, target: string, verb: string, adverb: string 
   return body + (punct.includes('!') ? '！' : '。')
 }
 
-/** "Aim: a goblin, wielding a +0 dagger (moderately wounded, 100% to hit)". */function translateAimLine(plain: string): string | null {
-  const m = /^Aim:\s*(.+)$/.exec(plain)
+/** "Aim: a goblin, wielding a +0 dagger (moderately wounded, 100% to hit)". */
+export function translateAimLine(plain: string): string | null {
+  const m = /^(Aim|Confirm quaff):\s*(.+)$/.exec(plain)
   if (!m) return null
-  let core = m[1].trim()
+  let core = m[2].trim()
   let status: string[] = []
   const paren = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(core)
   if (paren) {
@@ -307,7 +401,7 @@ function combatBody(actor: string, target: string, verb: string, adverb: string 
   const parts = core.split(/,\s*/)
   const head = translateCapture(parts[0])
   const extras = parts.slice(1).map((p) => translateCapture(p))
-  let out = `瞄准：${head}${extras.length ? '，' + extras.join('，') : ''}`
+  let out = `${m[1] === 'Aim' ? '瞄准' : '确认饮用'}：${head}${extras.length ? '，' + extras.join('，') : ''}`
   const st = status.map(translateStatusWord)
   if (st.length) out += `（${st.join('，')}）`
   return out
@@ -336,14 +430,15 @@ function splitSentences(text: string): string[] {
   // so a sentence split across two lines is still translated as one unit.
   const flat = text.replace(/\n/g, ' ')
   const out: string[] = []
-  const re = /([.!?])\s+(?=[<A-Z0-9"“'])/g
+  const re = /[.!?]\s+(?=[<A-Z0-9"“'])|\sx\d+;\s+(?=[A-Z])/g
   let last = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(flat))) {
     // Keep the whitespace that follows the punctuation so joining untouched
     // English sentences cannot glue them together ("A.B").
-    out.push(flat.slice(last, m.index + m[0].length))
-    last = m.index + m[0].length
+    const end = m.index + m[0].length
+    out.push(m[0].startsWith(' x') ? flat.slice(last, flat.indexOf(';', m.index)) : flat.slice(last, end))
+    last = end
   }
   out.push(flat.slice(last))
   return out.filter((p) => p.length > 0)
@@ -351,6 +446,60 @@ function splitSentences(text: string): string[] {
 
 /** One attempt, no cache: used for a whole line and for each of its sentences. */
 function translateOne(text: string): string | null {
+  const line = text.trim()
+  const exact = explorationCopy.get(line)
+  if (exact) return exact
+  for (const [suffix, zh] of combatEvents) {
+    if (!line.endsWith(` ${suffix}`)) continue
+    const name = line.slice(0, -suffix.length - 1)
+    const subject = translateCapture(name)
+    if (subject !== name) return subject + zh
+  }
+  if (/[.!]+$/.test(line) && splitSentences(line).length === 1) {
+    for (const [prefix, zh] of attackEffects) {
+      if (!line.startsWith(`${prefix} `)) continue
+      const [, target, punctuation] = /^(.+?)([.!]+)$/.exec(line.slice(prefix.length + 1)) ?? []
+      if (target) return zh + translateCapture(target) + punctuation.replace(/!/g, '！').replace(/\./g, '。')
+    }
+  }
+  const breath = /^(.+?) breathes (fire|metal splinters|dispelling energy) at you[.!]$/.exec(line)
+  if (breath) {
+    const effect: Record<string, string> = { fire: '火焰', 'metal splinters': '金属碎片', 'dispelling energy': '驱散能量' }
+    return `${translateCapture(breath[1])}朝你喷出${effect[breath[2]]}${line.endsWith('!') ? '！' : '。'}`
+  }
+  const lightning = /^Lightning courses through (.+?)(!+)$/.exec(text.trim())
+  if (lightning) return `闪电窜过${translateCapture(lightning[1])}${'！'.repeat(lightning[2].length)}`
+  const reaction = /^(.+?) (vaporises!|looks drowsy\.\.\.|looks even sicker\.|looks more healthy\.|looks weaker\.)$/.exec(text.trim())
+  if (reaction) {
+    const subject = translateCapture(reaction[1])
+    const reactions: Record<string, string> = { 'vaporises!': '蒸发了！', 'looks drowsy...': '看起来昏昏欲睡……', 'looks even sicker.': '看起来更虚弱了。', 'looks more healthy.': '看起来好些了。', 'looks weaker.': '看起来更弱了。' }
+    if (subject !== reaction[1]) return subject + reactions[reaction[2]]
+  }
+  const burns = /^(.+?)[’']s fire resistance burns away\.$/.exec(text.trim())
+  if (burns) return `${translateCapture(burns[1])}的火焰抗性被烧尽了。`
+  const block = /^You block (.+?)[’']s attack\.$/.exec(text.trim())
+  if (block) return `你挡住了${translateCapture(block[1])}的攻击。`
+  const stab = /^You (skewer|spit|perforate) (.+?) like a (kebab|pig|sieve)(!+)$/.exec(text.trim())
+  if (stab) {
+    const target = translateCapture(stab[2])
+    const line = stab[3] === 'kebab' ? `你像串烤肉一样串穿了${target}` : stab[3] === 'pig' ? `你像扎烤猪一样刺穿了${target}` : `你把${target}刺得像筛子一样满是洞`
+    return line + '！'.repeat(stab[4].length)
+  }
+  const shot = /^You shoot an? (bolt|arrow|sling bullet)\.$/.exec(text.trim())
+  if (shot) return `你射出一枚${shot[1] === 'bolt' ? '弩矢' : shot[1] === 'arrow' ? '箭矢' : '投石弹'}。`
+  const projectile = /^The (bolt|arrow|sling bullet) ((?:barely |closely )?misses|hits) (.+?)([.!]+)$/.exec(text.trim())
+  if (projectile) {
+    const target = translateCapture(projectile[3])
+    if (target !== projectile[3]) {
+      const name = projectile[1] === 'bolt' ? '弩矢' : projectile[1] === 'arrow' ? '箭矢' : '投石弹'
+      return `${name}${projectile[2] === 'hits' ? '击中了' : projectile[2] === 'misses' ? '没有击中' : '险些击中'}${target}${projectile[4].replace(/!/g, '！').replace(/\./g, '。')}`
+    }
+  }
+  const repeat = /^(.+[.!?]) x(\d+)$/.exec(text.trim())
+  if (repeat) {
+    const message = translateOne(repeat[1])
+    if (message) return `${message} ×${repeat[2]}`
+  }
   if (proseLookup) {
     // Log lines carry colour tags; the pairs are plain text.
     const plainForProse = text.replace(/<[^>]*>/g, '').trim()
@@ -391,6 +540,8 @@ function translateOne(text: string): string | null {
   }
   const itemHere = /^You see here ([^.!?]+)\.$/.exec(plainText)
   if (itemHere) {
+    const named = translateCapture(itemHere[1])
+    if (named !== itemHere[1]) return `你在这里看到${named}。`
     const item = translateItem(matcher!, itemHere[1], { loose: true })
     if (item) return `你在这里看到${item}。`
   }
@@ -406,7 +557,7 @@ function translateOne(text: string): string | null {
   if (/^Magic restored[.!]$/.test(plainText)) return '魔力已恢复。'
   // Aim rows are a structured line with equipment and status data; the generic
   // dictionary would match "Aim: %s" and leave the rest half-translated.
-  if (plainText.startsWith('Aim: ')) {
+  if (/^(?:Aim|Confirm quaff): /.test(plainText)) {
     const aim = translateAimLine(plainText)
     if (aim) return aim
   }
