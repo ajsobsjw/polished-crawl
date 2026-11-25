@@ -48,8 +48,12 @@ verified Home, End and PageDown against real message history, with the test
 viewport constrained to make the short session overflow. A separate Chromium
 pass tapped the Chinese “No” chip on both pins in touch emulation and verified
 that the prompt closed without advancing a turn. The English desktop flow
-verified the default Enter response. Physical touch devices, controllers, and
-other combat targeting and confirmation branches still need verification.
+verified the default Enter response. A Human Conjurer in the second profile
+also exercised Magic Dart on both pins in Chinese at 390px and on Trunk in
+English on desktop: normal casting rejected an empty view, forced casting
+entered targeting with the directional help, Esc spent no turn, and aiming
+away from the player and confirming spent a turn. Physical touch devices,
+controllers, and other targeting and confirmation branches still need verification.
 `OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
 Neither mode by itself audits the full skills, targeting, history or gameplay
