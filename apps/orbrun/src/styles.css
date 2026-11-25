@@ -3412,6 +3412,23 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.popup .localized-describe .form-scroll {
+  display: block;
+  overflow-x: auto;
+}
+.popup .localized-describe .form-table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.popup .localized-describe .form-table th,
+.popup .localized-describe .form-table td {
+  padding: 0.12em 0.45em;
+  text-align: right;
+}
+.popup .localized-describe .form-table thead {
+  border-bottom: 1px solid #555;
+}
 
 @media (max-width: 600px) {
   .popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) {

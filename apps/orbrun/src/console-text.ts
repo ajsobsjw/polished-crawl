@@ -263,6 +263,18 @@ export function consoleHtml(text: string): string {
   for (let i = 0; i < lines.length; i++) {
     const grid = gridAt(rows, i)
     if (grid) {
+      if (grid === 5 && /^\s+技能\s{2,}/.test(rows[i]) && /^(最小|最大|当前)\s{2,}/.test(rows[i + 2])) {
+        // Chinese glyphs have different pixel widths in each fallback font.
+        // Use actual cells for the localized form table, keeping their colours.
+        const cells = (k: number, tag: 'th' | 'td') => [...rows[k].matchAll(/\S+(?: \S+)*/g)].map(match => {
+          const start = match.index!
+          return `<${tag}>${spansHtml(slice(lines[k], start, start + match[0].length))}</${tag}>`
+        }).join('')
+        const body = [2, 3, 4].map(offset => `<tr>${cells(i + offset, 'td')}</tr>`).join('')
+        out.push({ html: `<span class="form-scroll"><table class="form-table"><thead><tr><td></td>${cells(i, 'th')}</tr></thead><tbody>${body}</tbody></table></span>`, block: true, empty: false })
+        i += grid - 1
+        continue
+      }
       const html = lines.slice(i, i + grid).map((l, k) => spansHtml(slice(l, 0, rows[i + k].length)))
       out.push({ html: `<span class="grid">${html.join('\n')}</span>`, block: true, empty: false })
       i += grid - 1

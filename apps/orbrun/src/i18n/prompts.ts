@@ -1,4 +1,4 @@
-import { isZh, t, tItem, tTitle } from './index'
+import { isZh, t, tItem, tTitle, tMore } from './index'
 
 const labels = new Map([
   ['Yes', '是'], ['No', '否'], ['Cancel', '取消'], ['Confirm', '确认'],
@@ -117,6 +117,12 @@ export function promptText(text: string): string {
   if (!isZh()) return text
   const exact = labels.get(text)
   if (exact) return exact
+  // A shop asks yes/no in its menu footer. The parser passes that whole
+  // footer here, including the balance and the underlying menu key guide.
+  if (/^Purchase items(?: in shopping list)? for \d+ gold\?[^\n]*\n/.test(text)) {
+    const [question, ...help] = text.split('\n')
+    return [promptText(question), ...help.map(line => tMore(line.trim().replace(/ {2,}(?=\[)/g, '　')))].join('\n')
+  }
   const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text)
   if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
   const purchase = /^Purchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?$/.exec(text)

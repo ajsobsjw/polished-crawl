@@ -29,7 +29,7 @@ import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
-import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel, newgameTitle } from './i18n/game-display'
+import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel, menuTitle, newgameTitle } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
 import { controlText } from './i18n/controls'
 import { spellSchools } from './i18n/titles'
@@ -1081,7 +1081,7 @@ export class Overlays {
       el.append(this.crtBody(state, menu.tag, top))
       return el
     }
-    const title = h('div', { class: 'title', html: formattedStringToHtml(formattedLabel(menu.title?.text || '')) })
+    const title = h('div', { class: 'title', html: formattedStringToHtml(menuTitle(menu.title?.text || '', menu.tag)) })
     const tp = menu.titlePrompt as { prompt: string; raw: boolean } | null | undefined
     if (tp && !tp.raw) {
       // official menu.js title_prompt: the title becomes the prompt plus a field;
@@ -1440,7 +1440,7 @@ export class Overlays {
     }
     shown = (shown || '').replace(/XXX/, pct)
     more.classList.toggle('localized-more', isZh())
-    more.innerHTML = formattedStringToHtml(tMore(shown))
+    more.innerHTML = formattedStringToHtml(tMore(shown, menu.tag))
     more.classList.toggle('hidden', shown.length === 0)
     if (menu === this.menuTop) this.markMoreSwitches(more, menu, shown)
   }

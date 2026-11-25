@@ -146,12 +146,12 @@ function translateComputedLine(line: string): string | null {
 
   // "Your skill: 0.0; use (s) to set 7.0 as a target for Shapeshifting."
   // "Your (base) skill: 12.3." — the target hint is optional.
-  const skill = /^Your (\(base\) )?skill: (\d+(?:\.\d+)?)(?:; use \(s\) to set (\d+(?:\.\d+)?) as a target for (.+?))?\.?$/.exec(plain)
+  const skill = /^Your (\(base\) )?skill:\s+(\d+(?:\.\d+)?)(?:; use \(s\) to set (\d+(?:\.\d+)?) as a target for (.+?))?\.?$/.exec(plain)
   if (skill) {
     const head = `${lead}你的${skill[1] ? '基础' : ''}技能：${skill[2]}`
     if (!skill[3]) return `${head}。`
-    const name = t(skill[4])
-    if (name === skill[4]) return null
+    const name = t(skill[4].toLowerCase())
+    if (name === skill[4].toLowerCase()) return null
     return `${head}；使用 (s) 可将${name}的目标设为 ${skill[3]}。`
   }
 
@@ -259,6 +259,14 @@ function reflowCells(pieces: string[]): string | null {
 
 const FORM_COLUMNS: Record<string, string> = {
   AC: '防御力', EV: '闪避', HP: '生命值', MP: '法力值',
+  'Jolt damage': '电击伤害',
+}
+
+const ITEM_MODIFIERS: Record<string, string> = {
+  AC: '护甲', evasion: '闪避', SH: '格挡', shielding: '格挡', strength: '力量',
+  intelligence: '智力', dexterity: '敏捷', health: '生命值', 'magic capacity': '法力上限',
+  'accuracy & damage with ranged weapons and melee': '远程与近战命中和伤害',
+  'accuracy and damage with ranged weapons and melee': '远程与近战命中和伤害',
 }
 
 /** Widen a scaling table as a unit rather than shifting just its header. */
@@ -368,6 +376,10 @@ export function translateBody(body: string): string {
     const plain = stripTags(line).replace(/\u0001/g, '').trim()
     const outerColor = /^(\s*<([a-z]+)>).*<\/\2>\s*$/i.exec(line)
     const keepColor = (text: string): string => outerColor ? `${outerColor[1]}${text}</${outerColor[2]}>` : text
+    const modifier = /^It affects your (.+?) \(([+-]?\d+)\)\.$/.exec(plain)
+    if (modifier && Object.hasOwn(ITEM_MODIFIERS, modifier[1])) {
+      return keepColor(`${ITEM_MODIFIERS[modifier[1]]}修正（${modifier[2]}）。`)
+    }
     const noise = translateNoiseRow(plain)
     if (noise) return keepColor(noise)
     const preview = plain.startsWith('Your ') ? translateStatPreview(plain) : null

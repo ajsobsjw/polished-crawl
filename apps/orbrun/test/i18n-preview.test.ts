@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang, tMore } from '../src/i18n'
-import { choiceLabel, describeDisplay, menuLabel, newgameTitle } from '../src/i18n/game-display'
+import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle } from '../src/i18n/game-display'
+import { consoleHtml } from '../src/console-text'
 import { gameChoice, offlineState, shellText } from '../src/i18n/shell'
 import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { skillLine } from '../src/i18n/skills'
@@ -11,6 +12,35 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes a quiver menu without changing keys, counts or colour markup', async () => {
+    await setLang('zh')
+    expect(menuTitle('Quiver which action? ([<w>-</w>] to clear)', 'actions')).toBe('要预备哪个动作？ ([<w>-</w>] 清除)')
+    expect(menuLabel('<lightcyan>Items</lightcyan> <lightgrey>([<w>,</w>] to cycle)</lightgrey>', '', 'actions')).toBe('<lightcyan>物品</lightcyan> <lightgrey>([<w>,</w>] 切换分组)</lightgrey>')
+    expect(menuLabel('a - Zap: <yellow>wand of flame (15)</yellow>', '', 'actions')).toBe('a - 发动： <yellow>火焰魔杖 (15)</yellow>')
+    expect(menuLabel('b - Cast: <darkgrey>Shock</darkgrey>', '', 'actions')).not.toMatch(/Cast|Shock/)
+    expect(tMore('[<w>*/%</w>] inventory  [<w>&</w>] all spells  [<w>!</w>] focus mode: <w>off</w>|on', 'actions')).toBe('[<w>*/%</w>] 背包  [<w>&</w>] 全部法术  [<w>!</w>] 专注模式: <w>关</w>|开')
+  })
+
+  it('localizes the complete shop confirmation with the original costs and keys', async () => {
+    const text = 'Purchase items for 72 gold?  (y/N)\nYou have 102 gold pieces. After the purchase, you will have 30 gold pieces.\n[Esc] exit     [!] buy|examine items     [a-g] mark item for purchase\n[/] sort (type)     [Enter] buy marked items     [A-G] put item on shopping list'
+    await setLang('zh')
+    expect(promptText(text)).toBe('花费 72 金币购买所选物品吗？  (y/N)\n你现有 102 枚金币。 购买后还剩 30 枚金币。\n[Esc] 退出　[!] 购买|查看物品　[a-g] 标记购买\n[/] 排序（类型）　[Enter] 购买已标记物品　[A-G] 加入购物清单')
+    await setLang('en')
+    expect(promptText(text)).toBe(text)
+  })
+
+  it('shows eel prose and an aligned damage table with the engine values', async () => {
+    await setLang('zh')
+    const table = '        Skill     HP     Jolt damage\n-------------------------------------\nMin     12        +0%    1d25\nMax     20        +0%    1d44\nCur     <red>0.0</red>       -90%   1d1'
+    const detail = 'A strange sea fossil.\n\n' + table + '\n\nYour skill:   0.0; use <white>(s)</white> to set 12.0 as a target for Shapeshifting.'
+    const shown = describeDisplay('describe-item', 'c - eel talisman', detail).body
+    expect(shown).toContain('电弧')
+    expect(shown).not.toMatch(/\{\{|hand_names|Jolt damage|Your skill/)
+    expect(shown).toMatch(/\(s\).*12\.0/)
+    expect(consoleHtml(shown)).toMatch(/<th>电击伤害<\/th>[\s\S]*<td>1d25<\/td>[\s\S]*<td><span class="fg\d+">0\.0<\/span><\/td>/)
+    const ring = 'A ring that improves the wearer’s ability to avoid attacks.\n\n<yellow>It affects your evasion (+5).</yellow>'
+    expect(describeDisplay('describe-item', 'g - a +5 ring of evasion', ring).body).toContain('<yellow>闪避修正（+5）。</yellow>')
+  })
   it('translates post-identification inventory messages without changing slot letters or colours', async () => {
     const old = 'o -> <magenta>L - a potion of lignification</magenta>'
     const haste = 'n -> <yellow>h - a potion of haste</yellow>'

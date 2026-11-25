@@ -23,6 +23,11 @@ const missingReferences: ReadonlyMap<string, string> = new Map([
   ['Berserk ability', '使施法者陷入狂暴状态。狂暴会暂时提升生命值、行动速度和近战伤害；狂暴结束后，施法者会感到疲惫。'],
 ])
 
+// The exported database contains engine-side Lua. Use neutral Chinese prose
+// for the eel's species-dependent anatomy and fall back to rendered server
+// prose for templates that do not yet have a client-safe translation.
+const eelDescription = '一块奇异的海化石，装饰着鲍鱼壳和珍珠。佩戴后会化出一对扭动的电鳗。攻击敌人时，电鳗有时会释放电弧，击中相连的目标。佩戴者的生命值降至危险水平时，电鳗会放出更强的电击。'
+
 export function loadDescript(): Promise<void> {
   if (dict) return Promise.resolve()
   if (!loading) {
@@ -40,6 +45,7 @@ export function loadDescript(): Promise<void> {
       // "[[… monstatus]]" references before sending); keys are matched against
       // plain text, so drop tags on the key side only.
       for (const [en, zh] of Object.entries(raw.pairs ?? {})) {
+        if (zh.includes('{{')) continue
         map.set(norm(en.replace(/<[^>]*>/g, '')), zh)
       }
       // Hand-written prose for content newer than the 0.34.1 Chinese database.
@@ -94,6 +100,8 @@ function findProse(name: string, kinds?: string[], visited = new Set<string>()):
       if (visited.has(id)) continue
       const hit = table[cand]
       if (!hit) continue
+      if (kind === 'items' && cand === 'eel talisman') return eelDescription
+      if (hit.includes('{{')) continue
       // The exported description database keeps upstream cross-references.
       // Resolve them in the intended catalogue instead of rendering them as tags.
       const ref = /^<([^<>]+)>$/.exec(hit.trim())?.[1]

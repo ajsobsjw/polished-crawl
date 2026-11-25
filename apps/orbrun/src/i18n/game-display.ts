@@ -16,6 +16,7 @@ const inventorySections = new Map([
 export function menuLabel(text: string, title: string, tag: string | undefined): string {
   if (!isZh()) return text
   if (isMutationMenu(title)) return translateMutationRow(text)
+  if (tag === 'actions') return quiverRow(text)
   const kind = tag ?? ''
   if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind)) return text
   const plain = stripDcss(text)
@@ -46,6 +47,36 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   if (!row) return text
   const convert = /^(spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind) ? t : visibleItemName
   return formattedLabel(text, convert, row[1])
+}
+
+const quiverVerbs: Record<string, string> = {
+  Zap: '发动', Cast: '施法', Continue: '继续施法', Abil: '能力', Activate: '激活',
+  Throw: '投掷', Fire: '发射', Reach: '远击', 'Toss (no damage)': '投掷（无伤害）',
+}
+
+function quiverRow(text: string): string {
+  const plain = stripDcss(text).trim()
+  const heading = /^(Items|Spells|Abilities)(?: \(\[[^\]]+\] to cycle\))?$/.exec(plain)
+  if (heading) {
+    const names = { Items: '物品', Spells: '法术', Abilities: '能力' }
+    return formattedLabel(formattedLabel(text, () => names[heading[1] as keyof typeof names], heading[1]), () => '切换分组', 'to cycle')
+  }
+  if (plain === 'Nothing quivered') return formattedLabel(text, () => '未设置预备动作')
+  const row = /^(?:[A-Za-z]\s+-\s+)?((?:Confused )?[^:]+):\s+(?:[A-Za-z-]\) )?(.+?)(?: \([\d/]+\))?(?: \(quivered\))?$/.exec(plain)
+  if (!row) return text
+  const rawVerb = row[1].replace(/^Confused /, '')
+  const verb = Object.keys(quiverVerbs).find(key => key.toLowerCase() === rawVerb.toLowerCase())
+  if (!verb) return text
+  const convert = /^(Cast|Continue|Abil)$/.test(verb) ? t : visibleItemName
+  const named = formattedLabel(text, convert, row[2])
+  const action = formattedLabel(named, () => `${row[1] !== rawVerb ? '混乱中' : ''}${quiverVerbs[verb]}：`, `${row[1]}:`)
+  return formattedLabel(action, () => '（已预备）', '(quivered)')
+}
+
+export function menuTitle(text: string, tag: string | undefined): string {
+  if (tag !== 'actions') return formattedLabel(text)
+  const title = formattedLabel(text, () => '要预备哪个动作？', 'Quiver which action?')
+  return formattedLabel(title, () => '清除', 'to clear')
 }
 
 /** Translate a single text run without moving colour tags or consuming printed keys. */

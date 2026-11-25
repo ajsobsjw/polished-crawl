@@ -1414,7 +1414,7 @@ const MORE_WORDS: Array<[RegExp, string]> = [
   [/\bitem\b/gi, '物品'],
 ]
 
-export function tMore(text: string): string {
+export function tMore(text: string, tag?: string): string {
   if (lang !== 'zh' || !text) return text
   // Work on visible runs only. Hotkey labels in brackets and tag names are not prose.
   return text.split('\n').map(line => {
@@ -1422,8 +1422,17 @@ export function tMore(text: string): string {
     const matches = line.indexOf('Matches: ')
     const source = matches < 0 ? line : line.slice(0, matches)
     const query = matches < 0 ? '' : '匹配：' + line.slice(matches + 'Matches: '.length)
-    return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\])/i).map((run, i) => i % 2 ? run : localizeMoreRun(run)).join('') + query
+    return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\])/i).map((run, i) => {
+      if (i % 2) return run
+      if (tag === 'actions') return run.replace(/\b(inventory|all spells|all abilities|focus mode|off|on)\b/g, word => QUIVER_HELP_ZH[word])
+      return localizeMoreRun(run)
+    }).join('') + query
   }).join('\n')
+}
+
+const QUIVER_HELP_ZH: Record<string, string> = {
+  inventory: '背包', 'all spells': '全部法术', 'all abilities': '全部能力',
+  'focus mode': '专注模式', off: '关', on: '开',
 }
 
 function localizeMoreRun(text: string): string {

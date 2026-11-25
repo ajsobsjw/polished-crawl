@@ -364,6 +364,26 @@ describe('a server menu on the keyboard', () => {
       await setLang('en')
     }
   })
+  it('localizes the actual multiline shop confirmation and keeps its No key', async () => {
+    await setLang('zh')
+    try {
+      const { st, host, sent, frame } = setup()
+      openShop(st)
+      const more = '<cyan>Purchase items for 72 gold?  (y/N)</cyan>\n<yellow>You have 102 gold pieces. After the purchase, you will have 30 gold pieces.</yellow>\n[<w>Esc</w>] exit    [a-g] mark item for purchase'
+      st.menus[0].more = more
+      st.inputMode = MouseMode.YESNO
+      expect(frame().mode).toBe('yesno')
+      const card = host.querySelector('.prompt-card')!
+      expect(card.querySelector('.text')?.textContent).toContain('购买后还剩 30 枚金币。')
+      expect(card.querySelector('.text')?.textContent).not.toMatch(/Purchase|exit|mark item/)
+      sent.length = 0
+      const no = [...card.querySelectorAll<HTMLElement>('.chip')].find(chip => chip.querySelector('.label')?.textContent === '否')!
+      no.click()
+      expect(sent).toEqual([{ msg: 'input', text: 'N' }])
+    } finally {
+      await setLang('en')
+    }
+  })
   it('the cursor walks off the last row onto the more line\'s switches, and space fires the one it sits on', async () => {
     // ShopMenu::update_help prints [Esc] exit, [!] buy|examine items, [/] sort and [Enter] buy marked items
     const { ov, st, sent, frame, k, host, key } = setup()
