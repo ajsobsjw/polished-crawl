@@ -3,6 +3,7 @@ import { isZh } from './index'
 const copy = new Map(Object.entries({
   'Classic Crawl, with a 2.5D perspective and enhanced visual effects.': '经典《石头汤》，加入 2.5D 视角和增强视觉效果。',
   'Main menu': '主菜单', Server: '服务器', Username: '用户名', Password: '密码', Name: '名称',
+  'Open system menu': '打开系统菜单', 'System menu': '系统菜单',
   'Log in': '登录', 'Log out': '退出登录', Register: '注册', 'Forgot password': '忘记密码', Accounts: '账号',
   'About & credits': '关于与致谢', 'What’s new': '更新内容', Play: '开始游戏', Watch: '观战',
   'Play Offline': '离线游玩', 'Back to online play': '返回联机模式', Settings: '设置', Quit: '退出',

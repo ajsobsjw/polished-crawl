@@ -135,6 +135,9 @@ test('install, save, close every page, resume and start another profile offline'
   if (testInfo.project.name === 'chromium') {
     const inputMode = () => page.evaluate(() => window.inputMode)
     await expect.poll(inputMode).toBe(MouseMode.COMMAND)
+    if (process.env.OFFLINE_TEST_NARROW === '1') {
+      await expect(page.getByRole('button', { name: zh ? '打开系统菜单' : 'Open system menu' })).toHaveAttribute('title', zh ? '系统菜单' : 'System menu')
+    }
     await expect(page.locator('.stats')).toContainText(zh ? /射击：a\) (?:\+0\s*)?短弓/ : /Fire: a\) \+0 shortbow/)
     const fireHelp = page.getByText(zh ? /直线瞄准|移动准星/ : /straight line|move target/).first()
     const startingTurn = await page.evaluate(() => window.observedPlayer.turn ?? 0)

@@ -20,6 +20,7 @@ import { monsterDescriptionText, Overlays } from './overlays'
 import { directionKey, isSettingsSliderKey, isTextEntry, keydownMessage } from './keys'
 import { installFullscreenButton } from './fullscreen'
 import { settingsGlyph } from './glyphs'
+import { shellText } from './i18n/shell'
 import { isPadActivity, type Button, type GamepadInput, type PadEvent } from './gamepad'
 import { gamepadHints, type HintMode, type PadHintEvidence } from './gamepad-hints'
 import { touchHints, type TouchHintEvidence, type TouchLesson } from './touch-hints'
@@ -300,7 +301,7 @@ export class GameScreen {
   /** A shortcut starts a cast. A tap on its active aim confirms the target. */
   private spellBar: SpellBar
   private fullscreenButton?: HTMLButtonElement
-  private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': 'Open system menu', title: 'System menu' }, settingsGlyph())
+  private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': shellText('Open system menu'), title: shellText('System menu') }, settingsGlyph())
   /** when the last message went to the server, and the last came from it, for the spell list's look to wait for a still moment */
   private lastSent = 0
   private lastHeard = 0
