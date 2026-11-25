@@ -4,12 +4,29 @@ import { translateBody } from './body'
 import { lookupProse, translateGodSection, zhDescribe } from './describe'
 import { isMutationMenu, localizeMutationDetail, translateMutationRow } from './mutations'
 
+const inventorySections = new Map([
+  ['Gold', '金币'], ['Hand Weapons', '武器'], ['Missiles', '投射物'], ['Armour', '护甲'],
+  ['Wands', '魔杖'], ['Comestibles', '食物'], ['Scrolls', '卷轴'], ['Jewellery', '首饰'],
+  ['Potions', '药水'], ['Books', '书籍'], ['Magical Staves', '魔法杖'], ['Rods', '魔棒'],
+  ['Orbs of Power', '宝珠'], ['Miscellaneous', '杂项'], ['Carrion', '尸体'],
+  ['Runes of Zot', '佐特符文'], ['Ancient Gems', '远古宝石'], ['Talismans', '护符'],
+  ['Gizmo', '小装置'], ['Baubles', '饰物'],
+])
+
 export function menuLabel(text: string, title: string, tag: string | undefined): string {
   if (!isZh()) return text
   if (isMutationMenu(title)) return translateMutationRow(text)
   const kind = tag ?? ''
   if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind)) return text
   const plain = stripDcss(text)
+  if (kind === 'inventory' || kind === 'drop') {
+    const heading = /^\s*(.+?)(?:\s+\(go to first with .+\))?\s*$/.exec(plain)?.[1]
+    const label = heading && inventorySections.get(heading)
+    if (heading && label) {
+      const translated = formattedLabel(text, () => label, heading)
+      return formattedLabel(translated, () => '按键跳至首项：', 'go to first with ')
+    }
+  }
   // Replace only a contiguous run so formatted key prefixes and any coloured
   // metadata stay in place when we cannot safely map an entire styled row.
   const row = /^\s*(?:\S\s+[-+#$]\s+)?(\S.*?)\s*$/.exec(plain)
