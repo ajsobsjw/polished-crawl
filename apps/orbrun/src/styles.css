@@ -3695,6 +3695,14 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 /* a console table on a phone held upright (overlays.ts splitColumns): crawl's eighty-column rows would wrap
    mid-column, so the first column (the letter and the name) takes a line of its own and the rest stand under it,
    each as wide as its widest cell (--menu-cols), against the right edge so the heads sit over their values */
+.popup.localized-columns .cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--menu-cols);
+  column-gap: 1ch;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.popup.localized-columns .col { white-space: normal; }
 @media (max-width: 600px) {
   .popup .cols {
     display: grid;
@@ -3714,6 +3722,14 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
   .popup .cols > .col:nth-child(2) {
     grid-column-start: 2;
+  }
+  .popup.localized-columns .cols {
+    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1fr));
+  }
+  .popup.localized-columns .cols > .col:not(:first-child) {
+    grid-column-start: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* the title's right edge in line with the rows' (.popup li's own padding inside the body's) */
   .popup .title .cols {

@@ -27,10 +27,12 @@ import { glyph, glyphName } from './glyphs'
 import { packRows, packStrip, turnKeys, type PackStrip } from './pack-tabs'
 import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
-import { isZh, tTitle } from './i18n'
+import { isZh, t, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
-import { describeDisplay, menuLabel } from './i18n/game-display'
+import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, menuLabel } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
+import { spellSchools } from './i18n/titles'
+import { rowLength } from './grid/rows'
 import { attachSwipe } from './swipe'
 import { TabLean } from './tab-lean'
 import { WindowTransitions } from './ui-motion'
@@ -255,35 +257,36 @@ export function monsterDescriptionText(data: Popup['data']): string {
  */
 function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
   const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
+  const prose = (key: 'description' | 'powers' | 'wrath' | 'extra') => godProse(str('name'), key, str(key))
   const colour = typeof d.colour === 'number' ? (d.colour as number) : 7
   const body = h('div', { class: 'body' })
   const tbl = (txt: string) => h('div', { class: 'tbl', html: formattedStringToHtml(txt) })
   if (pane === 1) {
-    body.append(h('div', { html: fmtBody(str('powers')) }))
+    body.append(h('div', { html: fmtBody(prose('powers')) }))
     if (str('info_table')) body.append(tbl(str('info_table')))
     return body
   }
-  if (pane === 2) return h('div', { class: 'body', html: fmtBody(str('wrath')) })
+  if (pane === 2) return h('div', { class: 'body', html: fmtBody(prose('wrath')) })
   if (pane === 3) {
-    body.append(tbl(str('extra')))
+    body.append(tbl(prose('extra')))
     return body
   }
-  body.append(h('div', { class: 'desc', html: fmtBody(str('description')) }))
+  body.append(h('div', { class: 'desc', html: fmtBody(prose('description')) }))
   const table = h('table', { class: 'god-favour' })
   for (const [label, value] of [
-    ['Title', str('title')],
-    ['Favour', str('favour')],
+    ['Title', formattedLabel(str('title'))],
+    ['Favour', godLine(str('favour'))],
   ])
-    table.append(h('tr', null, h('td', null, label), h('td', null, '-'), h('td', { class: 'fg' + colour, html: formattedStringToHtml(value) })))
+    table.append(h('tr', null, h('td', null, shellText(label)), h('td', null, '-'), h('td', { class: 'fg' + colour, html: formattedStringToHtml(value) })))
   body.append(table)
   const powers = h('div', { class: 'god-powers' })
-  powers.append(h('div', { class: 'power' }, h('div', null, 'Granted powers'), h('div', null, '(Cost)')))
+  powers.append(h('div', { class: 'power' }, h('div', null, shellText('Granted powers')), h('div', null, shellText('(Cost)'))))
   // the server's list arrives as a block of lines; the official client drops its
   // heading and its trailing blank, then splits each line into the power and its cost
   for (const line of str('powers_list').split('\n').slice(3, -1)) {
     const m = /^(<[a-z]*>)?(.*\.) *(\(.*\))?$/.exec(line)
     if (!m) continue
-    powers.append(h('div', { class: 'power fg' + (m[1] === '<darkgrey>' ? 8 : colour) }, h('div', null, m[2]), h('div', null, m[3] || '')))
+    powers.append(h('div', { class: 'power fg' + (m[1] === '<darkgrey>' ? 8 : colour) }, h('div', null, godLine(m[2])), h('div', null, godCost(m[3] || ''))))
   }
   body.append(powers)
   return body
@@ -544,7 +547,9 @@ function textRange(root: HTMLElement, start: number, end: number): Range | null 
  * text and its colours as they were, so styles.css can lay the row out anew
  * where crawl's padded line would wrap.
  */
-function splitColumns(el: HTMLElement, starts: number[]) {
+const columnHeaders: Record<string, string> = { Type: '学派', School: '学派', Failure: '失败率', Level: '等级', Power: '威力', Damage: '伤害', Range: '射程', Noise: '噪音', Cost: '消耗' }
+
+function splitColumns(el: HTMLElement, starts: number[], display?: (text: string, column: number) => string) {
   const len = el.textContent?.length ?? 0
   const bounds = [0, ...starts.map((s) => Math.min(s, len)), len]
   const cells = bounds.slice(0, -1).map((start, i) => {
@@ -560,6 +565,24 @@ function splitColumns(el: HTMLElement, starts: number[]) {
       content = wrap
     }
     cell.append(content)
+    if (display) {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      const plain = cell.textContent?.trim() || ''
+      const shown = display(plain, i)
+      if (shown !== plain) {
+        // The shortcut often occupies an uncoloured run before the coloured name.
+        const prefix = /^\S\s+[-+#$]\s+/.exec(plain)?.[0] ?? ''
+        const keep = shown.startsWith(prefix) ? prefix.length : 0
+        const before = plain.slice(keep)
+        const after = shown.slice(keep)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (before && node.textContent?.includes(before)) {
+            node.textContent = node.textContent.replace(before, () => after)
+            break
+          }
+        }
+      }
+    }
     return cell
   })
   el.replaceChildren(...cells)
@@ -1054,7 +1077,7 @@ export class Overlays {
       el.append(this.crtBody(state, menu.tag, top))
       return el
     }
-    const title = h('div', { class: 'title', html: formattedStringToHtml(tTitle(menu.title?.text || '')) })
+    const title = h('div', { class: 'title', html: formattedStringToHtml(formattedLabel(menu.title?.text || '')) })
     const tp = menu.titlePrompt as { prompt: string; raw: boolean } | null | undefined
     if (tp && !tp.raw) {
       // official menu.js title_prompt: the title becomes the prompt plus a field;
@@ -1090,12 +1113,21 @@ export class Overlays {
     }
     // a console table (the spells, the abilities): its columns in spans of their own, laid out anew on an upright phone (styles.css .cols)
     const cols = tp ? null : menuColumns(formattedStringToText(menu.title?.text || ''), menu.items.map((it) => (it && (it.level ?? 2) === 2 ? formattedStringToText(it.text || '') : '')))
+    const localizedColumns = !!cols && isZh()
+    const sourceTitle = formattedStringToText(menu.title?.text || '')
+    const headers = cols?.starts.map((start, i) => sourceTitle.slice(start, cols.starts[i + 1]).trim()) ?? []
+    const widths = cols?.widths.slice() ?? []
+    const measure = (row: HTMLElement) => {
+      for (let i = 0; i < widths.length; i++) {
+        const value = row.children[i + 1]?.textContent?.trim() ?? ''
+        widths[i] = Math.max(widths[i], rowLength([{ text: value }]))
+      }
+    }
     if (cols) {
-      el.style.setProperty('--menu-cols', cols.widths.map((w) => w + 'ch').join(' '))
-      const head = h('span')
-      head.append(...title.childNodes)
-      title.append(head)
-      splitColumns(head, cols.starts)
+      const head = h('span', { html: formattedStringToHtml(menu.title?.text || '') })
+      title.replaceChildren(head)
+      splitColumns(head, cols.starts, localizedColumns ? (text, col) => col ? (columnHeaders[text] ?? t(text)) : tTitle(text) : undefined)
+      if (localizedColumns) measure(head)
     }
     const strip = top ? packStrip(menu, state) : null
     // one of X's actions: the tabs over crawl's title, which keeps its column heads (failure, cost)
@@ -1133,9 +1165,24 @@ export class Overlays {
       }
       if (it.tiles && it.tiles.length) li.append(tileCanvas(gd, it.tiles))
       const raw = it.text || ''
-      const shown = menuLabel(raw, menu.title?.text || '', menu.tag)
+      const columns = cols && (it.level ?? 2) === 2 && fits(formattedStringToText(raw), cols.starts) ? cols : null
+      const shown = columns ? raw : menuLabel(raw, menu.title?.text || '', menu.tag)
       const text = h('span', { html: formattedStringToHtml(shown) })
-      if (shown === raw && cols && (it.level ?? 2) === 2 && fits(text.textContent || '', cols.starts)) splitColumns(text, cols.starts)
+      if (columns) {
+        splitColumns(text, columns.starts, localizedColumns ? (value, col) => {
+          if (col === 0) {
+            const label = menuLabel(value, menu.title?.text || '', menu.tag)
+            return label === value ? choiceLabel(value) : label
+          }
+          const head = headers[col - 1]
+          if (head === 'Cost') {
+            const zh = godCost(`(${value})`)
+            return zh.startsWith('（') ? zh.slice(1, -1) : value
+          }
+          return head === 'Type' || head === 'School' ? spellSchools(value) : t(value)
+        } : undefined)
+        if (localizedColumns) measure(text)
+      }
       li.append(text)
       const selectable = (it.level ?? 2) === 2 && (menu.tag === 'use_item' || (it.hotkeys && it.hotkeys.length) || arrows)
       if (selectable) {
@@ -1164,6 +1211,8 @@ export class Overlays {
       if (i === menu.last_hovered) li.classList.add('hovered')
       ol.append(li)
     }
+    if (cols) el.style.setProperty('--menu-cols', widths.map((w) => w + 'ch').join(' '))
+    if (localizedColumns) el.classList.add('localized-columns')
     if (menu.tag === GAME_MENU_TAG) this.addGameMenuRow(menu, ol, top)
     body.append(ol)
     el.append(body)
@@ -2027,9 +2076,10 @@ export class Overlays {
         for (const f of (d.feats as { title: string; body: string; quote?: string; tile?: TileRef }[]) || []) {
           const hd = h('div', { class: 'header' })
           if (f.tile) hd.append(tileCanvas(gd, [f.tile], 2))
-          hd.append(h('span', null, f.title))
+          const shown = describeDisplay('describe-feature', f.title, f.body)
+          hd.append(h('span', null, formattedStringToText(shown.title)))
           el.append(hd)
-          if (f.body !== f.title) el.append(h('div', { class: 'body', html: formattedStringToHtml(f.body + (f.quote ? '\n\n' + f.quote : '')) }))
+          if (f.body !== f.title) el.append(h('div', { class: 'body', html: formattedStringToHtml(shown.body + (f.quote ? '\n\n' + displayProse(f.quote) : '')) }))
         }
         actions(str('actions'))
         break
@@ -2038,7 +2088,7 @@ export class Overlays {
       case 'describe-god': {
         // a god comes with its own tile and is named by `name` in its colour; a monster is
         // drawn from its foreground tile id (and doll or mcache parts) and named by `title`
-        if (p.type === 'describe-god') header(str('name') || str('title'), d.tile as TileRef | undefined, typeof d.colour === 'number' ? (d.colour as number) : undefined)
+        if (p.type === 'describe-god') header(formattedLabel(str('name') || str('title')), d.tile as TileRef | undefined, typeof d.colour === 'number' ? (d.colour as number) : undefined)
         const monster = p.type === 'describe-monster' ? describeDisplay(p.type, str('title'), str('body')) : null
         if (monster) header(monster.title, monsterTiles(gd, d))
         const pane = typeof p.state.pane === 'number' ? (p.state.pane as number) : 0
@@ -2049,11 +2099,11 @@ export class Overlays {
           panes = [monster?.body ?? str('body')]
           names = [shellText('Description')]
           if (str('status')) {
-            panes.push(str('status'))
+            panes.push(displayProse(str('status')))
             names.push(shellText('Status'))
           }
           if (str('quote')) {
-            panes.push(str('quote'))
+            panes.push(displayProse(str('quote')))
             names.push(shellText('Quote'))
           }
         } else {
@@ -2211,7 +2261,7 @@ export class Overlays {
     let join = -1
     if (fee !== null) {
       foot.append('\u00a0\u00a0')
-      const el = h('span', { html: '<b class="fg3">J</b>/<b class="fg3">Enter</b>: join religion' + escapeHtml(fee) })
+      const el = h('span', { html: '<b class="fg3">J</b>/<b class="fg3">Enter</b>: ' + (isZh() ? shellText(GOD_JOIN) : 'join religion') + escapeHtml(fee) })
       const send = () => this.hooks.send(cm.key(Keys.ENTER))
       el.addEventListener('click', send)
       foot.append(el)
@@ -2240,8 +2290,8 @@ export class Overlays {
         // the player is already inside comes through in red)
         if (typeof s.tile === 'number' && typeof gui === 'number') li.append(tileCanvas(gd, [{ t: s.tile, tex: gui }]))
         li.append(
-          h('span', { class: 'title', html: formattedStringToHtml(`${s.letter} - ${s.title}`) }),
-          h('span', { class: 'effect', html: formattedStringToHtml(s.effect || '') }),
+          h('span', { class: 'title', html: formattedStringToHtml(`${s.letter} - ${formattedLabel(s.title, t)}`) }),
+          h('span', { class: 'effect', html: formattedStringToHtml(formattedLabel(s.effect || '')) }),
           h('span', { class: 'range', html: formattedStringToHtml(s.range_string || s.range || '') }),
         )
         // official: a click sends the letter as text input
@@ -2271,9 +2321,9 @@ export class Overlays {
     const gd = this.hooks.gamedata()
     const hd = h('div', { class: 'header' })
     if (Array.isArray(d.doll)) hd.append(tileCanvas(gd, (d.doll as [number, number][]).map((x) => ({ t: x[0], tex: 3, ymax: x[1] })), 2))
-    hd.append(h('span', { html: formattedStringToHtml(String(d.title || '')) }))
+    hd.append(h('span', { html: formattedStringToHtml(formattedLabel(String(d.title || ''))) }))
     el.append(hd)
-    if (d.prompt) el.append(h('div', { class: 'header', html: formattedStringToHtml(String(d.prompt)) }))
+    if (d.prompt) el.append(h('div', { class: 'header', html: formattedStringToHtml(formattedLabel(String(d.prompt))) }))
     const descriptions: string[] = []
     // ui-layouts.js newgame_choice_init / style.css .paneset: every description is a pane in the same grid
     // cell and only the current one is visible, so the block is sized by the longest and the popup never
@@ -2297,7 +2347,7 @@ export class Overlays {
         const btn = h('div', { class: 'button hlc-' + (b.highlight_colour ?? 0) })
         if (Array.isArray(b.tile) && (b.tile as TileRef[]).length) btn.append(tileCanvas(gd, b.tile as TileRef[], 1, icon))
         const labels = (b.labels as string[]) || [String(b.label || '')]
-        for (const l of labels) btn.append(h('span', { html: formattedStringToHtml(l) }))
+        for (const l of labels) btn.append(h('span', { html: formattedStringToHtml(choiceLabel(l)) }))
         markHotkeyPrefix(btn)
         const x = Number(b.x) + 1
         const y = Number(b.y) + 1
@@ -2347,7 +2397,7 @@ export class Overlays {
         g.append(btn)
       }
       for (const l of (data.labels as Record<string, unknown>[]) || []) {
-        const lb = h('div', { class: 'label', html: formattedStringToHtml(String(l.label || '')) })
+        const lb = h('div', { class: 'label', html: formattedStringToHtml(formattedLabel(String(l.label || ''))) })
         lb.style.gridRow = String(Number(l.y) + 1)
         lb.style.gridColumn = String(Number(l.x) + 1)
         g.append(lb)
@@ -2362,7 +2412,7 @@ export class Overlays {
     const body = h('div', { class: 'body', style: { padding: '0' } }, main)
     el.append(body, sub)
     const sel = items.findIndex((f) => f.el.classList.contains('selected'))
-    for (const text of descriptions) descEl.append(h('span', { class: 'pane', html: formattedStringToHtml(text) }))
+    for (const text of descriptions) descEl.append(h('span', { class: 'pane', html: formattedStringToHtml(displayProse(text)) }))
     showDescription(sel)
     el.append(descEl)
     if (sel >= 0) {
@@ -2883,7 +2933,7 @@ export class Overlays {
     const skill = ti.tag === 'skill_target' ? /^Enter a skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
     const header = skill
       ? h('div', { class: 'header' }, h('span', { class: 'what' }, 'Skill target'), h('span', { class: 'skill' }, skill[1]))
-      : h('div', { class: 'header', html: formattedStringToHtml(ti.prompt || 'Input here (ESC to cancel): ') })
+      : h('div', { class: 'header', html: formattedStringToHtml(formattedLabel(ti.prompt || 'Input here (ESC to cancel): ')) })
     el.append(header, h('div', { class: 'body' }, input))
     // the keys, for a keyboard: the pad's keyboard brings its own line, and stands this one down (styles.css)
     if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), ' set'), h('span', null, h('b', null, '-'), ' clear'), h('span', null, h('b', null, 'Esc'), ' cancel')))

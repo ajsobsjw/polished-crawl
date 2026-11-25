@@ -135,14 +135,14 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
   if (group === 'Audio') {
     const controller = audio()
     const status = h('div', { class: 'audio-status', role: 'status', 'aria-live': 'polite' })
-    const details = h('details', { class: 'audio-details' }, h('summary', null, 'Pack details'))
+    const details = h('details', { class: 'audio-details' }, h('summary', null, tr('Pack details')))
     const description = h('p')
     details.append(description)
     body.append(status, details)
     const action = (label: string, hint: string, run: () => void) => {
       const k = hotkey()
-      const row = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'audio:' + label, hint } },
-        h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, label))
+      const row = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'audio:' + label, hint: tr(hint) } },
+        h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, tr(label)))
       row.addEventListener('click', run)
       rows.push(row); ol.append(row)
     }
@@ -176,8 +176,8 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
   if (group === 'Interface' && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
     const k = hotkey()
     const status = h('div', { role: 'status', hidden: true })
-    const fullscreen = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'fullscreen', hint: 'Hide the system bars. If using a controller, you may need to tap this row on the screen.' } },
-      h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, 'Go fullscreen'))
+    const fullscreen = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'fullscreen', hint: tr('Hide the system bars. If using a controller, you may need to tap this row on the screen.') } },
+      h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, tr('Go fullscreen')))
     let pending = false
     fullscreen.addEventListener('click', async () => {
       if (pending) return
@@ -186,7 +186,7 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
       try {
         await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
       } catch {
-        status.textContent = 'Fullscreen could not start. Tap Go fullscreen on the screen or press its letter on a keyboard to try again.'
+        status.textContent = tr('Fullscreen could not start. Tap Go fullscreen on the screen or press its letter on a keyboard to try again.')
         status.hidden = false
       } finally {
         pending = false
@@ -200,21 +200,21 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
   if (group === 'Controls') {
     const k = hotkey()
     const replay = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'replay-gamepad-tips', hint: 'Forget which gamepad and touch controls you have used and teach them again: switches Hints to Adaptive.' } },
-      h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, 'Replay tips'))
+      h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, tr('Replay tips')))
     replay.addEventListener('click', () => {
       gamepadHints().reset()
       touchHints().reset()
       saveSettings({ ...getSettings(), hints: 'adaptive' })
       opts.onchange?.()
       redraw()
-      replay.querySelector('.label')!.textContent = 'Tips reset'
+      replay.querySelector('.label')!.textContent = tr('Tips reset')
     })
     rows.push(replay)
     ol.append(replay)
     if (opts.controls) {
       const k = hotkey()
       const sheet = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'gamepad-controls', hint: 'What every button on the pad does, on each layer.' } },
-        h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, 'Gamepad controls'))
+        h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, tr('Gamepad controls')))
       sheet.addEventListener('click', () => opts.controls!())
       rows.push(sheet)
       ol.append(sheet)
@@ -224,7 +224,7 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
   {
     const k = hotkey()
     const reset = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'settings-reset', hint: `Put every ${group.toLowerCase()} setting back to its default.` } },
-      h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, 'Reset to defaults'))
+      h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, tr('Reset to defaults')))
     draw.push(settings => reset.classList.toggle('off', groupAtDefaults(group, settings)))
     reset.addEventListener('click', () => {
       if (groupAtDefaults(group)) return
@@ -238,15 +238,15 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
   // every page leaves the same way: Back at its foot, where the group's row was taken from
   if (opts.back) {
     const k = hotkey()
-    const back = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'settings-back', hint: 'Back to the settings.' } }, h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, 'Back'))
+    const back = h('li', { class: 'row level2 selectable fg7 action', dataset: { hotkey: k, focus: 'settings-back', hint: 'Back to the settings.' } }, h('span', { class: 'hotkey' }, k), h('span', { class: 'dash' }, '-'), h('span', { class: 'label' }, tr('Back')))
     back.addEventListener('click', () => opts.back!())
     rows.push(back)
     ol.append(back)
   }
   panel.append(body)
   if (sectioned) panel.append(h('div', { class: 'settings-shortcuts' },
-    h('span', { class: 'kbd-only' }, 'Backspace resets the selected setting.'),
-    h('span', { class: 'pad-only' }, 'Y resets the selected setting.')))
-  else panel.append(h('div', { class: 'more' }, '[<] [>] change a setting  [Esc] back'))
+    h('span', { class: 'kbd-only' }, tr('Backspace resets the selected setting.')),
+    h('span', { class: 'pad-only' }, tr('Y resets the selected setting.'))))
+  else panel.append(h('div', { class: 'more' }, tr('[<] [>] change a setting  [Esc] back')))
   return { el: panel, rows, refresh: redraw }
 }

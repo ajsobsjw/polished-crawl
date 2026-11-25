@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { initialState, reduce, MouseMode, type ClientMessage, type GameState } from '@orbrun/webtiles'
 import { Overlays, monsterTiles } from '../src/overlays'
+import { setLang } from '../src/i18n'
 
 /**
  * What a describe popup draws, against the official ui-layouts.js: the spell
@@ -45,8 +46,43 @@ const gd = {
 beforeEach(() => {
   document.body.innerHTML = ''
 })
+afterEach(() => setLang('en'))
 
 describe('describe popup', () => {
+  it('renders a Chinese god overview, powers and wrath without changing the pane key', async () => {
+    await setLang('zh')
+    const { ov, st, host, sent } = setup()
+    reduce(st, { msg: 'ui-push', type: 'describe-god', name: 'Okawaru', colour: 14,
+      description: 'English overview', powers: 'English powers', wrath: 'English wrath',
+      favour: 'Okawaru is pleased with you.', powers_list: 'a\nb\nc\n<darkgrey>Heroism. (1 Piety)\n' })
+    ov.update(st)
+    expect(host.querySelector('.header span')?.textContent).toMatch(/\p{Script=Han}/u)
+    expect(host.querySelector('.desc')?.textContent).toMatch(/\p{Script=Han}/u)
+    expect(host.querySelector('.god-favour')?.textContent).toContain('对你感到满意')
+    expect(host.querySelector('.god-powers .fg8')?.textContent).toContain('1 虔诚')
+    host.querySelector<HTMLElement>('.pane-switch > span')?.click()
+    expect(sent).toContainEqual(expect.objectContaining({ text: '!' }))
+    for (const pane of [1, 2]) {
+      reduce(st, { msg: 'ui-state', pane })
+      ov.update(st)
+      expect(host.querySelector('.popup .body')?.textContent).toMatch(/\p{Script=Han}/u)
+    }
+  })
+
+  it('localizes a known weapon and spell list while preserving each letter and colour', async () => {
+    await setLang('zh')
+    const { ov, st, host } = setup()
+    reduce(st, { msg: 'ui-push', type: 'describe-item', title: '<yellow>a +0 dagger</yellow>',
+      body: 'A handy weapon. SPELLSET_PLACEHOLDER', actions: '(w)ield, or (d)rop.',
+      spellset: [{ label: '', spells: [{ letter: 'a', title: '<lightred>Freeze</lightred>' }] }] })
+    ov.update(st)
+    expect(host.querySelector('.header .fg14')?.textContent).toContain('匕首')
+    expect(host.querySelector('.spellset .title')?.textContent).toMatch(/^a - .*\p{Script=Han}/u)
+    expect(host.querySelector('.spellset .title .fg12')).toBeTruthy()
+    expect(host.querySelector('.actions [data-hotkey="w"]')?.textContent).toBe('持握 (w)')
+    expect(ov.popupActions().map(a => a.key)).toEqual(expect.arrayContaining(['a', 'w', 'd']))
+  })
+
   it('puts the spell list where SPELLSET_PLACEHOLDER stands, not after the text', () => {
     const { ov, st, host } = setup(gd)
     reduce(st, {

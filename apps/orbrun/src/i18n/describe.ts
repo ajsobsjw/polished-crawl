@@ -6,6 +6,7 @@
 import { getLang, setProseLookup } from './index'
 import { MANUAL_PROSE } from './manual-zh'
 import { EGO_PROSE, translateEgoProse } from './egos'
+import { previewDescriptions } from './preview-content'
 
 type DescDict = Record<string, Record<string, string>> & {
   pairs?: Record<string, string>
@@ -18,13 +19,19 @@ let proseMap: Map<string, string> | null = null
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 const ORDER = ['items', 'monsters', 'spells', 'gods', 'features', 'unrand', 'ability', 'status', 'species', 'backgrounds', 'skills'] as const
+const missingReferences: ReadonlyMap<string, string> = new Map([
+  ['Berserk ability', '使施法者陷入狂暴状态。狂暴会暂时提升生命值、行动速度和近战伤害；狂暴结束后，施法者会感到疲惫。'],
+])
 
 export function loadDescript(): Promise<void> {
   if (dict) return Promise.resolve()
   if (!loading) {
     loading = import('./data/zh-descript.json').then((mod) => {
       const raw = (mod.default ?? mod) as unknown as DescDict
-      dict = raw
+      dict = { ...raw }
+      for (const [kind, entries] of Object.entries(previewDescriptions)) {
+        dict[kind] = { ...raw[kind], ...Object.fromEntries(Object.entries(entries).map(([name, [, prose]]) => [kind === 'spells' ? `${name} spell` : name, prose])) }
+      }
       // Whole-paragraph pairs (species/background blurbs shown verbatim on the
       // new-game screen). Whitespace is normalised on both sides because the
       // wire text is reflowed and the database keeps hard line breaks.
@@ -72,7 +79,7 @@ export function describeName(title: string): string {
   return s.trim()
 }
 
-function findProse(name: string, kinds?: string[]): string | null {
+function findProse(name: string, kinds?: string[], visited = new Set<string>()): string | null {
   if (!dict) return null
   const candidates = [name, name.toLowerCase()]
   // The spell database keys carry a " spell" suffix ("Magic Dart spell").
@@ -82,9 +89,18 @@ function findProse(name: string, kinds?: string[]): string | null {
   for (const kind of order) {
     const table = dict[kind]
     if (!table) continue
-    for (const cand of candidates) {
+    for (const cand of [...candidates, `the ${name.toLowerCase()}`]) {
+      const id = `${kind}:${cand}`
+      if (visited.has(id)) continue
       const hit = table[cand]
-      if (hit) return hit
+      if (!hit) continue
+      // The exported description database keeps upstream cross-references.
+      // Resolve them in the intended catalogue instead of rendering them as tags.
+      const ref = /^<([^<>]+)>$/.exec(hit.trim())?.[1]
+      if (!ref) return hit
+      visited.add(id)
+      const resolved = findProse(ref, ref.endsWith(' ability') ? ['ability'] : [kind], visited) ?? missingReferences.get(ref)
+      if (resolved) return resolved
     }
   }
   return null
@@ -131,7 +147,7 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   }
   if (prose) {
     // Keep the spellset slot marker (it is replaced by the real list later).
-    const slot = /<[^>]*>SPELLSET_PLACEHOLDER/.exec(paras[idx])?.[0] ?? ''
+    const slot = /(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(paras[idx])?.[0] ?? ''
     out[idx] = prose + slot
     changed = true
   }
@@ -144,7 +160,7 @@ export function zhDescribe(title: string, body: string, type?: string): string |
       if (plain.length < 20) continue
       const pair = proseMap.get(plain)
       if (pair) {
-        const slot = /<[^>]*>SPELLSET_PLACEHOLDER/.exec(out[i])?.[0] ?? ''
+        const slot = /(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(out[i])?.[0] ?? ''
         out[i] = pair + slot
         changed = true
       }

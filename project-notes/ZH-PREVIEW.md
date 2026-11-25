@@ -18,6 +18,24 @@ requires a changed output containing Han characters; that does not verify
 translation quality. The first run measured **2,651 / 4,575 (57.9%)** across
 37 clips and five builds. These builds are not the current engine pins.
 
+### Pinned description catalogues
+
+| Description catalogue | Stable `1eebc1a289` | Trunk `5324288027` |
+| --- | ---: | ---: |
+| God sections | 82/82 | 82/82 |
+| Items (including ordinary weapons) | 306/306 | 320/320 |
+| Fixed artefacts | 123/123 | 137/137 |
+| Spells | 402/402 | 411/411 |
+
+These counts require both a Chinese title and a Chinese description hit, not
+full translation of every dynamic stat, status, prompt or variant. For each
+pin, copy its `crawl-ref/source/dat/descript/{gods,items,unrand,spells}.txt`
+into a directory and point `I18N_SOURCE_DIR` at it before running
+`npm test -- i18n-catalogue`. The audit excludes tagged legacy descriptions.
+With `I18N_AUDIT=1`, the test additionally reports bundled mutation data and
+settings copy: 240/240 mutation name rows and 237/237 sampled detail rows
+hit in the imported corpus. Mutation results are not yet pin-specific.
+
 Before claiming the ~97% target, inventory eligible strings/templates by
 surface for both engine pins. Include new game, inventory, skills/CRT,
 targeting, confirmation prompts, log history, controls, and offline setup.

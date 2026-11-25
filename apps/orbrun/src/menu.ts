@@ -861,7 +861,7 @@ export class FrontEnd {
 
   /** The heading and descriptive line for a secondary screen. */
   private head(title: string, lede: string | null): HTMLElement {
-    return h('div', { class: 'head' }, h('h1', { class: 'place' }, title), lede ? h('div', { class: 'lede' }, lede) : null)
+    return h('div', { class: 'head' }, h('h1', { class: 'place' }, tr(title)), lede ? h('div', { class: 'lede' }, tr(lede)) : null)
   }
 
   /** The message line: what the row under the cursor is, said the way the game says what is underfoot. */
@@ -875,7 +875,7 @@ export class FrontEnd {
     const same = (text ?? '') === this.said
     this.said = text ?? ''
     m.dataset.said = t
-    replace(m, text ?? '', ...(fine ? [h('span', { class: 'fine' }, fine)] : []))
+    replace(m, tr(text ?? ''), ...(fine ? [h('span', { class: 'fine' }, tr(fine))] : []))
     m.classList.remove('said')
     if (t && !same) {
       void m.offsetWidth
@@ -919,7 +919,7 @@ export class FrontEnd {
   private list(opts: { cls: string; title: string; lede?: string | null; rows: Row[]; notices?: HTMLElement[]; below?: HTMLElement[]; extra?: Focusable[]; wrap?: (list: HTMLElement) => HTMLElement; focus?: string; over?: boolean }): HTMLElement {
     this.rows = opts.rows
     const items: Focusable[] = []
-    const list = h('nav', { class: 'menu menu-actions', 'aria-label': opts.title })
+    const list = h('nav', { class: 'menu menu-actions', 'aria-label': tr(opts.title) })
     /** the row of chips being filled, and the focus row they share */
     let chips: { el: HTMLElement; row: number; n: number } | null = null
     opts.rows.forEach((r, i) => {
@@ -947,7 +947,7 @@ export class FrontEnd {
         return
       }
       if (r.input) {
-        const field = h('label', { class: 'item field-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id } }, h('span', { class: 'marker' }), h('span', { class: 'label' }, r.label), r.input)
+        const field = h('label', { class: 'item field-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id } }, h('span', { class: 'marker' }), h('span', { class: 'label' }, tr(r.label)), r.input)
         r.input.dataset.focus = r.id
         list.append(field)
         items.push({ id: r.id, label: r.label, el: field, row: i, activate: () => this.openOsk(), onFocus: () => this.onRow(r, field) })
@@ -968,7 +968,7 @@ export class FrontEnd {
     const error = this.error ? h('div', { class: 'error' }, this.error) : null
     this.error = null
     this.msg = h('div', { class: 'menu-msg', 'aria-live': 'polite' })
-    this.legend = h('div', { class: 'legend', 'aria-label': 'Menu controls' })
+    this.legend = h('div', { class: 'legend', 'aria-label': tr('Menu controls') })
     this.updateInputHints()
     const brand = h('div', { class: 'brand' }, this.head(opts.title, opts.lede ?? null), error, ...(opts.notices ?? []), body, ...(opts.below ?? []), this.msg, this.legend)
     const all = [...items, ...(opts.extra ?? [])]

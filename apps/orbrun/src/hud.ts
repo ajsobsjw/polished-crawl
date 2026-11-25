@@ -5,6 +5,8 @@ import { Render2d } from '@orbrun/render-2d'
 import { monsterGroups } from '@orbrun/scene-webtiles'
 import type { Gamedata } from '@orbrun/gamedata'
 import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
+import { t, tItem } from './i18n'
+import { shellText } from './i18n/shell'
 import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
@@ -1101,7 +1103,7 @@ export class Hud {
     if (!item) return ''
     const verb = typeof item.action_verb === 'string' ? item.action_verb.toLowerCase() : ''
     return (
-      escapeHtml(item.letter + ' - ' + (item.name || '')) +
+      escapeHtml(item.letter + ' - ' + tItem(item.name || '')) +
       (verb ? '<br>Left click: ' + escapeHtml(verb) : '') +
       '<br>Right click: describe'
     )
@@ -1307,7 +1309,7 @@ export class Hud {
         this.monsterTargets.set(row.name, first)
       }
       if (group.length === 1) {
-        row.name.textContent = mon.name
+        row.name.textContent = t(mon.name)
         if (mode === 'glyphs') {
           // monster_list.js: in glyph mode a coloured box beside the glyph shows the wounds
           row.health.className = (first.damage || 'uninjured') + ' health'
@@ -1315,7 +1317,7 @@ export class Hud {
           row.health.style.height = w + 'px'
           row.health.style.display = ''
         }
-      } else row.name.textContent = group.length + ' ' + (mon.plural || mon.name)
+      } else row.name.textContent = group.length + ' ' + (t(mon.plural || mon.name))
       row.name.classList.add(first.attitude || 'hostile')
       row.name.classList.add(first.threat || 'easy')
       if (i === rows - 1 && rows < groups.length + (invis ? 1 : 0)) {
@@ -1759,7 +1761,7 @@ export class Hud {
     const more = gd ? commandTileId(gd, 'CMD_CAST_SPELL') : undefined
     const size = mobile ? 30 : SPELL_SLOT
     const icon = spell ? tileCanvas(gd, spell.tile, 1, size) : more === undefined ? touchGlyph('action') : tileCanvas(gd, [{ t: more }], 1, size)
-    const label = spell?.name ?? (mobile ? 'Spellbook' : 'More spells')
+    const label = spell ? t(spell.name) : shellText(mobile ? 'Spellbook' : 'More spells')
     const name = spell?.fail ? label + ', ' + spell.fail + ' fail' : label
     const shortcut = mobile ? h('span', { class: 'spell-key', 'aria-hidden': 'true' }, spell ? 'z' + spell.letter : 'I') : null
     const btn = h('button', { type: 'button', class: 'tb' + (lit ? ' lit' : '') + (short ? ' short' : '') + (spell ? '' : ' more'), title: name, 'aria-label': name }, icon, shortcut)

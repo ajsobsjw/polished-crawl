@@ -32,6 +32,9 @@ const copy = new Map(Object.entries({
   'Dungeon replay': '地牢回放', 'Shuffle all': '随机播放', 'Retry replay': '重试播放',
   'Previous scene': '上一个场景', 'Next scene': '下一个场景',
   Overview: '概览', Powers: '神力', Wrath: '神怒', Extra: '其他',
+  Title: '称号', Favour: '神恩', 'Granted powers': '赐予的神力', '(Cost)': '（消耗）',
+  'Join religion': '信奉此神', 'Menu controls': '菜单操作', 'Reset to defaults': '恢复默认设置',
+  'Spellbook': '法术书', 'More spells': '更多法术',
   wield: '持握', unwield: '放下武器', wear: '穿上', 'put on': '戴上', 'take off': '脱下', remove: '取下',
   drop: '丢下', quaff: '饮用', read: '阅读', evoke: '发动', quiver: '备弹', fire: '发射',
   inscribe: '题记', 'memorise this spell': '记忆此法术',
@@ -56,6 +59,59 @@ const copy = new Map(Object.entries({
   'Lower angles show taller walls. Higher angles show more floor.': '倾角越小，所见墙壁越高；倾角越大，所见地面越多。',
   'Zoom in for larger tiles and a closer view of the dungeon.': '放大后，地牢图块会在屏幕上显示得更大。',
   'The size of the HUD, menus and messages.': '调整游戏面板、菜单和消息的大小。',
+  'Show frames per second in the dungeon.': '显示地牢画面的实时帧率。',
+  'Fade terrain as it enters or leaves sight.': '地形进入或离开视野时渐隐渐显。',
+  'Line of sight fade time': '视野渐变时长',
+  'Time for terrain to fade as it enters or leaves sight.': '地形进入或离开视野时的渐变时长。',
+  'How much creatures breathe, sway, or hover while idle.': '调整生物待机时呼吸、摇晃和悬浮的幅度。',
+  'How much trees and plants sway.': '调整树木和植物的摆动幅度。',
+  'How strongly water, lava, and bogs ripple.': '调整水面、熔岩和沼泽的波动幅度。',
+  'Animate travel with creature-specific hops, slithers and glides.': '根据生物种类播放跳跃、蜿蜒爬行或滑翔动画。',
+  'Time per move. Shorter values make travel feel snappier.': '单次移动动画的时长。数值越小，移动越利落。',
+  'Snappy starts fast. Smooth eases in and out. Linear keeps a constant speed.': '先快后慢：起步快；平滑：平缓起停；匀速：速度不变。',
+  'Height of steps and hops. Flying creatures keep their hover.': '调整步伐和跳跃的高度，不影响飞行生物的悬浮。',
+  'How much creatures squash and stretch as they move.': '调整生物移动时压缩与拉伸的幅度。',
+  'How much creatures sway or lean as they move.': '调整生物移动时摇摆或倾斜的幅度。',
+  'Show an exclamation mark above your character when the message log waits for confirmation.': '消息等待确认时，在角色头顶显示感叹号。',
+  'Play an overhead celebration when your character gains an experience level.': '角色提升经验等级时，在头顶播放庆祝动画。',
+  'How much the attacker lunges and the target flinches.': '调整攻击者的突进幅度和目标的受击后仰幅度。',
+  'Time for the full lunge and recovery. Shorter feels faster.': '突进和复位所需的时长，数值越小动作越快。',
+  'How sharply the target reacts. At 0% it eases in. At 100% it snaps into place and holds briefly.': '调整受击反应的突兀程度。0% 时平缓过渡，100% 时立即到位并短暂停留。',
+  'How much blood, debris, or elemental spray a hit produces.': '调整命中产生的血迹、碎屑或元素飞溅量。',
+  'How far particles travel from a hit.': '调整命中粒子的飞溅距离。',
+  'How much debris and floor splatter a kill produces.': '调整击杀产生的碎屑和地面飞溅量。',
+  'How far particles travel from a defeated creature.': '调整生物死亡时粒子的飞溅距离。',
+  'At 3 s each death effect uses its original lifetime. At 6 s all death debris lasts twice as long.': '设为 3 秒时使用各效果的原始时长，设为 6 秒时碎屑保留时间加倍。',
+  'How much particle count, size, speed, and spread vary. Above 100%, extreme bursts become more common.': '调整粒子数量、大小、速度与扩散范围的随机幅度。高于 100% 时，更容易出现夸张的喷溅。',
+  'Replay tips': '重新显示操作提示', 'Tips reset': '操作提示已重置', 'Gamepad controls': '手柄操作',
+  'Backspace resets the selected setting.': '按退格键重置所选设置。', 'Y resets the selected setting.': '按 Y 重置所选设置。',
+  '[<] [>] change a setting  [Esc] back': '[<] [>] 调整设置  [Esc] 返回',
+  'Forward sprays away from the attacker. All around is 360°.': '向前表示朝远离攻击者的方向喷溅，环绕则覆盖 360°。',
+  'Pack details': '音效包详情', 'Download / refresh OSP': '下载或更新 OSP', 'Import OSP ZIP': '导入 OSP 压缩包',
+  'Test sound': '试听音效', 'Remove cached pack': '移除本地音效包', 'Go fullscreen': '进入全屏',
+  'Download roughly 45 MB from CNC. Reads only the base init.txt and saves the pack on this device.': '从 CNC 下载约 45 MB。只读取基础 init.txt，并将音效包保存在本机。',
+  'Choose a local sound pack with init.txt at the ZIP root. Replaces the selected pack.': '选择 ZIP 根目录包含 init.txt 的本地音效包。导入后会替换当前音效包。',
+  'Play the selected pack’s hit sound. Enable sound effects first. With a controller, a tap or keyboard press may be needed to unlock audio.': '试听所选音效包的命中音效。请先启用音效；使用手柄时可能需要轻触屏幕或按键盘键来启用播放。',
+  'Stop playback and remove the selected pack from this device.': '停止播放并从本机移除所选音效包。',
+  'Hide the system bars. If using a controller, you may need to tap this row on the screen.': '隐藏系统栏。使用手柄时可能需要轻触此项。',
+  'Fullscreen could not start. Tap Go fullscreen on the screen or press its letter on a keyboard to try again.': '无法进入全屏。请轻触「进入全屏」，或按对应字母键重试。',
+  Forward: '向前', 'All around': '环绕', Medium: '中', Small: '小', Large: '大', Center: '居中', Left: '左侧', Right: '右侧',
+  'Enable sounds for confirmed game messages. Download OSP or import a pack below. Audio pauses in background tabs.': '根据已确认的游戏消息播放音效。可在下方下载 OSP 或导入音效包；切换到后台标签页时暂停播放。',
+  'Overall audio volume. Zero mutes playback.': '调整整体音量，设为零即静音。',
+  'Sound effect volume, relative to master volume.': '相对于主音量的音效音量。',
+  'Single replaces the previous effect; Layered allows up to eight simultaneous effects.': '单路模式会替换上一条音效；叠加模式最多同时播放八条音效。',
+  'Gamepad prompts in the corner of the view for what is in front of you. Adaptive also teaches the controls until used, across all runs, on a gamepad or a touch screen. Contextual only skips the teaching. Off hides gameplay hints; menu and targeting controls remain.': '在画面角落显示当前情境的手柄操作。自适应模式还会教授未使用过的手柄和触屏操作，学习进度跨存档保留。仅情境提示会跳过教学。关闭后隐藏游玩提示，但保留菜单与瞄准操作。',
+  'Choose a layout from the current input device, screen and viewport.': '根据当前输入设备、屏幕与窗口大小自动选择布局。',
+  'Show the shortcut panel with the game menu, wands and other usable items.': '显示包含游戏菜单、魔杖及其他可用物品的快捷操作栏。',
+  'Shrink the corner stats panel, including its bars and portrait.': '缩小角落的角色状态面板，包括状态条和立绘。',
+  'Show your character sprite beside the stats in the corner.': '在角落的状态数据旁显示角色图像。',
+  'Show nearby monsters. Click or tap a portrait to inspect it.': '显示附近怪物。点击或轻触头像可查看详情。',
+  'Show the explored level during play. Tap the minimap to open the full level map.': '游玩时显示当前楼层已探索区域。轻触小地图可打开完整楼层地图。',
+  'Resize the overview. Every size shows the whole explored level.': '调整小地图大小。任何尺寸都显示整个已探索楼层。',
+  'Align the minimap in desktop and touch landscape layouts. Touch portrait keeps it at the left edge.': '调整桌面和横屏触控布局中的小地图位置。竖屏触控时固定在左边缘。',
+  'Draw a border around the minimap. The viewport frame always marks the visible dungeon.': '在小地图外绘制边框。视野框始终标出当前可见的地牢范围。',
+  'Adjust the shading behind the minimap. Terrain and markers stay visible at every setting.': '调整小地图的底色不透明度，不影响地形和标记的显示。',
+  'Choose the message log length. Auto uses 4 lines for phone layouts and the server setting (msg_webtiles_height) elsewhere. Short and touch layouts can fit fewer lines.': '调整消息记录行数。自动模式在手机上使用 4 行，其他设备采用服务器设置（msg_webtiles_height）。窗口较矮或使用触控布局时，实际可显示的行数可能更少。',
 }))
 
 export function shellText(source: string): string {
@@ -66,6 +122,12 @@ export function shellText(source: string): string {
   if (progress) return `正在下载 ${progress[1]}%`
   const count = /^(\d+) playing$/.exec(source)
   if (count) return `${count[1]} 人正在游玩`
+  const lines = /^Auto \((\d+) lines?\)$/.exec(source)
+  if (lines) return `自动（${lines[1]} 行）`
+  const spread = /^(\d+)% around$/.exec(source)
+  if (spread) return `环绕 ${spread[1]}%`
+  const ms = /^(\d+) ms$/.exec(source)
+  if (ms) return `${ms[1]} 毫秒`
   return copy.get(source.charAt(0).toUpperCase() + source.slice(1)) ?? source
 }
 
