@@ -80,8 +80,15 @@ const MENU_PREFIX_ZH: Record<string, string> = {
   'bound': '已束缚',
   'emergency_item': '应急物品', 'good_item': '优质物品', 'bad_item': '劣质物品',
   'useless_item': '无用物品', 'equipped': '已装备', 'potion': '药水',
+  'evil_item': '邪恶物品', 'forbidden': '禁用', 'dangerous_item': '危险物品',
+  'stationary': '不可移动', 'enchanted': '已附魔', 'ego': '带特殊属性',
+  'melee': '近战', 'ranged': '远程', 'unrand': '固定神器',
+  'spellbook': '法术书', 'evoker': '可唤发物品',
   'armour': '护甲', 'weapon': '武器', 'jewellery': '首饰', 'missile': '投掷物',
   'book': '书籍', 'wand': '魔杖', 'staff': '法杖', 'scroll': '卷轴',
+  'magical staff': '魔法杖', 'misc': '杂项', 'food': '食物', 'removed rod': '已移除的魔棒',
+  'orb': '宝珠', 'corpse': '尸体', 'gold': '金币', 'rune': '符文', 'gem': '宝石',
+  'talisman': '护符', 'gizmo': '装置', 'bauble': '饰物',
 }
 
 /** "Body Armour, Gloves, Boots" → "身体护甲、手套、靴子" (null if any unknown). */
@@ -118,11 +125,11 @@ function translateComputedLine(line: string): string | null {
   // is prose. Without this rule the line fell into the item-name fallback and
   // came out as "（Menu/colouring) （prefixes:) …".
   const stash = /^Stash search prefixes: (.+)$/.exec(plain)
-  if (stash) return `${lead}储藏搜索前缀：${stash[1]}`
+  if (stash) return line.replace('Stash search prefixes: ', '储藏搜索词（请用原文搜索）：')
 
   const menuPrefix = /^Menu\/colouring prefixes: (.+)$/.exec(plain)
   if (menuPrefix) {
-    const joined = /^(.*?)(potion|armour|weapon|jewellery|missile|book|wand|staff|scroll|food|misc)(SPELLSET_PLACEHOLDER)?$/.exec(menuPrefix[1])
+    const joined = /^(.*?)\b(magical staff|removed rod|potion|armour|weapon|jewellery|missile|book|wand|staff|scroll|food|misc|orb|corpse|gold|rune|gem|talisman|gizmo|bauble)(SPELLSET_PLACEHOLDER)?$/.exec(menuPrefix[1])
     if (joined) {
       const prefixTokens = joined[1].match(/\([^)]*\)|\S+/g) ?? []
       const prefix = prefixTokens.map((token) => MENU_PREFIX_ZH[token] ?? token)
@@ -149,11 +156,15 @@ function translateComputedLine(line: string): string | null {
   // "Your (base) skill: 12.3." — the target hint is optional.
   const skill = /^Your (\(base\) )?skill:\s+(\d+(?:\.\d+)?)(?:; use \(s\) to set (\d+(?:\.\d+)?) as a target for (.+?))?\.?$/.exec(plain)
   if (skill) {
-    const head = `${lead}你的${skill[1] ? '基础' : ''}技能：${skill[2]}`
-    if (!skill[3]) return `${head}。`
-    const name = t(skill[4].toLowerCase())
-    if (name === skill[4].toLowerCase()) return null
-    return `${head}；使用 (s) 可将${name}的目标设为 ${skill[3]}。`
+    const outer = splitCell(line)
+    const head = `${outer.pre}你的${skill[1] ? '基础' : ''}技能：${skill[2]}`
+    if (!skill[3]) return `${head}。${outer.post}`
+    const exact = t(skill[4])
+    const lower = skill[4].toLowerCase()
+    const fallback = t(lower)
+    const name = exact !== skill[4] ? exact : fallback !== lower ? fallback : skill[4]
+    const key = /(?:<[a-z]+>)*\(s\)(?:<\/?[a-z]+>)*/i.exec(line)?.[0] ?? '(s)'
+    return `${head}；按 ${key} 将${name}的训练目标设为 ${skill[3]}。${outer.post}`
   }
 
   return null
@@ -435,7 +446,7 @@ export function translateBody(body: string, spell = false): string {
     const itemDetail = translateItemDetail(line)
     if (itemDetail) return itemDetail
     const structured = matchTitle(plain)
-    if (structured) return structured
+    if (structured) return keepColor(structured)
     const egoRow = /^([^:]{1,40}):\s+(.+)$/.exec(plain)
     if (egoRow) {
       const explanation = translateEgoProse(egoRow[2])
@@ -458,9 +469,6 @@ export function translateBody(body: string, spell = false): string {
     if (ego) return ego
     const weapon = translateWeaponCategory(plain)
     if (weapon) return weapon
-    if (/\((?:Ench|Slay|Hvy)(?: \+ Slay)?\)/.test(line)) {
-      line = line.replace(/\bEnch\b/g, '附魔').replace(/\bSlay\b/g, '杀戮').replace(/\bHvy\b/g, '沉重')
-    }
     const computed = translateComputedLine(line)
     if (computed) return computed
     if (line.includes('\u0001')) {

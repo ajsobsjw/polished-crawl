@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { initialState, reduce, MouseMode, type ClientMessage, type GameState } from '@orbrun/webtiles'
 import { Overlays, monsterTiles } from '../src/overlays'
 import { setLang } from '../src/i18n'
+import { translateBody } from '../src/i18n/body'
 
 /**
  * What a describe popup draws, against the official ui-layouts.js: the spell
@@ -49,6 +50,43 @@ beforeEach(() => {
 afterEach(() => setLang('en'))
 
 describe('describe popup', () => {
+  it.each([
+    ['12 (Base [8 + 3 (Thrw)] x 105% (Str) x 107% (Fight) - 1 (Slay)) + Silver.', '12（基础 [8 + 3 （投掷）] × 105%（力量）× 107%（战斗） - 1 （杀戮）） + 银质。'],
+    ['19 (Base [11 + 5 (Hvy)] x 112% (Str) x 107% (Skill) + 2 (Ench + Slay)).', '19（基础 [11 + 5 （沉重）] × 112%（力量）× 107%（技能） + 2 （附魔 + 杀戮））。'],
+    ['13 (Base 10 x 110% (Dex) x 100% (Skill)) x 125% (Archery).', '13（基础 10 × 110%（敏捷）× 100%（技能）） × 125%（箭术）。'],
+  ])('translates all terms of the computed damage formula %s', async (formula, expected) => {
+    await setLang('zh')
+    expect(translateBody(`Damage rating: ${formula}`)).toBe(`伤害评级：${expected}`)
+  })
+
+  it('translates the live dagger detail but preserves search tokens and the highlighted shortcut', async () => {
+    await setLang('zh')
+    const { ov, st, host } = setup()
+    const search = '{inventory} {ego} {branded} {Short Blades} {one-handed} {flame} {melee weapon}'
+    const body = [
+      'A short, sharp, double-edged fighting knife.', '',
+      "This weapon's minimum attack delay (0.5) is reached at skill level 10.",
+      '    Your skill: 0.0; use <white>(s)</white> to set 10.0 as a target for Short Blades.',
+      '    At 100% training you would reach 10.0 in about 5.3 XLs.',
+      'Damage rating: 6 (Base 4 x 112% (Dex) x 100% (Skill) + 2 (Ench)).', '',
+      `Stash search prefixes: ${search}`,
+      'Menu/colouring prefixes: identified enchanted ego melee equipped weapon',
+    ].join('\n')
+    reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'f - a +2 dagger of flaming (weapon)', body })
+    ov.update(st)
+    const details = host.querySelector('.popup .body')!
+    expect(details.textContent).toContain('按 (s) 将短刃的训练目标设为 10.0')
+    expect([...details.querySelectorAll('.fg15')].map(span => span.textContent)).toContain('(s)')
+    expect(details.textContent).toContain('伤害评级：6（基础 4 × 112%（敏捷）× 100%（技能） + 2 （附魔））')
+    expect(details.textContent).toContain(search)
+    expect(details.textContent).toContain('已鉴定 已附魔 带特殊属性 近战 已装备 武器')
+    await setLang('en')
+    const en = setup()
+    reduce(en.st, { msg: 'ui-push', type: 'describe-item', title: 'f - a +2 dagger of flaming (weapon)', body })
+    en.ov.update(en.st)
+    expect(en.host.querySelector('.popup .body')?.textContent).toContain('Your skill: 0.0; use (s) to set 10.0 as a target for Short Blades.')
+    expect(en.host.querySelector('.popup .body')?.textContent).toContain('+ 2 (Ench)')
+  })
   it('renders a Chinese god overview, powers and wrath without changing the pane key', async () => {
     await setLang('zh')
     const { ov, st, host, sent } = setup()

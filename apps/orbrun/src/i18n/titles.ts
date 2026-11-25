@@ -274,9 +274,16 @@ export const TITLE_RULES: TitleRule[] = [
     to: () => '佩戴盾牌会降低这把武器的攻击速度。',
   },
   {
-    re: /^Damage rating: (.+?) \(Base (.+?) x (.+?) \((Str|Dex)\) x (.+?) \(Skill\)(.*?)\)\.$/,
-    to: (m) => `伤害评级：${m[1]}（基础 ${m[2]} × ${m[3]}（${m[4] === 'Str' ? '力量' : '敏捷'}）× ${m[5]}（技能）${m[6]}）。`,
+    re: /^Damage rating: (-?\d+) \(Base (-?\d+|\[-?\d+ \+ -?\d+ \((?:Thrw|UC|Hvy)\)\]) x (\d+%) \((Str|Dex)\) x (\d+%) \((Skill|Fight)\)( [+-] \d+ \((?:Ench \+ Slay|Ench|Slay)\))?\)(?: \+ (Poison|Curare|Silver|Chaos))?(?: x (\d+%) \(Archery\))?\.$/,
+    to: (m) => {
+      const terms: Record<string, string> = { Thrw: '投掷', UC: '徒手格斗', Hvy: '沉重', Ench: '附魔', Slay: '杀戮' }
+      const brands: Record<string, string> = { Poison: '毒素', Curare: '箭毒', Silver: '银质', Chaos: '混沌' }
+      const localize = (s: string) => s.replace(/\(([^()]+)\)/g, (_, inner: string) => `（${inner.replace(/\w+/g, word => terms[word] ?? word)}）`)
+      return `伤害评级：${m[1]}（基础 ${localize(m[2])} × ${m[3]}（${m[4] === 'Str' ? '力量' : '敏捷'}）× ${m[5]}（${m[6] === 'Skill' ? '技能' : '战斗'}）${localize(m[7] ?? '')}）${m[8] ? ` + ${brands[m[8]]}` : ''}${m[9] ? ` × ${m[9]}（箭术）` : ''}。`
+    },
   },
+  { re: /^Damage rating: (-?\d+)\.$/, to: (m) => `伤害评级：${m[1]}。` },
+  { re: /^Damage rating: your enemies will bleed and die for Makhleb\.$/, to: () => '伤害评级：你的敌人将为玛赫莱布流血而死。' },
   {
     re: /^If you switch to wearing this armour:$/,
     to: () => '如果你改穿这件护甲：',
