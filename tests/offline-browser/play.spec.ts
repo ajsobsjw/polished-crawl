@@ -7,6 +7,11 @@ import { MouseMode } from '../../packages/webtiles/src/protocol'
 // automation offline switch bypasses service workers on the first navigation.
 const test = base.extend<{ origin: { url: string; disconnect(): void } }>({
   origin: async ({ baseURL }, use) => {
+    const deployed = process.env.OFFLINE_TEST_PUBLIC_URL
+    if (deployed) {
+      await use({ url: new URL(deployed).origin, disconnect() {} })
+      return
+    }
     let connected = true
     const server = createServer((req, res) => {
       if (!connected) { req.socket.destroy(); return }
@@ -59,7 +64,7 @@ test('install, save, close every page, resume and start another profile offline'
   const zh = process.env.OFFLINE_TEST_ZH === '1'
   const playOffline = zh ? '离线游玩' : 'Play Offline'
   await context.routeWebSocket(/^wss:/, ws => ws.send(JSON.stringify({ msg: 'lobby_complete' })))
-  await context.route(/^https:\/\//, route => route.abort())
+  await context.route(/^https:\/\//, route => new URL(route.request().url()).origin === origin.url ? route.continue() : route.abort())
   await context.addInitScript(lang => {
     if (!localStorage.getItem('polished-crawl:language')) localStorage.setItem('polished-crawl:language', lang)
   }, zh ? 'zh' : 'en')
@@ -139,6 +144,25 @@ test('install, save, close every page, resume and start another profile offline'
       await expect(page.getByRole('button', { name: zh ? '打开系统菜单' : 'Open system menu' })).toHaveAttribute('title', zh ? '系统菜单' : 'System menu')
     }
     await expect(page.locator('.stats')).toContainText(zh ? /射击：a\) (?:\+0\s*)?短弓/ : /Fire: a\) \+0 shortbow/)
+    const stats = page.locator('.stats')
+    const narrow = process.env.OFFLINE_TEST_NARROW === '1'
+    await expect(stats).toContainText(zh ? narrow ? /甲:?\s*3/ : /护甲:\s*3/ : /AC:?\s*3/)
+    await expect(stats).toContainText(zh ? narrow ? /力:?\s*11/ : /力量:\s*11/ : /(?:Str|St):?\s*11/)
+    await expect(stats).toContainText('16/16')
+    expect(await stats.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath('translated-stats.png') })
+    await page.keyboard.press('i')
+    const pack = page.getByRole('tablist', { name: zh ? '背包分类' : 'Inventory categories' })
+    const gear = pack.getByRole('tab', { name: zh ? /^装备 \(\d+\/52\)$/ : /^Gear \(\d+\/52\)$/ })
+    await expect(gear).toHaveAttribute('aria-selected', 'true')
+    await expect(pack.getByRole('tab', { name: zh ? '药水' : 'Potions' })).toBeAttached()
+    await expect(pack.getByRole('tab', { name: zh ? '卷轴' : 'Scrolls' })).toBeAttached()
+    if (!narrow && zh) await expect(pack.locator('.pack-hint')).toContainText('切换分类')
+    await expect.poll(() => pack.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath('translated-pack.png') })
+    await page.keyboard.press('Escape')
+    await expect(pack).toBeHidden()
+    await expect.poll(inputMode).toBe(MouseMode.COMMAND)
     const fireHelp = page.getByText(zh ? /直线瞄准|移动准星/ : /straight line|move target/).first()
     const startingTurn = await page.evaluate(() => window.observedPlayer.turn ?? 0)
     await page.keyboard.press('<')
@@ -235,6 +259,7 @@ test('install, save, close every page, resume and start another profile offline'
   await expect(page.locator('.polished-home')).toBeVisible({ timeout: 15000 })
   await page.close()
   origin.disconnect()
+  if (process.env.OFFLINE_TEST_PUBLIC_URL) await context.setOffline(true)
   const reopened = await context.newPage()
   await reopened.goto(origin.url)
   await reopened.getByRole('button', { name: playOffline }).click()

@@ -1244,18 +1244,19 @@ export class Overlays {
    */
   private packTabs(strip: PackStrip): HTMLElement {
     const gd = this.hooks.gamedata()
-    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': 'Pages' })
+    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': shellText('Inventory categories') })
     strip.tabs.forEach((t, i) => {
       const current = i === strip.current
       const id = commandTileId(gd, t.tile)
+      const label = t.id === 'gear' ? t.label.replace(/^Gear\b/, shellText('Gear')) : shellText(t.label)
       // an empty page stands, dimmed and inert, so the player knows it is there
-      tabs.append(h('button', { type: 'button', role: 'tab', class: current ? 'current' : t.empty ? 'empty' : '', disabled: !!t.empty, 'aria-selected': String(current), 'aria-label': t.label, title: t.label, onclick: () => this.turnPack(strip, i) }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(t.label)))
+      tabs.append(h('button', { type: 'button', role: 'tab', class: current ? 'current' : t.empty ? 'empty' : '', disabled: !!t.empty, 'aria-selected': String(current), 'aria-label': label, title: label, onclick: () => this.turnPack(strip, i) }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(label)))
     })
     fitTabs(tabs)
     // the rest of crawl's title, at the far end: the keys that turn the page
     // (whole or not at all: cut short, it only says less than the bar does)
     if (strip.hint) {
-      const hint = h('span', { class: 'pack-hint' }, strip.hint)
+      const hint = h('span', { class: 'pack-hint' }, shellText(strip.hint))
       tabs.append(hint)
       // measured once laid out (the menu may not be on the page yet) and again whenever the row resizes
       new ResizeObserver(() => {
