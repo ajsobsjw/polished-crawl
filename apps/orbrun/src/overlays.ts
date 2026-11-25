@@ -29,7 +29,7 @@ import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
 import { isZh, t, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
-import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel } from './i18n/game-display'
+import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel, newgameTitle } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
 import { spellSchools } from './i18n/titles'
 import { rowLength } from './grid/rows'
@@ -2325,7 +2325,7 @@ export class Overlays {
     const gd = this.hooks.gamedata()
     const hd = h('div', { class: 'header' })
     if (Array.isArray(d.doll)) hd.append(tileCanvas(gd, (d.doll as [number, number][]).map((x) => ({ t: x[0], tex: 3, ymax: x[1] })), 2))
-    hd.append(h('span', { html: formattedStringToHtml(formattedLabel(String(d.title || ''))) }))
+    hd.append(h('span', { html: formattedStringToHtml(newgameTitle(String(d.title || ''))) }))
     el.append(hd)
     if (d.prompt) el.append(h('div', { class: 'header', html: formattedStringToHtml(formattedLabel(String(d.prompt))) }))
     const descriptions: string[] = []

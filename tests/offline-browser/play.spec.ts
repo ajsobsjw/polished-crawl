@@ -117,6 +117,9 @@ test('install, save, close every page, resume and start another profile offline'
   await page.keyboard.press(String.fromCharCode(Number(await human.getAttribute('data-hotkey'))))
   const hunter = page.locator('.popup.type-newgame-choice [data-hotkey]').filter({ hasText: zh ? /猎手/ : /\bHunter\b/ })
   await expect(hunter).toHaveCount(1)
+  const creation = page.locator('.popup.type-newgame-choice').filter({ has: page.locator('[data-hotkey]').filter({ hasText: zh ? /猎手/ : /\bHunter\b/ }) })
+  await expect(creation).toContainText(zh ? '欢迎，Player（人类）。 请选择你的职业。' : 'Welcome, Player the Human. Please select your background.')
+  await expect(creation).toContainText(zh ? '推荐职业' : 'Recommended background')
   await page.keyboard.press(String.fromCharCode(Number(await hunter.getAttribute('data-hotkey'))))
   await expect.poll(() => page.evaluate(() => window.receivedMap)).toBe(true)
   if (testInfo.project.name === 'chromium') {

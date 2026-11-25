@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang } from '../src/i18n'
-import { describeDisplay, menuLabel } from '../src/i18n/game-display'
+import { choiceLabel, describeDisplay, menuLabel, newgameTitle } from '../src/i18n/game-display'
 import { gameChoice, offlineState, shellText } from '../src/i18n/shell'
 import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { skillLine } from '../src/i18n/skills'
@@ -105,6 +105,17 @@ describe('Chinese preview', () => {
     expect(gameMessageText(raw, 0)).toBe('按键：<white>?</white> - 帮助，<white>Q</white> - 选择动作\n<cyan>Shift + 方向键 - 直线瞄准</cyan>')
     await setLang('en')
     expect(gameMessageText(raw, 0)).toBe(raw)
+  })
+
+  it('preserves a new character name, colours and menu shortcuts in both languages', async () => {
+    const title = '<brown>Welcome, Wayfarer the Human.</brown><yellow> Please select your background.</yellow>'
+    const choice = '<white>+</white> - <lightgrey>Recommended background</lightgrey>'
+    await setLang('zh')
+    expect(newgameTitle(title)).toBe('<brown>欢迎，Wayfarer（人类）。</brown><yellow> 请选择你的职业。</yellow>')
+    expect(choiceLabel(choice)).toBe('<white>+</white> - <lightgrey>推荐职业</lightgrey>')
+    await setLang('en')
+    expect(newgameTitle(title)).toBe(title)
+    expect(choiceLabel(choice)).toBe(choice)
   })
 
   it('retains portal depth and raw confirmation keys across languages', async () => {

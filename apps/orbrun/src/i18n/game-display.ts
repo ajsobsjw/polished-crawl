@@ -31,9 +31,26 @@ export function formattedLabel(text: string, convert = tTitle, plain = stripDcss
   }).join('')
 }
 
+export function newgameTitle(text: string): string {
+  const plain = stripDcss(text).trim()
+  const welcome = /^(Welcome(?:, .+)?\.) (Please select your (?:species|background)\.)$/.exec(plain)
+  if (!welcome) return formattedLabel(text)
+  const combined = formattedLabel(text)
+  if (combined !== text) return combined
+  return formattedLabel(formattedLabel(text, tTitle, welcome[1]), tTitle, welcome[2])
+}
+
+const choiceLabels = new Map([
+  ['Recommended species', '推荐种族'], ['Random species', '随机种族'],
+  ['Recommended background', '推荐职业'], ['Random background', '随机职业'],
+  ['List aptitudes', '查看资质'], ['Recommended random choice', '随机选择推荐项'],
+  ['Return to character menu', '返回角色菜单'], ['Random weapon', '随机武器'],
+  ['Random map', '随机地图'], ['Random name', '随机名称'],
+])
+
 export function choiceLabel(text: string): string {
-  const plain = stripDcss(text).trim().replace(/^(?:\S\s+[-–:]\s+|\(\S\)\s*)/, '')
-  return formattedLabel(text, tTitle, plain)
+  const plain = stripDcss(text).trim().replace(/^(?:(?:\S|Bksp|Tab)\s+[-–:]\s+|\(\S\)\s*)/, '')
+  return formattedLabel(text, value => choiceLabels.get(value) ?? tTitle(value), plain)
 }
 
 export function displayProse(text: string): string {
