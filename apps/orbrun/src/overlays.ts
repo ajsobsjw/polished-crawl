@@ -1277,11 +1277,12 @@ export class Overlays {
   /** X's actions as tabs (action-tabs.ts), lit on `current`; a click turns to one as the bumpers do. */
   private actionStrip(current: ActionTabId): HTMLElement {
     const gd = this.hooks.gamedata()
-    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': 'Actions' })
+    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': shellText('Actions') })
     for (const t of ACTION_TABS) {
       const on = t.id === current
       const id = commandTileId(gd, t.tile)
-      tabs.append(h('button', { type: 'button', role: 'tab', class: on ? 'current' : '', 'aria-selected': String(on), 'aria-label': t.label, title: t.label, onclick: () => { if (!on) this.hooks.actionTab?.(t.id) } }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(t.label)))
+      const label = shellText(t.label)
+      tabs.append(h('button', { type: 'button', role: 'tab', class: on ? 'current' : '', 'aria-selected': String(on), 'aria-label': label, title: label, onclick: () => { if (!on) this.hooks.actionTab?.(t.id) } }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(label)))
     }
     fitTabs(tabs)
     return tabs
@@ -2456,6 +2457,7 @@ export class Overlays {
    */
   private crtBody(state: GameState, tag: string, top: boolean): HTMLElement {
     const pre = h('div', { class: 'crt' })
+    if (tag === 'skills' && isZh()) pre.classList.add('localized-skills')
     let lines: string[] = []
     const areas = [state.crt.lines, ...Array.from(state.crt.areas.entries()).filter(([k]) => k !== 'crt').map(([, v]) => v)]
     for (const area of areas) {
@@ -2469,7 +2471,14 @@ export class Overlays {
       if (layout.font) pre.style.fontSize = layout.font + 'px'
     }
     const hotkeys = scrapeCrt(tag, lines)
-    const els = lines.map((l, i) => h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: (tag === 'skills' && isZh() ? skillLine(l, hotkeys.filter(key => key.line === i)) : l) || ' ' }))
+    const els = lines.map((l, i) => {
+      const lineKeys = hotkeys.filter(key => key.line === i)
+      let html = tag === 'skills' && isZh() ? skillLine(l, lineKeys) : l
+      if (tag === 'skills' && isZh() && (lineKeys.length || /\bSkill\s{2,}Level\b/.test(crtPlainText(l)))) {
+        html = html.split(/(<[^>]+>)/).map((run, index) => index % 2 ? run : run.replace(/\p{Script=Han}/gu, '<span class="crt-wide-cell">$&</span>')).join('')
+      }
+      return h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: html || ' ' })
+    })
     pre.append(...els)
     if (!top) return pre
     this.crtFooter = hotkeys.filter((hk) => hk.kind === 'footer' && els[hk.line]).map((hk) => ({ sw: printedSwitch(hk.key, hk.label), root: els[hk.line], start: hk.col, end: hk.col + hk.len }))

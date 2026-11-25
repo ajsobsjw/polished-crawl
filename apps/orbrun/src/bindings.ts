@@ -4,7 +4,7 @@ import type { Button, DiagonalButton, PadEvent } from './gamepad'
 import { DEFAULT_YESNO, LOG_DEFAULT_COLOUR, isFocusMode, type Context, type MenuContext, type ParsedPrompt, type ShopContext, type Switch } from './context'
 import { escapeHtml } from './dom'
 import type { FocusOp } from './focus'
-import { menuHasSections, moreSwitchKeycode } from './menu-nav'
+import { menuHasSections, moreSwitchKeycode, rawArrowKeys } from './menu-nav'
 import { SWAP_WEAPONS, SWAP_WEAPONS_KEY } from './pack-tabs'
 import type { TouchGlyph } from './touch-glyphs'
 import ACTION_TILES from '../data/action-tiles.json'
@@ -516,6 +516,8 @@ const SPECTATING: Partial<Record<Button, Action>> = {
  */
 export function screenKey(key: string, ctx: Context, scrollsText = false): { button: Button } | { dir: Dir8 } | null {
   const mode = ctx.mode
+  // The macro editor records physical keys before menu navigation can interpret them.
+  if (mode === 'menu' && ctx.menu && rawArrowKeys(ctx.menu.menu)) return null
   const cursor = isFocusMode(ctx) || mode === 'menu'
   const screen = cursor || mode === 'more' || mode === 'targeting' || mode === 'levelmap'
   // a yes/no's Enter and Space are its default answer (prompt.cc `yesno`, `f_keyfilter`): mashing

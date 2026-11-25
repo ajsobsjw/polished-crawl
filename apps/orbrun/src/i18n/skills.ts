@@ -76,9 +76,9 @@ export function skillLine(html: string, keys: CrtHotkey[]): string {
       const zh = t(label)
       if (zh === label) continue
       let done = false
-      const pattern = new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( *)')
+      const pattern = new RegExp(escapeHtml(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( *)')
       out = out.split(/(<[^>]+>)/).map((run, i) => i % 2 || done ? run : run.replace(pattern, full => {
-        const display = fit(zh, full.length)
+        const display = fit(zh, crtPlainText(full).length)
         if (display === null) return full
         done = true
         return escapeHtml(display)
@@ -86,7 +86,18 @@ export function skillLine(html: string, keys: CrtHotkey[]): string {
     }
     return out
   }
-  if (/\bSkill\s{2,}Level\b/.test(plain)) return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/\b(Skill|Level|Train|Apt|Cost|Target|Progr|Points|New)( *)/g, (full, word: string) => fit(heads.get(word)!, full.length) ?? (word === 'Apt' ? '资' + ' '.repeat(full.length - 2) : full))).join('')
+  if (/\bSkill\s{2,}Level\b/.test(plain)) {
+    const lastApt = html.lastIndexOf('Apt')
+    let offset = 0
+    return html.split(/(<[^>]+>)/).map((run, i) => {
+      const start = offset
+      offset += run.length
+      return i % 2 ? run : run.replace(/\b(Skill|Level|Train|Apt|Cost|Target|Progr|Points|New)( *)/g, (full, word: string, _gap: string, at: number) => {
+        const zh = heads.get(word)!
+        return fit(zh, full.length) ?? (word === 'Apt' && start + at === lastApt && /\bApt\s*$/.test(plain) ? zh : full)
+      })
+    }).join('')
+  }
   // Distributed training has read-only rows with a training sign but no
   // letter, so the hotkey scraper intentionally does not return these rows.
   if (!keys.length && /(?:^|\s)[+*-]\s+.+?\s{2,}\d+\.\d+/.test(plain)) {

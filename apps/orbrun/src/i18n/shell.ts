@@ -5,6 +5,7 @@ const copy = new Map(Object.entries({
   'Main menu': '主菜单', Server: '服务器', Username: '用户名', Password: '密码', Name: '名称',
   'Open system menu': '打开系统菜单', 'System menu': '系统菜单',
   'Inventory categories': '背包分类', Gear: '装备', Potions: '药水', Scrolls: '卷轴', Evocables: '可发动道具',
+  Actions: '动作分类', Spells: '法术', Abilities: '能力', Quiver: '预备动作',
   '(Left/Right to switch category)': '（← / → 切换分类）',
   '(Left/Right/Tab to switch category)': '（← / → / Tab 切换分类）',
   'Log in': '登录', 'Log out': '退出登录', Register: '注册', 'Forgot password': '忘记密码', Accounts: '账号',

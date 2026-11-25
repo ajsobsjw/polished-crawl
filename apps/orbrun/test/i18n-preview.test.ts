@@ -203,6 +203,10 @@ describe('Chinese preview', () => {
     const text = crtPlainText(display)
     expect(text).toMatch(/a - \p{Script=Han}+.*f \+ \p{Script=Han}+/u)
     expect(rowLength([{ text: text.slice(0, text.indexOf('f +')) }])).toBe(keys[1].col)
+    const maces = '<span class="fg8">b - Maces &amp; Flails  0.0</span>'
+    expect(skillLine(maces, scrapeCrt('skills', [maces]))).toMatch(/^<span class="fg8">b - 锤与链枷 +0\.0<\/span>$/)
+    const cast = '<lightgrey>Select a spell to cast</lightgrey>   [<w>?</w>] help'
+    expect(tMore(cast)).toBe('<lightgrey>选择要施放的法术</lightgrey>   [<w>?</w>] 帮助')
     const help = 'Skills enhanced by Heroism and cross-training are in <span class="fg2">green</span>. Skills reduced by jademantle form are in <span class="fg5">magenta</span>.'
     expect(crtPlainText(skillLine(help, []))).toBe('受英雄气概、交叉训练增强的技能以绿色显示。受翡翠披甲形态削弱的技能以品红色显示。')
     expect(promptText('Really attack? (y/N)')).toBe('确定要攻击吗？ (y/N)')

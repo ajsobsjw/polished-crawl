@@ -3375,6 +3375,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .crt .crt-line.wrap {
   white-space: pre-wrap;
 }
+.localized-skills .crt-wide-cell {
+  display: inline-block;
+  width: 2ch;
+}
 .crt .crt-hot {
   position: absolute;
   top: 0;
