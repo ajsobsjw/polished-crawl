@@ -126,6 +126,18 @@ describe('Chinese preview', () => {
     expect(promptText(raw)).toBe(raw)
   })
 
+  it.each([
+    ['Vampire', 'Human', '吸血鬼', '人类'],
+    ['Lava Orc', 'Mountain Dwarf', '熔岩兽人', '山矮人'],
+    ['Armataur', 'Gale Centaur', '甲尾人', '疾风半人马'],
+  ])('preserves the confirmation keys when converting a %s save to %s', async (from, to, fromZh, toZh) => {
+    const raw = `This ${from} save game cannot be loaded as-is. If you load it now,\nyour character will be converted to a ${to}. Continue? (y/N)`
+    await setLang('zh')
+    expect(promptText(raw)).toBe(`这份${fromZh}存档无法直接加载。现在加载会将你的角色转换为${toZh}。继续吗？ (y/N)`)
+    await setLang('en')
+    expect(promptText(raw)).toBe(raw)
+  })
+
   it('translates gameplay terms but leaves player-chosen names unchanged', async () => {
     const ghost = "The slug hits Wayfarer's ghost but does no damage."
     const namedHit = 'Tatacsir hits you but does no damage!!'

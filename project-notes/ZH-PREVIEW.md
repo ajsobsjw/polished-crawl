@@ -41,8 +41,11 @@ training target to 8.0 on a Human Hunter, checked seed and key help text in
 message history, opened look-around help, and confirmed save-and-exit. It
 entered shortbow targeting, checked the help text, verified Esc returned to
 command mode without advancing a turn, then fired and checked the resulting
-message in history. History scrolling and other combat targeting and
-confirmation branches remain untested here. `OFFLINE_TEST_CHANNEL=trunk`
+message in history. A follow-up run on both pins in both languages at 390px also
+declined the dungeon exit warning without spending a turn and verified Home,
+End and PageDown against real message history, with the test
+viewport constrained to make the short session overflow. Other combat
+targeting and confirmation branches remain untested here. `OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
 Neither mode by itself audits the full skills, targeting, history or gameplay
 message corpus. The two pin source trees contain 3,714 and 3,791 direct

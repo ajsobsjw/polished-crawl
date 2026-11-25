@@ -58,6 +58,12 @@ const labels = new Map([
   ['Really rest while Zot is near?', '佐特已逼近。确定要休息吗？'],
   ['Really explore while Zot is near?', '佐特已逼近。确定要探索吗？'],
   ['Are you sure you want to fizzle?', '确定要让这次施放落空吗？'],
+  ['Animating this weapon would place you under penance. Really cast this spell?', '使这件武器活化会招致神罚。确定要施放这个法术吗？'],
+  ['Casting this spell will place you under penance. Really cast?', '施放这个法术会招致神罚。确定要施放吗？'],
+  ['Put travel exclusion on door?', '要将这扇门设为自动旅行禁行点吗？'],
+  ["There's no one hasty visible. Invoke Slouch anyway?", '视野内没有急速行动的目标。仍要发动迟滞吗？'],
+  ["You can't see any enemy this would conceal you from. Use anyway?", '视野内没有可借此避开其视线的敌人。仍要使用吗？'],
+  ["You can't see anything there. Try transferring anyway?", '你看不见那里有什么。仍要尝试转移吗？'],
   ['Save game and exit?', '保存游戏并退出吗？'],
   ['Really walk into a travel-excluded area?', '确定要走进自动旅行的禁行区域吗？'],
   ['Are you sure you want to leave the Dungeon? This will make you lose the game!', '确定要离开地牢吗？离开将输掉这局游戏！'],
@@ -65,6 +71,21 @@ const labels = new Map([
   ['That beam is likely to hit you. Continue anyway?', '这道射线很可能击中你。仍要继续吗？'],
   ["You can't see any susceptible monsters within range! (Use Z to cast anyway.)", '射程内看不到可受影响的怪物！（按 Z 强制施法。）'],
   ['Aim the phial where?', '要将水瓶瞄准哪里？'],
+  ['No monsters, items or features are visible.', '视野内没有怪物、物品或地形特征。'],
+  ["There's something in the way.", '有东西挡住了。'],
+  ["You can't see that place.", '你看不见那里。'],
+  ['That would be overly suicidal.', '那样做太危险了。'],
+  ['That would be pointless.', '那样做没有意义。'],
+  ["Sorry, you can't target yourself.", '你无法以自己为目标。'],
+  ["You can't see any item there.", '你看不见那里有任何物品。'],
+  ['Marked for pickup.', '已标记为待拾取。'],
+  ["This spell doesn't need a beam path.", '这个法术无需射线路径。'],
+  ['There are no valid targets to list.', '没有可列出的有效目标。'],
+  ['You cannot set exclusions on this level.', '你无法在这一层设置禁行区。'],
+  ['Placed new exclusion.', '已设置新的禁行区。'],
+  ['Removed exclusion.', '已移除禁行区。'],
+  ['Reduced exclusion size to a single square.', '禁行区已缩小为一格。'],
+  ['No reachable target in view!', '视野内没有可到达的目标！'],
   ['Increase (S)trength, (I)ntelligence, or (D)exterity?', '要提升力量 (S)、智力 (I)，还是敏捷 (D)？'],
   ['Your frozen ramparts will break if you move. Continue?', '移动会打破你的冰封壁垒。继续吗？'],
   ['Really hailstorm near your ice beast and hoarfrost cannons?', '确定要在你的冰兽和白霜炮附近施放冰雹风暴吗？'],
@@ -82,17 +103,23 @@ const labels = new Map([
   ['What level of the Vaults? (default 1, ? - help)', '要前往宝库的哪一层？（默认 1，? - 帮助）'],
 ])
 
+const legacySpecies = new Map([
+  ['Armataur', '甲尾人'], ['Lava Orc', '熔岩兽人'], ['Vampire', '吸血鬼'],
+])
+
 /** Presentation only: option labels and key extraction must use the original prompt. */
 export function promptText(text: string): string {
   if (!isZh()) return text
   const exact = labels.get(text)
   if (exact) return exact
-  const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/.exec(text)
+  const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text)
   if (suffix) return promptText(suffix[1]) + suffix[2]
   const purchase = /^Purchase items for (\d+) gold\?$/.exec(text)
   if (purchase) return `花费 ${purchase[1]} 金币购买这些物品吗？`
   const abyss = /^If you enter this portal you could be pulled as deep as Abyss:(\d+) and might not be able to return immediately\. Continue\?$/.exec(text)
   if (abyss) return `进入这扇传送门后，你可能被拉到深渊第 ${abyss[1]} 层，也可能无法立即返回。继续吗？`
+  const conversion = /^This (Armataur|Lava Orc|Vampire) save game cannot be loaded as-is\. If you load it now,\s*your character will be converted to a (Gale Centaur|Mountain Dwarf|Human)\. Continue\?$/.exec(text)
+  if (conversion) return `这份${legacySpecies.get(conversion[1])}存档无法直接加载。现在加载会将你的角色转换为${t(conversion[2])}。继续吗？`
   const attrs = /^Your base attributes are Str (\d+), Int (\d+), Dex (\d+)\.$/.exec(text)
   if (attrs) return `你的基础属性：力量 ${attrs[1]}，智力 ${attrs[2]}，敏捷 ${attrs[3]}。`
   const translated = t(text)
