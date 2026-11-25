@@ -122,6 +122,9 @@ test('install, save, close every page, resume and start another profile offline'
   if (zh) await expect(history).toContainText('消息历史')
   await page.keyboard.press('Escape')
   await expect(history).toBeHidden()
+  await page.keyboard.press('x')
+  await expect(page.getByText(zh ? /帮助.*描述/ : /help.*describe/).first()).toBeVisible()
+  await page.keyboard.press('Escape')
   if (testInfo.project.name === 'chromium') {
     const competing = await context.newPage()
     await competing.goto(page.url())

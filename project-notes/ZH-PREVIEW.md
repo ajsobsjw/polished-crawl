@@ -18,12 +18,14 @@ requires a changed output containing Han characters; that does not verify
 translation quality. The first run measured **2,651 / 4,575 (57.9%)** across
 37 clips and five builds. These builds are not the current engine pins.
 
-The skills, targeting/confirmation, history and combat/exploration pass
-raised the observed message hit rate to **3,995 / 4,575 (87.3%)**. This is
-not the release coverage: 580 sampled strings still miss, and the hit
-criterion allows a translated label with an untranslated body. Set
-`I18N_MISSES_OUT` to write the misses as JSON; the audit also prints channel
-breakdowns. Both pinned `mpr.h` files agree on the channel numbering, and
+The skills, targeting/confirmation, history and combat/exploration passes
+raised the observed message hit rate to **4,486 / 4,575 (98.1%)**. The audit
+found 89 misses and flagged 58 hits with Latin words for review. Set
+`I18N_MISSES_OUT` for a JSON list of misses and
+`I18N_MIXED_OUT` for a review queue of source/output pairs with Latin words.
+The latter includes legitimate keyboard labels, generated names and scroll
+labels. The audit also prints channel breakdowns. Both pinned `mpr.h` files
+agree on the channel numbering, and
 both `message.cc` files distinguish normal history (starts at the end) from
 the startup log (titled, not flagged to start at the end).
 
@@ -32,8 +34,8 @@ exercise installation, basic skills and history display, and save/resume
 using Chinese selectors. Its ordinary mode explicitly uses English. With
 the pinned hosted engine binaries staged and checksums verified, these
 checks passed in desktop Chromium and in a 390px touch viewport for both
-engines and both languages. The narrow runs also checked that the save-and-exit
-confirmation is displayed in the requested language. `OFFLINE_TEST_CHANNEL=trunk`
+engines and both languages. The matrix also checked the look-around help
+and save-and-exit confirmation in the requested language. `OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
 Neither mode by itself audits the full skills, targeting, history or gameplay
 message corpus. The two pin source trees contain 3,714 and 3,791 direct

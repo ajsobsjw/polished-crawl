@@ -12,6 +12,7 @@ type Clip = { version: string; initial: Message[]; frames: { messages: Message[]
 it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message coverage', async () => {
   const dir = new URL('../public/menu/clips/', import.meta.url)
   const seen = new Map<string, boolean>()
+  const withLatin = new Map<string, Set<string>>()
   const byChannel = new Map<number, Map<string, boolean>>()
   const builds = new Set<string>()
   let clips = 0
@@ -29,6 +30,14 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
           if (!/[a-z]/i.test(source) || /^--more--$/i.test(source)) continue
           const zh = gameMessageText(text, channel)
           const hit = zh !== text && /\p{Script=Han}/u.test(zh)
+          // This is a review queue, not a failure: legitimate names, shortcut
+          // keys and unidentified scroll labels can contain Latin letters.
+          const displayed = stripDcss(zh)
+          if (hit && /\b[A-Za-z]{2,}\b/.test(displayed)) {
+            const variants = withLatin.get(source) ?? new Set<string>()
+            variants.add(displayed)
+            withLatin.set(source, variants)
+          }
           seen.set(source, (seen.get(source) ?? true) && hit)
           const entries = byChannel.get(channel!) ?? new Map<string, boolean>()
           entries.set(source, (entries.get(source) ?? true) && hit)
@@ -41,9 +50,12 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
   }
   const misses = [...seen].filter(([, hit]) => !hit).map(([source]) => source)
   if (process.env.I18N_MISSES_OUT) writeFileSync(process.env.I18N_MISSES_OUT, JSON.stringify(misses, null, 2) + '\n')
+  const mixedReview = [...withLatin].map(([source, variants]) => ({ source, displayed: [...variants] }))
+  if (process.env.I18N_MIXED_OUT) writeFileSync(process.env.I18N_MIXED_OUT, JSON.stringify(mixedReview, null, 2) + '\n')
   expect(seen.size).toBeGreaterThan(0)
   console.info({ clips, builds: builds.size, translated: seen.size - misses.length, distinct: seen.size,
-    percent: (100 * (seen.size - misses.length) / seen.size).toFixed(1), exampleMisses: misses.slice(0, 16) })
+    percent: (100 * (seen.size - misses.length) / seen.size).toFixed(1),
+    mixedReview: mixedReview.length, exampleMisses: misses.slice(0, 16) })
   console.info('replay coverage by channel', [...byChannel].sort(([a], [b]) => a - b).map(([channel, entries]) => ({
     channel, translated: [...entries.values()].filter(Boolean).length, distinct: entries.size,
   })))

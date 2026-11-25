@@ -125,6 +125,16 @@ const PRONOUNS: Record<string, string> = {
   me: '我', my: '我的', 'the player': '玩家',
 }
 
+const uniqueMonsterNames = new Map([
+  ['Robin of the Strong Arm', '铁臂罗宾'],
+  ['Jessica the Apprentice Sorceress', '见习女巫杰西卡'],
+  ['Murray the Demonic Talking Skull', '会说话的恶魔颅骨默里'],
+  ['Crazy Yiuf the Enlightened', '开悟的疯子尤夫'],
+  ['Jeremiah, Barachi Dreamer', '巴拉奇族逐梦者耶利米'],
+  ['Gastronok the Ponderous', '笨重的加斯特罗诺克'],
+  ['Pargi the Meek', '温顺的帕尔吉'],
+])
+
 const STATUS_WORDS: Record<string, string> = {
   'asleep': '沉睡', 'heavily wounded': '重伤', 'lightly wounded': '轻伤',
   'moderately wounded': '中伤', 'severely wounded': '严重受伤', 'almost dead': '濒死',
@@ -136,6 +146,10 @@ const STATUS_WORDS: Record<string, string> = {
   'ally target': '盟友目标', 'summoned': '召唤物', 'friendly': '友好',
   'will become unable to see you': '将无法看见你', 'catching its breath': '正在喘息',
   'magical condensation': '魔法凝结', 'black smoke': '黑烟', 'umbra': '幽影',
+  'dormant': '休眠', 'almost destroyed': '几近损毁', 'heavily damaged': '严重受损',
+  'moderately damaged': '中度受损', 'lightly damaged': '轻度受损',
+  'drained': '活力流失', 'heavily drained': '活力严重流失', 'silenced': '沉默',
+  'salt': '盐', 'water': '水中', 'lava': '岩浆中',
 }
 
 export function translateStatusWord(word: string): string {
@@ -150,6 +164,8 @@ export function translateStatusWord(word: string): string {
   if (pacify) return `安抚几率 ${pacify[1]}%`
   const space = /^empty space bonus: (\d+\/\d+)$/.exec(w)
   if (space) return `空地加成：${space[1]}`
+  const constricted = /^constricted by (.+)$/.exec(w)
+  if (constricted) return `被${translateCapture(constricted[1])}缠住`
   return w
 }
 
@@ -157,8 +173,12 @@ function translateCapture(raw: string): string {
   if (!matcher) return raw
   const trimmed = raw.trim()
   if (!trimmed || !/[A-Za-z]/.test(trimmed)) return raw
+  const unique = uniqueMonsterNames.get(trimmed)
+  if (unique) return unique
   const pronoun = PRONOUNS[trimmed.toLowerCase()]
   if (pronoun) return pronoun
+  const playerGhost = /^(.+?)['’]s ghost$/.exec(trimmed)
+  if (playerGhost) return `${playerGhost[1]}的幽魂`
   // "a kobold, wielding a whip and quivering stones": quivered ammo, not a
   // sling. Translate whatever ammo noun follows "quivering".
   const andQuivering = /^(.*?)\s+and\s+quivering\s+(.+)$/i.exec(trimmed)
@@ -183,6 +203,10 @@ function translateCapture(raw: string): string {
   if (leadVerb) {
     const map: Record<string, string> = {
       wielding: '手持', wearing: '身穿', carrying: '携带', quivering: '备有',
+    }
+    const next = /^(.+?) and (.+)$/.exec(leadVerb[2])
+    if (next && /^(?:wielding|wearing|carrying|quivering)\b/.test(next[2])) {
+      return `${map[leadVerb[1].toLowerCase()]}${translateCapture(next[1])}，${translateCapture(next[2])}`
     }
     return `${map[leadVerb[1].toLowerCase()]}${translateCapture(leadVerb[2])}`
   }
@@ -210,6 +234,18 @@ function translateCapture(raw: string): string {
     }
   }
   const noArticle = trimmed.replace(/^(?:a|an|the|some)\s+/i, '')
+  const pairOfWeapons = /^two ([+-]\d+ .+?)s$/.exec(noArticle)
+  if (pairOfWeapons) {
+    const name = translateItem(matcher, pairOfWeapons[1]) ?? translateItem(matcher, `${pairOfWeapons[1]}e`)
+    if (name) return `两把${name}`
+  }
+  const hydra = /^(one|two|three|four|five|six|seven|eight|nine|ten|\d+)-headed hydra$/i.exec(noArticle)
+  if (hydra) return `${floorNumbers.get(hydra[1].toLowerCase()) ?? hydra[1]} 头多头蛇`
+  const spectral = /^spectral (.+)$/i.exec(noArticle)
+  if (spectral) {
+    const name = translateCapture(spectral[1])
+    if (name !== spectral[1]) return `幽灵${name}`
+  }
   const dancing = /^dancing (\+\d+ .+)$/i.exec(noArticle)
   if (dancing) {
     const weapon = translateItem(matcher, dancing[1])
@@ -314,6 +350,52 @@ const explorationCopy = new Map([
   ['You need to wait for the winds to calm down.', '你得等风势平息。'],
   ['Your extra speed is starting to run out.', '你的加速效果即将结束。'],
   ['With a horrendous wail, an alarm goes off!', '一阵刺耳的尖啸响起，警报触发了！'],
+  ['You feel like you\'ve forgotten something very important...', '你仿佛忘记了一件十分重要的事……'],
+  ['A great freezing vortex appears and lifts you up.', '一道巨大的冰霜漩涡出现，把你托了起来。'],
+  ['You feel as though you will be weak longer.', '你感觉虚弱还会持续更久。'],
+  ['You cannot issue another dragon\'s call so soon.', '你暂时不能再召唤龙群。'],
+  ['A cloud of volatile blastmotes flares up around you! Run!', '一团不稳定的爆裂微粒在你周围亮起！快跑！'],
+  ['(Press . to intensify the flame waves.)', '（按 . 增强火焰波。）'],
+  ['(press Y on the ability menu to convert to Beogh)', '（在能力菜单按 Y 改信贝奥格。）'],
+  ['The burning spray hits you.', '燃烧的液滴击中了你。'],
+  ['The liquid fire burns you.', '液态火焰灼烧着你。'],
+  ['A cannonade of hail descends around you!', '冰雹如炮弹般砸向你周围！'],
+  ['The Council accepts your kill.', '议会认可了你的击杀。'],
+  ['You have turned to stone.', '你变成了石头。'],
+  ['You resist with some effort.', '你费了些力气抵抗住了。'],
+  ['You turn to flesh and can act again.', '你恢复了血肉之躯，可以再次行动。'],
+  ['You take on a slight green cast.', '你的身体微微泛绿。'],
+  ['You feel a sudden, passing aversion to salt.', '你突然对盐产生了一阵短暂的厌恶。'],
+  ['This branch contains the silver rune of Zot.', '佐特的银色符文就在这个分支。'],
+  ['t - Shout!  Anything else - Cancel.', 't - 大喊！  其他键 - 取消。'],
+  ['You create some ball lightning!', '你制造了几个球状闪电！'],
+  ['You fly up into the air.', '你飞到了空中。'],
+  ['You are in a cloud of freezing vapour!', '你身处一团冰冷的雾气中！'],
+  ['You hold your ground!', '你站稳了脚跟！'],
+  ['You slide downwards. The hatch slams shut behind you.', '你滑了下去。舱口在你身后砰然关闭。'],
+  ['The forest starts to sway and rumble!', '森林开始摇晃，发出隆隆声！'],
+  ['The air gets thick with the scent of sulphur.', '空气中弥漫着浓重的硫磺味。'],
+  ['The volcano roars to life, belching forth lava!', '火山轰鸣着苏醒，喷涌出熔岩！'],
+  ['In the distance, the volcano erupts with a roar.', '远处的火山轰鸣着喷发了。'],
+  ['Something unseen opens the large door.', '某个看不见的东西打开了大门。'],
+  ['You pick your way through the web.', '你小心地穿过蛛网。'],
+  ['The world spins around you as you enter the gateway.', '踏入传送门时，你感觉天旋地转。'],
+  ['As you open the huge gate, it creaks loudly!', '你推开巨门，门发出响亮的嘎吱声！'],
+  ['(Press . to continue winding your bee.)', '（按 . 继续给发条蜂上弦。）'],
+  ['You sculpt a pair of cannons out of ice!', '你用冰塑出了两门大炮！'],
+  ['You bind the heart of a blast furnace in slag iron.', '你把高炉的炉心封进了渣铁。'],
+  ['You hear a skittering sound.', '你听见一阵窸窣声。'],
+  ['Deactivating autopickup; reactivate with Ctrl-A.', '已关闭自动拾取。按 Ctrl-A 重新开启。'],
+  ['There is an entrance to a bailey on this level. Hurry and find it before the portal closes forever!', '这一层有一处城堡外廓入口。趁传送门彻底关闭前赶紧找到它！'],
+  ['You can now summon a storm of heavenly clouds to empower your attacks.', '你现在可以召来天界云雾形成风暴，强化你的攻击。'],
+  ['You are engulfed in freezing vapours.', '你被冰雾吞没了。'],
+  ['Lightning arcs from your hands!', '弧形闪电从你的双手迸发！'],
+  ['Robin laughs in a distinctly smug fashion.', '罗宾得意地笑了起来。'],
+  ['Robin roars a battlecry!', '罗宾吼出一声战斗号令！'],
+  ['Geryon winds a great silver horn.', '革律翁吹响了一支巨大的银号角。'],
+  ['The frost grips you!!', '严寒攫住了你！！'],
+  ['Sparks of electricity dance around you!', '电火花在你周围跳跃！'],
+  ['You throw a poisoned dart.', '你投出一枚淬毒飞镖。'],
 ])
 
 const combatEvents = new Map([
@@ -334,12 +416,68 @@ const combatEvents = new Map([
   ['is burned terribly!', '被严重灼伤了！'],
   ['is shoved backwards!', '被推得向后退去！'],
   ['is poisoned.', '中毒了。'], ['appears confused.', '看起来陷入了混乱。'],
+  ['disappears in a puff of smoke!', '在一团烟雾中消失了！'],
+  ['stops to sniff the ground.', '停下来嗅了嗅地面。'],
+  ['resists with almost no effort.', '几乎不费力就抵抗住了。'],
+  ['is engulfed in poison gas.', '被毒气吞没了。'],
+  ['goes berserk!', '陷入了狂暴！'], ['bellows!', '发出一声吼叫！'], ['growls angrily.', '愤怒地低吼。'],
+  ['is caught in a web!', '被蛛网缠住了！'], ['is staggered.', '被打得踉跄。'],
+  ['struggles to escape constriction.', '挣扎着想要摆脱缠绕。'], ['escapes!', '挣脱了！'],
+  ['pauses to sniff the ground.', '停下来嗅了嗅地面。'],
+  ['disappears in a burst of colours!', '在一阵彩光中消失了！'],
+  ['overflows with resentment.', '怨气冲天。'], ['is enfeebled!', '变得衰弱了！'],
+  ['waves its antennae.', '挥动着触角。'], ['falls apart.', '散架了。'],
+  ['is knocked back by the sudden gust.', '被突如其来的狂风击退了。'],
+  ['is electrocuted!', '遭到了电击！'], ['fades away.', '逐渐消失了。'], ['quivers.', '颤动起来。'], ['leaps!', '跳了起来！'],
+  ['is engulfed in freezing vapours.', '淹没在冰雾中。'], ['is engulfed in noxious fumes.', '被有毒烟雾吞没了。'],
+  ['is hit by a branch!', '被树枝打中了！'], ['is struck by an arc of lightning.', '被弧形闪电击中了。'],
+  ['gives a hideous shriek!', '发出一声骇人的尖啸！'], ['gives a chilling moan.', '发出一声令人胆寒的呻吟。'],
+  ['shimmers and vanishes!', '身影闪烁了一下，随即消失了！'], ['dissolves into shadows!', '消融在阴影里！'],
+  ['sputters.', '发出噼啪声。'], ['puffs mist at you.', '朝你喷出一团雾气。'],
+  ['becomes paralysed!', '陷入了麻痹！'], ['suddenly looks paralysed!', '突然看起来动弹不得！'],
+  ['is no longer paralysed.', '摆脱了麻痹。'], ['is no longer moving slowly.', '行动不再迟缓。'],
+  ['seems to grow stronger.', '似乎变得更强了。'], ['flies into a frenzy!', '陷入了狂乱！'],
+  ['is lightly damaged.', '轻度受损。'], ['is severely damaged.', '严重受损。'], ['is almost destroyed.', '几近损毁。'],
+  ['struggles to breathe.', '艰难地喘息着。'], ['gasps for air!', '急促地喘气！'],
+  ['is struck by an electric surge.', '遭到电流冲击。'], ['is struck by an electric surge!', '遭到电流冲击！'],
+  ['chants while flapping its wings at you.', '一边朝你扇动翅膀，一边吟唱。'],
+  ['picks up a beetle and eats it.', '捡起一只甲虫吃掉了。'],
+  ['draws from the surrounding life force!', '汲取了周围的生命力！'],
+  ['binds the souls of nearby monsters.', '束缚了附近怪物的灵魂。'],
+  ['fires a shard of itself at you.', '朝你射出一块从身上剥落的碎片。'],
+  ['sprays incendiary fluid at you.', '朝你喷出可燃液体。'],
+  ['calls freezing cold from the walls.', '从墙壁中引出刺骨的寒气。'],
+  ['weaves intricate patterns with the tip of its tongue.', '用舌尖编织出繁复的图案。'],
+  ['gestures with its tail at you.', '朝你摆动尾巴。'],
+  ['launches a sporangium.', '发射了一个孢子囊。'],
+  ['pulsates with a strange energy.', '有一股奇异的能量在它身上脉动。'],
+  ['spins a strand of pure energy.', '纺出一缕纯粹的能量。'],
+  ['weaves a glowing orb of energy.', '织出一颗发光的能量球。'],
+  ['calls out to the forest.', '向森林发出呼唤。'],
+  ['is yanked forward by the harpoon shot.', '被射来的鱼叉猛地拽了过去。'],
+  ['hurls a spray of splinters at you.', '朝你掷出一阵碎片。'],
+  ['howls a warning cry!', '嚎叫着发出警告！'],
+  ['spits lava at you.', '朝你吐出熔岩。'],
+  ['fires a salvo of icy shards.', '齐射出一连串冰片。'],
+  ['fires a burst of electricity at you.', '朝你射出一股电流。'],
+  ['gives a loud, deep croak!', '发出一声又响又低沉的蛙鸣！'],
+  ['turns neutral.', '转为中立。'],
 ])
 
 const attackEffects = new Map([
   ['The great blast of fire engulfs', '猛烈的焰爆吞没了'], ['The fireball engulfs', '火球吞没了'],
   ['The fiery plasma hits', '炽热的等离子体击中了'], ['The living lightning misses', '活体闪电没能击中'],
   ['The spray of metal splinters misses', '飞溅的金属碎片没能击中'],
+  ['The spray of metal splinters hits', '飞溅的金属碎片击中了'],
+  ['The fiery plasma misses', '炽热的等离子体没能击中'],
+  ['The concussive blast engulfs', '震荡冲击吞没了'],
+  ['The hail pelts', '冰雹猛烈砸向'], ['The hail misses', '冰雹没能击中'],
+  ['The zombie hands constrict', '僵尸之手紧紧缠住了'],
+  ['You pounce on', '你猛扑向'], ['You lunge at', '你突进并扑向'],
+  ['You swap places with', '你与以下目标交换了位置：'],
+  ['The burst of rock shards engulfs', '迸射的岩石碎片吞没了'], ['The blast of rock fragments hits', '炸开的碎石击中了'],
+  ['The flurry of pyrophoric scales misses', '纷飞的燃火鳞片没能击中'], ['The spray of wooden splinters hits', '飞溅的木屑击中了'],
+  ['A tree reaches out and hits', '一棵树伸出枝条击中了'], ['You blow up', '你炸飞了'], ['The sign of ruin forms upon', '毁灭印记出现在：'],
   ['The air twists around and strikes', '空气扭成涡流，击中了'],
   ['The confined air twists around weakly and strikes', '受限的气流微弱地旋动，击中了'],
   ['The open air twists around violently and strikes', '开阔处的气流猛烈地旋动，击中了'],
@@ -350,6 +488,77 @@ const projectileActions = new Map([
   ['hits', '击中了'], ['misses', '没有击中'], ['barely misses', '险些击中'], ['closely misses', '险些击中'],
   ['completely misses', '完全没能击中'], ['burns', '灼伤了'], ['freezes', '冻伤了'], ['pierces through', '贯穿了'],
 ])
+
+// Only fixed engine dialogue belongs here. Never translate arbitrary text in
+// quotes: it can be a player-supplied name or a user-authored message.
+const monsterDialogue = new Map([
+  ["What's happening?!", '怎么回事？！'],
+  ['Escape, thou infectious beef-witted pissant!', '逃命吧，你这会传染的蠢货！'],
+  ['Scamper away, thou erky common-kissing mammet!', '快滚吧，你这讨人嫌的下贱木偶！'],
+  ['Scamper home, thou warped beetle-headed hugger-mugger!', '滚回老家吧，你这脑袋像甲虫一样歪的鬼祟家伙！'],
+  ['I shall feast on thy head!', '我要拿你的脑袋饱餐一顿！'],
+  ['Get thee gone, thou froward hedge-born mule!', '滚开，你这不听话的野骡子！'],
+  ['Flounder, thou tasty mouthful!', '挣扎吧，你这可口的小点心！'],
+  ['If I had legs, you would be dead twenty times over!', '要是我还有腿，你早就死过二十回了！'],
+  ['Turn tail whilst thy luck holds!', '趁你还有点运气，夹着尾巴逃吧！'],
+  ['I shall devour thy gizzard!', '我要吞掉你的内脏！'],
+  ['I shall feast on thy gizzard!', '我要拿你的内脏饱餐一顿！'],
+  ['Remove thy stench whilst thou can!', '趁还能走，快带着你那身臭气滚开！'],
+  ['Crawl home, thou grime-gilt weather-bitten lout!', '爬回家去吧，你这满身脏污的粗汉！'],
+  ["Surrender to Beogh and we'll let you live!", '向贝奥格投降，我们就饶你一命！'],
+  ['Beogh offers mercy even to people such as you. Join us and be reborn!', '连你这样的人，贝奥格也愿意宽恕。加入我们，获得新生！'],
+  ['O dreadful one, destroy my foe!', '可怖的主啊，消灭我的敌人！'],
+  ["It's true, you are what you eat.", '果然，吃什么就会变成什么。'],
+  ['Take thy face hence whilst thou art whole!', '趁你还完好无损，快从我眼前消失！'],
+  ['Go! Away!', '走！开！'],
+])
+const dialogueVerbs = new Map([['shouts', '大喊'], ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'], ['trumpets', '高声喊道']])
+
+function effectTarget(raw: string): string {
+  const clause = /^(.*?)(?:\s+(but does no damage|terribly))?$/.exec(raw)!
+  const target = translateCapture(clause[1])
+  return target + (clause[2] === 'but does no damage' ? '，但没有造成伤害' : clause[2] === 'terribly' ? '，使其严重受创' : '')
+}
+
+function encounterName(raw: string): string {
+  const count = /^(\d+) ([a-z][a-z -]+)$/.exec(raw)
+  if (!count) return translateCapture(raw)
+  const plural = count[2]
+  const candidates = [plural, plural.replace(/ies$/, 'y'), plural.replace(/ves$/, 'f'), plural.replace(/es$/, ''), plural.replace(/s$/, '')]
+  for (const candidate of new Set(candidates)) {
+    const name = translateCapture(candidate)
+    if (name !== candidate) return `${count[1]} 个${name}`
+  }
+  return raw
+}
+
+const floorNumbers = new Map([
+  ['one', '1'], ['two', '2'], ['three', '3'], ['four', '4'], ['five', '5'],
+  ['six', '6'], ['seven', '7'], ['eight', '8'], ['nine', '9'], ['ten', '10'],
+])
+
+export function floorObject(raw: string): string {
+  if (!matcher) return raw
+  const bare = raw.replace(/^(?:an?|the)\s+/, '')
+  // These phrases expose only an appearance or a generated label, not an ID.
+  const label = /^scroll labelled (.+)$/.exec(bare)
+  if (label) return `标签为「${label[1]}」的卷轴`
+  const parchment = /^parchment of (.+)$/.exec(bare)
+  if (parchment) return `「${translateCapture(parchment[1])}」羊皮纸`
+  const parts = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (items?|gold pieces?|(?:stone )?staircases?(?: leading (?:up|down))?)$/.exec(bare)
+  if (parts) {
+    const n = floorNumbers.get(parts[1]) ?? parts[1]
+    if (parts[2].startsWith('item')) return `${n} 件物品`
+    if (parts[2].startsWith('gold')) return `${n} 枚金币`
+    const direction = parts[2].endsWith(' down') ? '向下的' : parts[2].endsWith(' up') ? '向上的' : ''
+    return `${n} 段${direction}${parts[2].startsWith('stone ') ? '石' : ''}楼梯`
+  }
+  const body = /^(.+) (corpse|skeleton)$/.exec(bare)
+  if (body) return `${translateCapture(body[1])}的${body[2] === 'corpse' ? '尸体' : '骸骨'}`
+  const item = translateItem(matcher, raw)
+  if (item && item !== raw) return item
+  return translateCapture(raw)
+}
 
 const combatVerbs = Object.keys(VERB_ZH).sort((a, b) => b.length - a.length).join('|')
 // Consume the article first so "The zap hits …" uses "zap" as the subject.
@@ -456,6 +665,55 @@ function translateOne(text: string): string | null {
   const line = text.trim()
   const exact = explorationCopy.get(line)
   if (exact) return exact
+  if (line === 'Your wave of flame reaches its maximum intensity and dissipates.') return '你的火焰波达到最强后消散了。'
+  const funeral = /^You hear the lone wailing of a (very )?distant funeral chant\.$/.exec(line)
+  if (funeral) return `你听见${funeral[1] ? '极远处' : '远处'}传来孤零零的丧歌哀声。`
+  const branchWelcome = /^Welcome to the ([^.!?]+)!$/.exec(line)
+  if (branchWelcome) {
+    const place = translateCapture(branchWelcome[1])
+    if (place !== branchWelcome[1] && /\p{Script=Han}/u.test(place)) return `欢迎来到${place}！`
+  }
+  const thrown = /^Throw: (\d+) darts? \((poison|curare|atropa|datura)\)$/.exec(line)
+  if (thrown) {
+    const coatings: Record<string, string> = { poison: '淬毒', curare: '箭毒', atropa: '颠茄', datura: '曼陀罗' }
+    return `投掷：${coatings[thrown[2]]}飞镖 ×${thrown[1]}`
+  }
+  const talk = /^(.+?) (shouts|roars|screams|snarls|gurgles|trumpets), "([^"]+)"$/.exec(line)
+  if (talk) {
+    const copy = monsterDialogue.get(talk[3])
+    if (copy) return `${translateCapture(talk[1])}${dialogueVerbs.get(talk[2])}：“${copy}”`
+  }
+  const miscast = /^You miscast ([^.!?]+)\.$/.exec(line)
+  if (miscast) return `你施放${translateCapture(miscast[1])}失败了。`
+  const bloodyFeature = /^There is (.+?), spattered with blood here\.$/.exec(line)
+  if (bloodyFeature) {
+    const feature = featureName(bloodyFeature[1])
+    if (feature) return `这里有${feature}，上面溅着血。`
+  }
+  const robinThrow = /^Robin throws (the (?:hob)?goblin) at you!$/.exec(line)
+  if (robinThrow) return `罗宾把${translateCapture(robinThrow[1])}朝你扔了过来！`
+  const skitter = /^([^.!?]+)'s many legs skitter( faintly)?\.$/.exec(line)
+  if (skitter) return `${translateCapture(skitter[1])}的许多条腿快速移动，发出${skitter[2] ? '轻微的' : ''}窸窣声。`
+  const unravel = /^([^.!?]+)'s magical effects unravel!$/.exec(line)
+  if (unravel) return `${translateCapture(unravel[1])}身上的魔法效果消散了！`
+  const wearItem = /^You (finish putting on|remove) your ([^.!?]+)\.$/.exec(line)
+  if (wearItem) return `你${wearItem[1] === 'remove' ? '脱下了' : '穿戴好了'}${floorObject(wearItem[2])}。`
+  const readScroll = /^As you read the (scroll (?:of|labelled) [^.!?]+), it crumbles to dust\.$/.exec(line)
+  if (readScroll) return `你读完${floorObject(readScroll[1])}，它随即碎成了粉尘。`
+  const smokeCorpse = /^([^.!?]+)'s corpse disappears in a puff of smoke!$/.exec(line)
+  if (smokeCorpse) return `${translateCapture(smokeCorpse[1])}的尸体在一团烟雾中消失了！`
+  const burned = /^You (burn|melt) ([^.!?]+) terribly([.!]+)$/.exec(line)
+  if (burned) return `你${burned[1] === 'burn' ? '严重灼伤了' : '猛烈地熔化了'}${translateCapture(burned[2])}${burned[3].replace(/!/g, '！').replace(/\./g, '。')}`
+  const comparison = /^You (?:open|hammer|flatten|pound) ([^.!?]+) like (?:a (pillowcase|gong|pancake)|an (anvil))(!+)$/.exec(line)
+  if (comparison) {
+    const target = translateCapture(comparison[1])
+    const copies: Record<string, string> = { pillowcase: `你像扯开枕套一样撕开了${target}`, gong: `你像敲锣一样猛锤${target}`, pancake: `你把${target}拍得像煎饼一样扁`, anvil: `你像敲铁砧一样猛砸${target}` }
+    return copies[comparison[2] ?? comparison[3]] + '！'.repeat(comparison[4].length)
+  }
+  const pounce = /^(.+?) pounces on ([^.!?]+)([.!]+)$/.exec(line)
+  if (pounce && splitSentences(line).length === 1) return `${translateCapture(pounce[1])}猛扑向${translateCapture(pounce[2])}${pounce[3].replace(/!/g, '！').replace(/\./g, '。')}`
+  const apparition = /^An? (\S+-headed hydra) appears\.$/.exec(line)
+  if (apparition) return `${translateCapture(apparition[1])}出现了。`
   for (const [suffix, zh] of combatEvents) {
     if (!line.endsWith(` ${suffix}`)) continue
     const name = line.slice(0, -suffix.length - 1)
@@ -466,13 +724,13 @@ function translateOne(text: string): string | null {
     for (const [prefix, zh] of attackEffects) {
       if (!line.startsWith(`${prefix} `)) continue
       const [, target, punctuation] = /^(.+?)([.!]+)$/.exec(line.slice(prefix.length + 1)) ?? []
-      if (target) return zh + translateCapture(target) + punctuation.replace(/!/g, '！').replace(/\./g, '。')
+      if (target) return zh + effectTarget(target) + punctuation.replace(/!/g, '！').replace(/\./g, '。')
     }
   }
-  const breath = /^(.+?) breathes (fire|metal splinters|dispelling energy) at you[.!]$/.exec(line)
+  const breath = /^([^.!?]+) breathes (fire|flames|steam|metal splinters|dispelling energy|cold|poison|negative energy|lightning|frost) at ([^.!?]+)([.!]+)$/.exec(line)
   if (breath) {
-    const effect: Record<string, string> = { fire: '火焰', 'metal splinters': '金属碎片', 'dispelling energy': '驱散能量' }
-    return `${translateCapture(breath[1])}朝你喷出${effect[breath[2]]}${line.endsWith('!') ? '！' : '。'}`
+    const effect: Record<string, string> = { fire: '火焰', flames: '火焰', steam: '蒸汽', 'metal splinters': '金属碎片', 'dispelling energy': '驱散能量', cold: '寒气', poison: '毒雾', 'negative energy': '负能量', lightning: '闪电', frost: '冰霜' }
+    return `${translateCapture(breath[1])}朝${translateCapture(breath[3])}喷出${effect[breath[2]]}${breath[4].replace(/!/g, '！').replace(/\./g, '。')}`
   }
   const lightning = /^Lightning courses through (.+?)(!+)$/.exec(text.trim())
   if (lightning) return `闪电窜过${translateCapture(lightning[1])}${'！'.repeat(lightning[2].length)}`
@@ -496,7 +754,7 @@ function translateOne(text: string): string | null {
   if (shot) return `你射出一枚${projectileNames.get(shot[1])}。`
   const projectile = /^The (bolt|arrow|sling bullet|slug|javelin) ((?:(?:barely|closely|completely) )?misses|hits|burns|freezes|pierces through) (.+?)([.!]+)$/.exec(line)
   if (projectile && splitSentences(line).length === 1) {
-    const target = translateCapture(projectile[3])
+    const target = effectTarget(projectile[3])
     const name = projectileNames.get(projectile[1]) ?? '标枪'
     return `${name}${projectileActions.get(projectile[2])}${target}${projectile[4].replace(/!/g, '！').replace(/\./g, '。')}`
   }
@@ -518,12 +776,13 @@ function translateOne(text: string): string | null {
   if (shopEntrance) return `这里是 ${shopEntrance[1]} 的${shopKind(shopEntrance[2])}入口。`
   const encounter = /^You encounter ([^.!?]+)\.$/.exec(plainText)
   if (encounter) {
+    const unique = uniqueMonsterNames.get(encounter[1])
+    if (unique) return `你遭遇了${unique}。`
     const names = encounter[1].split(/,\s+(?:and\s+)?|\s+and\s+/)
-    const localized = names.map(translateCapture)
-    if (localized.every((name, i) => name !== names[i])) {
-      return `你遭遇了${localized.join('、')}。`
-    }
+    return `你遭遇了${names.map(encounterName).join('、')}。`
   }
+  const unsafe = /^Marking area around (.+?) as unsafe for travelling\.$/.exec(plainText)
+  if (unsafe) return `已将${encounterName(unsafe[1])}周围标记为自动旅行禁区。`
   const screech = /^(.+?) screech(?:es)?(?: (loudly))?!$/.exec(plainText)
   if (screech) {
     const name = translateCapture(screech[1])
@@ -545,15 +804,17 @@ function translateOne(text: string): string | null {
   }
   const itemHere = /^You see here ([^.!?]+)\.$/.exec(plainText)
   if (itemHere) {
-    const named = translateCapture(itemHere[1])
-    if (named !== itemHere[1]) return `你在这里看到${named}。`
-    const item = translateItem(matcher!, itemHere[1], { loose: true })
-    if (item) return `你在这里看到${item}。`
+    return `你在这里看到${floorObject(itemHere[1])}。`
   }
-  const foundFeature = /^Found (a|an|the) ([^.!?]+)\.$/i.exec(plainText)
+  const foundFeature = /^Found ([^.!?]+)\.$/.exec(plainText)
   if (foundFeature) {
-    const feature = featureName(`${foundFeature[1]} ${foundFeature[2]}`)
-    if (feature) return `发现了${feature}。`
+    const source = foundFeature[1]
+    const stockShop = /^(.+?)['’]s (.+)$/.exec(source)
+    if (stockShop && shopKind(stockShop[2]) !== stockShop[2]) return `发现了 ${stockShop[1]} 的${shopKind(stockShop[2])}。`
+    const objects = source.split(/,\s+(?:and\s+)?|\s+and\s+(?=(?:an?|the|\d+)\s)/)
+    if (objects.every(name => /^(?:an?|the|some|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s/.test(name))) {
+      return `发现了${objects.map(floorObject).join('、')}。`
+    }
   }
   const gold = /^You now have (\d+) gold pieces? \(gained (\d+)\)\.$/.exec(plainText)
   if (gold) return `你现在有 ${gold[1]} 枚金币（获得 ${gold[2]} 枚）。`
@@ -604,13 +865,13 @@ function translateOne(text: string): string | null {
   // "She is wielding a +5 dagger of holy wrath and carrying a wand of flame."
   // Translate each complete item name rather than relying on a static sentence
   // template whose captures vary with monster gender and equipment.
-  const encounterGear = /^(.+?) (?:is|are) (wielding|wearing|carrying) (.+?)(?: and (wielding|wearing|carrying) (.+?))?\.$/.exec(plainText)
+  const encounterGear = /^([^.!?]+?) (?:is|are) (wielding|wearing|carrying|quivering) (.+?)(?: and (wielding|wearing|carrying|quivering) (.+?))?\.$/.exec(plainText)
   if (encounterGear) {
     const pronouns: Record<string, string> = { He: '他', She: '她', It: '它', They: '它们' }
     const subject = pronouns[encounterGear[1]] ?? translateCapture(encounterGear[1])
-    const verbs: Record<string, string> = { wielding: '手持', wearing: '身穿', carrying: '携带' }
-    const first = translateItem(matcher!, encounterGear[3])
-    const second = encounterGear[5] ? translateItem(matcher!, encounterGear[5]) : ''
+    const verbs: Record<string, string> = { wielding: '手持', wearing: '装备着', carrying: '携带', quivering: '备有' }
+    const first = floorObject(encounterGear[3])
+    const second = encounterGear[5] ? floorObject(encounterGear[5]) : ''
     if (subject !== encounterGear[1] && first && (!encounterGear[5] || second)) {
       return `${subject}${verbs[encounterGear[2]]}${first}${second ? `，${verbs[encounterGear[4]]}${second}` : ''}。`
     }

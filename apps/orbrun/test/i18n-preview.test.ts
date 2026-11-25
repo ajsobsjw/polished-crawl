@@ -68,14 +68,37 @@ describe('Chinese preview', () => {
     const shown = gameMessageText(raw, 2)
     expect(shown).toMatch(/^<cyan>瞄准： <lightgrey>[^<]+（<yellow>[^<]+<lightgrey>，命中率 91%）<lightgrey>$/u)
     expect(shown).not.toContain('wounded')
+    const equipped = '<cyan>Aim: <lightgrey>an orc wizard, wielding a +0 dagger (silenced, <yellow>almost dead<lightgrey>, 100% to hit)<lightgrey>'
+    const equippedShown = gameMessageText(equipped, 2)
+    expect(equippedShown).toMatch(/手持.*（沉默，<yellow>濒死<lightgrey>，命中率 100%）/u)
+    expect(equippedShown.replace(/<[^>]+>/g, '')).not.toMatch(/[A-Za-z]/)
   })
 
   it('translates projectile events while retaining the target name and colour runs', async () => {
     const raw = '<lightgrey>You shoot a slug.<lightgrey> <darkgrey>The slug completely misses Tatacsir.<lightgrey>'
     await setLang('zh')
     expect(gameMessageText(raw, 0)).toBe('<lightgrey>你射出一枚弹丸。<lightgrey> <darkgrey>弹丸完全没能击中Tatacsir。<lightgrey>')
+    expect(gameMessageText('The slug hits the elephant but does no damage.', 0)).toBe('弹丸击中了大象，但没有造成伤害。')
     await setLang('en')
     expect(gameMessageText(raw, 0)).toBe(raw)
+  })
+
+  it('renders a generated scroll label without identifying it or changing its colour', async () => {
+    const raw = '<lightgrey>Found <lightblue>a scroll labelled IBITAO DEOCH<lightgrey>.'
+    await setLang('zh')
+    expect(gameMessageText(raw, 21)).toBe('<lightgrey>发现了<lightblue>标签为「IBITAO DEOCH」的卷轴<lightgrey>。')
+    await setLang('en')
+    expect(gameMessageText(raw, 21)).toBe(raw)
+  })
+
+  it('translates gameplay terms but leaves player-chosen names unchanged', async () => {
+    const ghost = "The slug hits Wayfarer's ghost but does no damage."
+    await setLang('zh')
+    expect(gameMessageText(ghost, 0)).toBe('弹丸击中了Wayfarer的幽魂，但没有造成伤害。')
+    expect(gameMessageText('Throw: 17 darts (poison)', 2)).toBe('投掷：淬毒飞镖 ×17')
+    expect(gameMessageText('A staircase back to the Lair.', 2)).toBe('回到兽巢的楼梯。')
+    await setLang('en')
+    expect(gameMessageText(ghost, 0)).toBe(ghost)
   })
 
   it('preserves both skill shortcuts and display-cell positions and leaves prompt keys visible', async () => {

@@ -52,6 +52,7 @@ const ADJECTIVES: Record<string, string> = {
   citrine: '黄水晶', cameo: '浮雕', jasper: '碧玉', malachite: '孔雀石',
   soapstone: '皂石', filigree: '金银丝', beryl: '绿柱石',
   large: '大', small: '小', heavy: '沉重', light: '轻便',
+  ebony: '乌木色的', dazzling: '耀眼的',
 }
 
 const SUFFIXES: Record<string, string> = {
@@ -59,6 +60,8 @@ const SUFFIXES: Record<string, string> = {
   'of infusion': '灌注',
   'of speed': '急速',
   'of flame': '烈焰',
+  'of acid': '酸蚀', 'of roots': '缠根', 'of poison': '毒雾', 'of disjunction': '隔离',
+  'of guile': '诡诈', 'of mesmerism': '迷惑', 'of valour': '勇武',
   'of fire': '火焰',
   'of frost': '冰霜',
   'of cold': '寒冷',
@@ -149,6 +152,7 @@ const PROP_LABELS: Record<string, string> = {
   '*Rats': '鼠群', '*Silence': '沉默', '*Corrode': '腐蚀', '*Contam': '污染',
   '*Drain': '汲取', '*Slow': '迟缓', '*Noise': '噪音', '*Tele': '传送',
   Ponderous: '笨重',
+  Umbra: '幽影', SInv: '看见隐形', '+Inv': '可隐身',
   Forge: '锻造', Stlth: '潜行', Arm: '护甲', Dodg: '闪避', Tloc: '传送',
   Shape: '变形', Melee: '近战', Range: '远程', Evo: '释放', Conj: '咒法',
   Alch: '炼金', Summ: '召唤', Necro: '死灵', Hex: '诅咒',
@@ -169,7 +173,7 @@ export function propLabel(label: string): string {
 }
 
 export function propToken(tok: string): string {
-  const m = /^(rF|rC|rPois|rN|rElec|rCorr|Str|Int|Dex|MP|HP|AC|EV|SH|Slay|Will|Stlth|Regen)([+-]?\d*)$/.exec(tok)
+  const m = /^(rF|rC|rPois|rN|rElec|rCorr|Str|Int|Dex|MP|HP|AC|EV|SH|Slay|Will|Stlth|Regen)((?:\++|-+|[+-]?\d+)?)$/.exec(tok)
   if (!m) return tok
   return PROP_BASE[m[1]] + (m[2] ?? '')
 }
@@ -194,6 +198,7 @@ const PARENS: Record<string, string> = {  worn: '已穿戴',
   flame: '烈焰',
   elec: '电击',
   frost: '寒霜',
+  holy: '神圣',
   venom: '淬毒',
   protection: '防护',
   evasion: '闪避',

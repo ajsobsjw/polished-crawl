@@ -460,6 +460,10 @@ const GOD_ZH: Record<string, string> = {
 
 /** Dungeon features: altars, stairs, gates, walls and the like. */
 export function featureName(plain: string): string | null {
+  if (plain.endsWith('.')) {
+    const name = featureName(plain.slice(0, -1))
+    return name ? `${name}。` : null
+  }
   const altar = /^(?:A|An|The)\s+.*?altar of (.+)$/i.exec(plain)
   if (altar) {
     const god = GOD_ZH[altar[1]] ?? GOD_ZH[altar[1].replace(/^an? /, '')]

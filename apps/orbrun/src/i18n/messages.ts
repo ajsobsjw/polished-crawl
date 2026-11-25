@@ -1,5 +1,5 @@
 import { stripDcss } from '../game/dcss-colors'
-import { isZh, t, tItem, translateAimLine, translateStatusWord } from './index'
+import { floorObject, isZh, t, tItem, translateAimLine, translateStatusWord } from './index'
 import { promptText } from './prompts'
 
 function displayFloorList(text: string): string | null {
@@ -8,7 +8,7 @@ function displayFloorList(text: string): string | null {
   const parts = text.split('; ')
   if (parts.length < 2) return null
   const names = parts.map(part => stripDcss(part).trim())
-  if (!names.every(name => /^(?:an?|the|some|\d+)\s+\S/i.test(name))) return null
+  if (!names.every(name => /^(?:an?|the|some|\d+|[+-]\d+)\s+\S/i.test(name) && !/[.!?](?:\s|$)/.test(name))) return null
   const translated = names.map(tItem)
   if (translated.every((name, i) => name === names[i])) return null
 
@@ -33,6 +33,36 @@ export function displayMessageLine(text: string): string {
   if (floorList !== null) return floorList
   const plain = stripDcss(text)
   const parts = text.split(/(<\/?(?:bg:)?[a-z]+>)/i)
+  // Engine floor summaries colour each visible object independently. Preserve
+  // those colours, even when we can only translate the surrounding copy.
+  if (/^(?:Found|You see here) .+\.$/.test(plain) && parts.filter((_, i) => i % 2 === 0).filter(p => p.trim()).length > 1) {
+    return parts.map((part, i) => {
+      if (i % 2 || !part.trim()) return part
+      const head = /^(Found|You see here) /.exec(part)
+      const label = head ? (head[1] === 'Found' ? '发现了' : '你在这里看到') : ''
+      const objects = head ? part.slice(head[0].length) : part
+      return label + objects.split(/((?<!\{[^}]*)(?:,\s*(?:and\s+)?|\s+and\s+(?=(?:an?|the|\d+)\s)|^\s*and\s+|\s+and\s*$)|\.$)/).map((segment, j) => {
+        if (j % 2) return segment === '.' ? '。' : '、'
+        return segment.trim() ? floorObject(segment.trim()) : segment
+      }).join('')
+    }).join('')
+  }
+  if (plain === 'Deactivating autopickup; reactivate with Ctrl-A.' && parts.includes('Ctrl-A')) {
+    return parts.map((part, i) => i % 2 ? part : part
+      .replace('Deactivating autopickup; reactivate with ', '已关闭自动拾取。按 ')
+      .replace(/^\.$/, ' 重新开启。')).join('')
+  }
+  const dotActions = new Map([
+    [' to intensify the flame waves.)', ' 增强火焰波。）'],
+    [' to continue winding your bee.)', ' 继续给发条蜂上弦。）'],
+  ])
+  const dotAction = /^\(Press \.( to .+\)\s*)$/.exec(plain)
+  const dotCopy = dotAction && dotActions.get(dotAction[1].trimEnd())
+  if (dotCopy && parts.includes('.')) {
+    return parts.map((part, i) => i % 2 ? part : part
+      .replace('(Press ', '（按 ')
+      .replace(dotAction[1].trimEnd(), dotCopy)).join('')
+  }
   const simpleAim = /^(Aiming|Casting): (.+)$/.exec(plain)
   if (simpleAim && parts.some((part, i) => i % 2 === 0 && part.trim() === simpleAim[2])) {
     const action = t(simpleAim[2])
@@ -70,10 +100,13 @@ export function displayMessageLine(text: string): string {
       if (core) {
         core = false
         if (part.trim() === aim[2]) return part.replace(aim[2], () => translateAimLine(`Aim: ${aim[2]}`)?.slice(3) ?? aim[2])
-        const prefix = /^(.+?)\s*\(\s*$/.exec(part)
-        if (prefix) return (translateAimLine(`Aim: ${prefix[1]}`)?.slice(3) ?? prefix[1]) + '（'
+        const statusAt = part.lastIndexOf('(')
+        if (statusAt > 0) {
+          const head = part.slice(0, statusAt).trimEnd()
+          return (translateAimLine(`Aim: ${head}`)?.slice(3) ?? head) + '（' + localizeTargetStatus(part.slice(statusAt + 1))
+        }
       }
-      return part.replace(/[^,()]+|[,()]/g, token => token === ',' ? '，' : token === ')' ? '）' : token === '(' ? '（' : translateStatusWord(token))
+      return localizeTargetStatus(part)
     })
     return shown.join('')
   }
@@ -106,6 +139,10 @@ export function displayMessageLine(text: string): string {
   // Each independently translated run stays in its source colour. If an
   // inline colour splits an unrecognized phrase, keep that line unchanged.
   return complete ? result.join('') : text
+}
+
+function localizeTargetStatus(part: string): string {
+  return part.replace(/[^,()]+|[,()]/g, token => token === ',' ? '，' : token === ')' ? '）' : token === '(' ? '（' : translateStatusWord(token))
 }
 
 /** Stock DCSS game messages only; unknown channels and launcher text stay raw. */
