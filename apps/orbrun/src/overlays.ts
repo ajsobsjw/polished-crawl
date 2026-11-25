@@ -2934,9 +2934,9 @@ export class Overlays {
       })
     }
     // skill-menu.cc read_skill_target asks "Enter a skill target for Fighting: ": the skill stands out, the colon goes
-    const skill = ti.tag === 'skill_target' ? /^Enter a skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
+    const skill = ti.tag === 'skill_target' ? /^Enter a (base )?skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
     const header = skill
-      ? h('div', { class: 'header' }, h('span', { class: 'what' }, isZh() ? '技能目标' : 'Skill target'), h('span', { class: 'skill' }, t(skill[1])))
+      ? h('div', { class: 'header' }, h('span', { class: 'what' }, isZh() ? (skill[1] ? '基础技能目标' : '技能目标') : (skill[1] ? 'Base skill target' : 'Skill target')), h('span', { class: 'skill' }, t(skill[2])))
       : h('div', { class: 'header', html: formattedStringToHtml(formattedLabel(ti.prompt || 'Input here (ESC to cancel): ')) })
     el.append(header, h('div', { class: 'body' }, input))
     // the keys, for a keyboard: the pad's keyboard brings its own line, and stands this one down (styles.css)

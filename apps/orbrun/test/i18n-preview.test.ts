@@ -91,14 +91,25 @@ describe('Chinese preview', () => {
     expect(gameMessageText(raw, 21)).toBe(raw)
   })
 
+  it('preserves the highlighted keys in the altar conversion hint', async () => {
+    const hint = '<lightgrey>(press <white>Y<lightgrey> on the <white>a<lightgrey>bility menu to convert to Beogh)'
+    await setLang('zh')
+    expect(gameMessageText(hint, 0)).toBe('<lightgrey>（按 <white>Y<lightgrey> 改信贝奥格，需先打开能力菜单（<white>a<lightgrey>））')
+    await setLang('en')
+    expect(gameMessageText(hint, 0)).toBe(hint)
+  })
+
   it('translates gameplay terms but leaves player-chosen names unchanged', async () => {
     const ghost = "The slug hits Wayfarer's ghost but does no damage."
+    const namedHit = 'Tatacsir hits you but does no damage!!'
     await setLang('zh')
     expect(gameMessageText(ghost, 0)).toBe('弹丸击中了Wayfarer的幽魂，但没有造成伤害。')
+    expect(gameMessageText(namedHit, 0)).toMatch(/^Tatacsir[^A-Za-z]*你，但没有造成伤害！！$/u)
     expect(gameMessageText('Throw: 17 darts (poison)', 2)).toBe('投掷：淬毒飞镖 ×17')
     expect(gameMessageText('A staircase back to the Lair.', 2)).toBe('回到兽巢的楼梯。')
     await setLang('en')
     expect(gameMessageText(ghost, 0)).toBe(ghost)
+    expect(gameMessageText(namedHit, 0)).toBe(namedHit)
   })
 
   it('preserves both skill shortcuts and display-cell positions and leaves prompt keys visible', async () => {
@@ -110,5 +121,7 @@ describe('Chinese preview', () => {
     expect(text).toMatch(/a - \p{Script=Han}+.*f \+ \p{Script=Han}+/u)
     expect(rowLength([{ text: text.slice(0, text.indexOf('f +')) }])).toBe(keys[1].col)
     expect(promptText('Really attack? (y/N)')).toBe('确定要攻击吗？ (y/N)')
+    expect(promptText('Really target yourself? (y/N)')).toBe('确定要以自己为目标吗？ (y/N)')
+    expect(promptText('Press: ? - help, v - describe, . - travel, g - get item')).toBe('按键：? - 帮助，v - 描述，. - 前往，g - 拾取物品')
   })
 })

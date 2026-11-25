@@ -293,10 +293,12 @@ export function splitItem(raw: string): ItemParts {
   const hotkey = HOTKEY_PREFIX.exec(rest)?.[1] ?? ''
   if (hotkey) rest = rest.slice(hotkey.length)
   let paren = ''
-  const p = TRAILING_PAREN.exec(rest)
+  const properties = /\s*\{[^{}]+\}$/.exec(rest)
+  const beforeProperties = properties ? rest.slice(0, properties.index) : rest
+  const p = TRAILING_PAREN.exec(beforeProperties)
   if (p) {
     paren = p[1]
-    rest = rest.slice(0, p.index)
+    rest = beforeProperties.slice(0, p.index) + (properties?.[0] ?? '')
   }
   rest = rest.replace(ARTICLES, '')
   let qty = 0

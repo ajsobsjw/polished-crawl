@@ -19,8 +19,10 @@ translation quality. The first run measured **2,651 / 4,575 (57.9%)** across
 37 clips and five builds. These builds are not the current engine pins.
 
 The skills, targeting/confirmation, history and combat/exploration passes
-raised the observed message hit rate to **4,508 / 4,575 (98.5%)**. The audit
-found 67 misses and flagged 58 hits with Latin words for review. Set
+raised the observed message hit rate to **4,575 / 4,575 (100%)**, with no
+misses in these clips. The 81 hits with Latin words were reviewed: the Latin
+text is from key labels, names, unidentified scroll labels or item inscriptions.
+This is not pin-specific release coverage. Set
 `I18N_MISSES_OUT` for a JSON list of misses and
 `I18N_MIXED_OUT` for a review queue of source/output pairs with Latin words.
 The latter includes legitimate keyboard labels, generated names and scroll
@@ -42,6 +44,10 @@ message corpus. The two pin source trees contain 3,714 and 3,791 direct
 message-emitter call-site matches respectively; those raw counts include
 non-translatable branches and omit other output paths, so they are not a
 coverage denominator. The eligible pin-specific message inventory remains open.
+Source review of both pins also added look-around pickup variants, self-target
+and fizzle confirmations, and skill help; Trunk additionally has a distinct
+base-skill target prompt. The new variants have unit coverage for the control
+boundary but have not all been exercised in a real game.
 
 ### Pinned description catalogues
 

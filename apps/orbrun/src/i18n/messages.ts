@@ -33,6 +33,12 @@ export function displayMessageLine(text: string): string {
   if (floorList !== null) return floorList
   const plain = stripDcss(text)
   const parts = text.split(/(<\/?(?:bg:)?[a-z]+>)/i)
+  if (plain.trim() === 't - Shout!  Anything else - Cancel.') {
+    return parts.map((part, i) => i % 2 ? part : part.replace('t - Shout!', 't - 大喊！').replace('Anything else - Cancel.', '其他键 - 取消。')).join('')
+  }
+  if (plain.trim() === '(press Y on the ability menu to convert to Beogh)' && parts.includes('a') && parts.includes('Y')) {
+    return parts.map((part, i) => i % 2 ? part : part.replace('(press ', '（按 ').replace(' on the ', ' 改信贝奥格，需先打开能力菜单（').replace('bility menu to convert to Beogh)', '））')).join('')
+  }
   // Engine floor summaries colour each visible object independently. Preserve
   // those colours, even when we can only translate the surrounding copy.
   if (/^(?:Found|You see here) .+\.$/.test(plain) && parts.filter((_, i) => i % 2 === 0).filter(p => p.trim()).length > 1) {

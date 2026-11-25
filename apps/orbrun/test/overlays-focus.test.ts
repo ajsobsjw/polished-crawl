@@ -1336,14 +1336,15 @@ describe('the travel depth prompt', () => {
     expect(sent).toEqual([{ msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: '2\r' }])
   })
 
-  it('after the keyboard or the mouse the field stands alone, focused, and the on-screen keyboard waits for the pad', () => {
+  it.each(['', 'base '])('keeps the %sskill target field focused and waits for pad input before showing the on-screen keyboard', (variant) => {
     const { ov, st, frame, host } = setup()
     // skill_menu.cc: a msgwin_get_line tagged skill_target, prefilled with the current target
-    reduce(st, { msg: 'init_input', type: 'messages', tag: 'skill_target', prompt: 'Enter a skill target for Armour: ', maxlen: 3, size: 3, prefill: '0' })
+    reduce(st, { msg: 'init_input', type: 'messages', tag: 'skill_target', prompt: `Enter a ${variant}skill target for Armour: `, maxlen: 3, size: 3, prefill: '0' })
     expect(frame('keyboard').mode).toBe('text')
     expect(host.querySelector('.osk')).toBeNull()
     const input = host.querySelector<HTMLInputElement>('.popup input.text')!
     expect(input.value).toBe('0')
+    expect(host.querySelector('.popup .header .what')?.textContent).toBe(variant ? 'Base skill target' : 'Skill target')
     // the pad speaks: the keyboard comes up over the same field, no rebuild needed
     frame('pad')
     expect(host.querySelectorAll('.osk').length).toBe(1)

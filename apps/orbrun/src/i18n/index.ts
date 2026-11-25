@@ -373,6 +373,18 @@ const explorationCopy = new Map([
   ['You are in a cloud of freezing vapour!', '你身处一团冰冷的雾气中！'],
   ['You hold your ground!', '你站稳了脚跟！'],
   ['You slide downwards. The hatch slams shut behind you.', '你滑了下去。舱口在你身后砰然关闭。'],
+  ['You slide downwards.', '你滑了下去。'],
+  ['The hatch slams shut behind you.', '舱口在你身后砰然关闭。'],
+  ['Xom makes a sudden noise!', '佐姆突然弄出一声响动！'],
+  ['You hear a splashing noise.', '你听见一阵水花声。'],
+  ['"We have you now!"', '“这下抓住你了！”'],
+  ['Murray rattles his jaw.', '默里把下颌摇得咔咔响。'],
+  ['Gastronok waves his eye-stalks in wide circles.', '加斯特罗诺克挥动眼柄，画出大圈。'],
+  ['Gastronok wobbles crazily.', '加斯特罗诺克疯狂地摇晃。'],
+  ['Gastronok chants a spell, wobbling all the while.', '加斯特罗诺克一边摇晃，一边吟唱法术。'],
+  ['Ashenzari invites you to partake of a vision and a curse of elements and companions.', '艾申札利邀你见证异象，并承受元素与同伴之诅咒。'],
+  ['You block the .', '你挡住了攻击。'],
+  ['A magical hammer augments the phalanx beetle in a flurry of sparks and slag.', '一柄魔法锤在飞溅的火花与炉渣中强化了方阵甲虫。'],
   ['The forest starts to sway and rumble!', '森林开始摇晃，发出隆隆声！'],
   ['The air gets thick with the scent of sulphur.', '空气中弥漫着浓重的硫磺味。'],
   ['The volcano roars to life, belching forth lava!', '火山轰鸣着苏醒，喷涌出熔岩！'],
@@ -468,6 +480,8 @@ const combatEvents = new Map([
   ['falls apart and the last of its fire goes out.', '散架了，最后一点火光也熄灭了。'],
   ['coils itself and waves its upper body at you.', '盘起身子，朝你摆动上半身。'],
   ['finishes expelling the water from its lungs.', '终于把肺里的水全排了出来。'],
+  ['forges a skittering defender to stand by its side.', '锻造出一只疾行的守卫，让它护在自己身边。'],
+  ['prays to its god.', '向自己信奉的神祈祷。'],
 ])
 
 const attackEffects = new Map([
@@ -489,6 +503,8 @@ const attackEffects = new Map([
   ['The open air twists around violently and strikes', '开阔处的气流猛烈地旋动，击中了'],
   ['The wavering orb of destruction weakly hits', '摇曳的毁灭法球轻轻击中了'],
   ['The poisoned dart hits', '淬毒飞镖击中了'],
+  ['You destroy', '你摧毁了'],
+  ['Your grab misses', '你没能抓住'],
 ])
 
 const projectileNames = new Map([['bolt', '弩矢'], ['arrow', '箭矢'], ['sling bullet', '投石弹'], ['slug', '弹丸']])
@@ -519,8 +535,9 @@ const monsterDialogue = new Map([
   ["It's true, you are what you eat.", '果然，吃什么就会变成什么。'],
   ['Take thy face hence whilst thou art whole!', '趁你还完好无损，快从我眼前消失！'],
   ['Go! Away!', '走！开！'],
+  ['Thy gizzard shall be my breakfast!', '我要拿你的内脏当早餐！'],
 ])
-const dialogueVerbs = new Map([['shouts', '大喊'], ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'], ['trumpets', '高声喊道']])
+const dialogueVerbs = new Map([['shouts', '大喊'], ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'], ['trumpets', '高声喊道'], ['sneers', '冷笑着说']])
 
 function effectTarget(raw: string): string {
   const clause = /^(.*?)(?:\s+(but does no damage|terribly))?$/.exec(raw)!
@@ -583,11 +600,14 @@ function translateCombat(plain: string): string | null {
   const actor = translateCapture(subject)
   const resolved = (name: string): boolean =>
     /[\u3400-\u9fff]/.test(name) && !/[A-Za-z]/.test(name.replace(/「[^」]*」/g, ''))
-  if (!resolved(actor)) return null
+  // An engine-generated ally name can be opaque. Allow a single proper name
+  // for an unarmed hit/miss when the other actor is recognized.
+  const namedActor = /^(?:hits|misses)$/.test(verb) && actor === subject && /^[A-Z][a-z]+$/.test(subject)
+  if (!resolved(actor) && !namedActor) return null
 
   const armed = /^(.+?) with (?:(?:its|their|his|her|your) )?(.+)$/.exec(targetClause)
   const defender = translateCapture(armed?.[1] ?? targetClause)
-  if (!resolved(defender)) return null
+  if (!resolved(defender) || (namedActor && armed)) return null
   if (!armed) return combatBody(actor, defender, verb, adverb, !!noDamage, punctuation)
   if (!matcher) return null
   const weapon = translateItem(matcher, armed[2])
@@ -608,7 +628,7 @@ function combatBody(actor: string, target: string, verb: string, adverb: string 
     body = `${actor}${manner}${VERB_ZH[verb] ?? verb}${target}`
   }
   if (noDamage) body += '，但没有造成伤害'
-  return body + (punct.includes('!') ? '！' : '。')
+  return body + punct.replace(/!/g, '！').replace(/\./g, '。')
 }
 
 /** "Aim: a goblin, wielding a +0 dagger (moderately wounded, 100% to hit)". */
@@ -686,7 +706,7 @@ function translateOne(text: string): string | null {
     const coatings: Record<string, string> = { poison: '淬毒', curare: '箭毒', atropa: '颠茄', datura: '曼陀罗' }
     return `投掷：${coatings[thrown[2]]}飞镖 ×${thrown[1]}`
   }
-  const talk = /^(.+?) (shouts|roars|screams|snarls|gurgles|trumpets), "([^"]+)"$/.exec(line)
+  const talk = /^(.+?) (shouts|roars|screams|snarls|gurgles|trumpets|sneers), "([^"]+)"$/.exec(line)
   if (talk) {
     const copy = monsterDialogue.get(talk[3])
     if (copy) return `${translateCapture(talk[1])}${dialogueVerbs.get(talk[2])}：“${copy}”`
@@ -704,6 +724,65 @@ function translateOne(text: string): string | null {
   if (skitter) return `${translateCapture(skitter[1])}的许多条腿快速移动，发出${skitter[2] ? '轻微的' : ''}窸窣声。`
   const curse = /^([^.!?]+) mutters an ancient curse at ([^.!?]+)\.$/.exec(line)
   if (curse) return `${translateCapture(curse[1])}低声念起古老的咒语，诅咒${translateCapture(curse[2])}。`
+  const rangedHit = /^([^.!?]+) hits ([^.!?]+) from afar with (a [+-]\d+ [^.!?]+)\.$/.exec(line)
+  if (rangedHit) return `${translateCapture(rangedHit[1])}用${floorObject(rangedHit[3])}从远处击中了${translateCapture(rangedHit[2])}。`
+  const armour = /^(The .+?) is intact enough to wear\.$/.exec(line)
+  if (armour) return `${floorObject(armour[1])}保存得足够完好，可以穿戴。`
+  const magic = /^A flurry of magic pours from ([^.!?]+)'s injured body!$/.exec(line)
+  if (magic) return `一股魔力从${translateCapture(magic[1])}受伤的身体里涌出！`
+  const wings = /^([^.!?]+)'s wings beat fiercely\.$/.exec(line)
+  if (wings) return `${translateCapture(wings[1])}猛烈地扇动翅膀。`
+  const soul = /^([^.!?]+)'s soul is no longer bound\.$/.exec(line)
+  if (soul) return `${translateCapture(soul[1])}的灵魂不再受束缚。`
+  const reflect = /^You block ([^.!?]+) with your ([^.!?]+)\.\.\. and reflect it back!$/.exec(line)
+  if (reflect) return `你用${floorObject(reflect[2])}挡住了${floorObject(reflect[1])}……并将其反射回去！`
+  const shield = /^Your (\+\d+ [^.!?]+shield[^.!?]*) blocks ([^.!?]+)\.\.\. and reflects it back!$/.exec(line)
+  if (shield) {
+    const missile = shield[2] === 'the spray of wooden splinters' ? '飞溅的木屑' : floorObject(shield[2])
+    return `你的${floorObject(shield[1])}挡住了${missile}……并将其反射回去！`
+  }
+  const divineAid = /^([^.!?]+) invokes the aid of its god against ([^.!?]+)\.$/.exec(line)
+  if (divineAid) return `${translateCapture(divineAid[1])}祈求所信奉的神出手对付${translateCapture(divineAid[2])}。`
+  const sensed = /^You sensed (\d+) shops\/portals\.$/.exec(line)
+  if (sensed) return `你感知到 ${sensed[1]} 处商店或传送门。`
+  const charges = /^([a-zA-Z] - )(an? wand of .+?) \((\d+)\) \(gained (\d+) charges?\)$/.exec(line)
+  if (charges) return `${charges[1]}${floorObject(charges[2])}（${charges[3]} 次）（增加 ${charges[4]} 次充能）`
+  const reassigned = /^([a-zA-Z] -> [a-zA-Z] - )(.+)$/.exec(line)
+  if (reassigned) {
+    const item = floorObject(reassigned[2])
+    if (item !== reassigned[2]) return reassigned[1] + item
+  }
+  const namedState = /^([A-Z][a-z]+) (?:is (moderately wounded|heavily wounded|knocked back by the sudden gust)\.|(fires a harpoon shot at you)\.)$/.exec(line)
+  if (namedState) {
+    const states = new Map([['moderately wounded', '受了中伤。'], ['heavily wounded', '受了重伤。'], ['knocked back by the sudden gust', '被突如其来的狂风击退了。'], ['fires a harpoon shot at you', '朝你射出一支鱼叉。']])
+    return translateCapture(namedState[1]) + states.get(namedState[2] ?? namedState[3])
+  }
+  const rootStrike = /^A root smacks ([^.!?]+) from below!$/.exec(line)
+  if (rootStrike) return `一条树根从下方抽中了${translateCapture(rootStrike[1])}！`
+  const golemCore = /^Your blazeheart golem's core (grows cold and it stops moving|flares to life once more)\.$/.exec(line)
+  if (golemCore) return `${translateCapture('your blazeheart golem')}的核心${golemCore[1].startsWith('grows') ? '冷却了，它停止了动作' : '重新燃烧起来'}。`
+  const beeAim = /^Your clockwork bee locks its sights upon ([^.!?]+)\.$/.exec(line)
+  if (beeAim) return `${translateCapture('your clockwork bee')}锁定了${translateCapture(beeAim[1])}。`
+  const flooded = /^Water floods into ([^.!?]+)'s lungs!$/.exec(line)
+  if (flooded) return `水涌入了${translateCapture(flooded[1])}的肺里！`
+  const wrath = /^([^.!?]+) calls down the wrath of (Makhleb|Beogh) upon you\.$/.exec(line)
+  if (wrath) {
+    const god = wrath[2] === 'Makhleb' ? '马克莱布' : '贝奥格'
+    return `${translateCapture(wrath[1])}召来${god}的怒火惩罚你。`
+  }
+  const prayer = /^([^.!?]+) (prays to|utters an invocation to|mumbles some strange prayers to) (Makhleb|Beogh)( against you)?\.$/.exec(line)
+  if (prayer) {
+    const god = prayer[3] === 'Makhleb' ? '马克莱布' : '贝奥格'
+    const subject = translateCapture(prayer[1])
+    if (prayer[2] === 'mumbles some strange prayers to') {
+      return `${subject}低声向${god}念起古怪的祷词${prayer[4] ? '来对付你' : ''}。`
+    }
+    return `${subject}向${god}${prayer[2] === 'prays to' ? '祈祷' : '发出祈请'}。`
+  }
+  const spire = /^Your lightning spire shoots out a bolt of lightning at ([^.!?]+)!$/.exec(line)
+  if (spire) return `你的闪电塔朝${translateCapture(spire[1])}射出一道闪电！`
+  const convulsions = /^([A-Z][a-z]+) convulses([.!]+)$/.exec(line)
+  if (convulsions) return `${translateCapture(convulsions[1])}抽搐起来${convulsions[2].replace(/!/g, '！').replace(/\./g, '。')}`
   const spines = /^([^.!?]+) is struck by ([^.!?]+)'s spines\.$/.exec(line)
   if (spines) return `${translateCapture(spines[1])}被${translateCapture(spines[2])}的尖刺击中了。`
   const vigour = /^([^.!?]+) drains (your(?: [^.!?]+)?)(?:'s)? vigour!$/.exec(line)
