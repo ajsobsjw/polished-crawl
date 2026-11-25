@@ -31,6 +31,7 @@ import { isZh, t, tMore, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
 import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel, newgameTitle } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
+import { controlText } from './i18n/controls'
 import { spellSchools } from './i18n/titles'
 import { rowLength } from './grid/rows'
 import { translateMessageHistory } from './i18n/messages'
@@ -3344,9 +3345,9 @@ export class Overlays {
     return choices.map((choice, i) => {
       // the subline is the row's, but it is not drawn on the row: the line under the list says it
       // for whichever row the cursor is on (`clientHint`), so the list stays a list
-      const row = h('li', { class: 'row level2 selectable fg7' + (icons ? ' has-tile' : '') + (choice.sep ? ' sep' : ''), role: 'button', tabindex: -1, dataset: { hotkey: choice.key && !choice.key.includes(' ') ? choice.key : '', hint: choice.sub ?? '' } },
+      const row = h('li', { class: 'row level2 selectable fg7' + (icons ? ' has-tile' : '') + (choice.sep ? ' sep' : ''), role: 'button', tabindex: -1, dataset: { hotkey: choice.key && !choice.key.includes(' ') ? choice.key : '', hint: shellText(choice.sub ?? '') } },
         icons ? (ids[i] === undefined ? h('span', { class: 'tile blank', 'aria-hidden': 'true' }) : tileCanvas(gd, [{ t: ids[i]! }])) : null,
-        h('span', { class: 'label' }, choice.label),
+        h('span', { class: 'label' }, controlText(choice.label)),
         choice.key ? h('span', { class: 'hotkey' }, choice.key) : null)
       row.addEventListener('click', () => {
         // a touch does not hover first: the clicked row is the one remembered
@@ -3372,8 +3373,8 @@ export class Overlays {
    */
   private clientFooter(tabs: boolean): HTMLElement {
     const kbd = h('div', { class: 'more kbd-only' })
-    if (tabs) kbd.append(h('kbd', null, '←'), ' ', h('kbd', null, '→'), ' Tabs · ')
-    kbd.append(h('kbd', null, 'Enter'), ' Select · ', h('kbd', null, 'Esc'), ' Back')
+    if (tabs) kbd.append(h('kbd', null, '←'), ' ', h('kbd', null, '→'), isZh() ? ' 切换页签 · ' : ' Tabs · ')
+    kbd.append(h('kbd', null, 'Enter'), ` ${controlText('Select')} · `, h('kbd', null, 'Esc'), ` ${shellText('Back')}`)
     return kbd
   }
 
@@ -3456,14 +3457,15 @@ export class Overlays {
     const o = this.clientOverlay!
     o.el.classList.add('tabbed')
     const gd = this.hooks.gamedata()
-    const tabs = h('div', { class: 'pack-tabs command-tabs', role: 'tablist', 'aria-label': 'Sections' })
+    const tabs = h('div', { class: 'pack-tabs command-tabs', role: 'tablist', 'aria-label': isZh() ? '分类' : 'Sections' })
     const built = panels.map((p, index) => {
       const tabId = 'command-tab-' + p.id
       p.panel.id = 'command-panel-' + p.id
       p.panel.setAttribute('role', 'tabpanel')
       p.panel.setAttribute('aria-labelledby', tabId)
       const id = commandTileId(gd, p.tile)
-      const tab = h('button', { id: tabId, type: 'button', role: 'tab', 'aria-controls': p.panel.id, 'aria-label': p.label, title: p.hint, onclick: () => { o.category = index; o.rebuild!() } }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(p.label))
+      const label = controlText(p.label)
+      const tab = h('button', { id: tabId, type: 'button', role: 'tab', 'aria-controls': p.panel.id, 'aria-label': label, title: shellText(p.hint), onclick: () => { o.category = index; o.rebuild!() } }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(label))
       this.itemsTakeMouse(p.items)
       tabs.append(tab)
       return { ...p, tab }
@@ -3619,7 +3621,7 @@ export class Overlays {
     // the line is sized by every row of both tabs, so changing tab does not resize the dialog
     const hint = this.clientHint([...items, ...character])
     if (hint) el.append(hint)
-    el.append(h('div', { class: 'more' }, '[Esc] resume'))
+    el.append(h('div', { class: 'more' }, `[Esc] ${isZh() ? '继续游戏' : 'resume'}`))
     el.classList.add('command-menu')
     if (!run) {
       this.openClientOverlay('system', el, items)

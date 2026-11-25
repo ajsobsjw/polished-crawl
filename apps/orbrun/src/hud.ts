@@ -8,6 +8,9 @@ import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
 import { isZh, t } from './i18n'
 import { visibleItemName } from './i18n/game-display'
 import { shellText } from './i18n/shell'
+import { controlText } from './i18n/controls'
+import { crtPlainText } from './crt-scrape'
+import { rowLength } from './grid/rows'
 import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
 import { glyphPath, type TouchGlyph } from './touch-glyphs'
@@ -1838,23 +1841,32 @@ export class Hud {
           ? h('span', { class: 'keycap', html: l.keycapHtml })
           : h('span', { class: 'keycap' }, h('span', { class: 'bracket' }, '['), l.keycap!, h('span', { class: 'bracket' }, ']'))
     // a tap-or-hold one names both on the one line, the hold in brackets: Wait [Rest]
-    const caption = split ? l.label : TOUCH_MENU_NAVIGATION[covers[0]] ?? l.label
-    const words = l.hold && !split ? caption + ' [' + l.hold + ']' : caption
+    const caption = controlText(split ? l.label : TOUCH_MENU_NAVIGATION[covers[0]] ?? l.label)
+    const hold = l.hold && controlText(l.hold)
+    const words = hold && !split ? caption + ' [' + hold + ']' : caption
     const text = formattedStringToText(words)
     // words too long for a caption's one line (a thing crawl names, "+2 short sword", a switch's choices
     // "Training|cost|targets") take two in place of the picture, which leaves no room for two under it
-    const long = arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
+    const cells = rowLength([{ text }])
+    const han = /\p{Script=Han}/u.test(text)
+    const long = arrow === undefined && l.keycap === undefined && cells > TOUCH_CAPTION_CHARS && (han || text.includes(' ') || (!!l.choices && text.includes('|')))
     const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
     btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (l.bare ? ' bare' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + (btn.classList.contains('down') ? ' down' : '')
     btn.setAttribute('aria-label', formattedStringToText(caption))
-    const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, (split && arrow !== undefined) || l.bare ? null : l.labelHtml ? h('span', { class: 'label', html: l.labelHtml }) : label(words)]
-    if (split && l.hold) {
-      btn.setAttribute('aria-description', 'Hold for ' + l.hold)
-      if (covers[0] === 'wait') parts.push(h('span', { class: 'hold-label' }, 'Hold ' + l.hold))
+    const styled = l.labelHtml && (isZh() ? l.labelHtml.split(/(<[^>]+>)/).map((run, i) => {
+      if (i % 2) return run
+      const plain = crtPlainText(run)
+      const translated = controlText(plain)
+      return translated === plain ? run : escapeHtml(translated)
+    }).join('') : l.labelHtml)
+    const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, (split && arrow !== undefined) || l.bare ? null : styled ? h('span', { class: 'label', html: styled }) : label(words)]
+    if (split && hold) {
+      btn.setAttribute('aria-description', isZh() ? `长按：${hold}` : 'Hold for ' + hold)
+      if (covers[0] === 'wait') parts.push(h('span', { class: 'hold-label' }, isZh() ? `长按${hold}` : 'Hold ' + hold))
     } else btn.removeAttribute('aria-description')
     btn.replaceChildren(...parts.filter((n): n is Element => n !== null))
     // sized by its length to keep to its one line, or by its longer line of two (styles.css .tb.has-icon .label, .tb.long .label)
-    btn.style.setProperty('--chars', String(long ? longerHalf(text, l.choices ? '|' : ' ') : text.length))
+    btn.style.setProperty('--chars', String(long ? (han ? Math.ceil(cells / 2) + 1 : longerHalf(text, l.choices ? '|' : ' ')) : cells))
   }
 
   /**
@@ -1916,7 +1928,7 @@ export class Hud {
       if (!el) {
         // crawl's own icon for its help (`?`, CMD_DISPLAY_COMMANDS), drawn as the touch bar draws its pictures
         const icon = touchArt(gd, 'CMD_DISPLAY_COMMANDS', undefined)
-        el = { ring: h('div', { class: 'touch-ring' }), caption: h('div', { class: 'touch-caption' }, icon, h('span', {}, id === 'menu' ? 'Tap for the menu' : 'Tap for the level map')), key: '' }
+        el = { ring: h('div', { class: 'touch-ring' }), caption: h('div', { class: 'touch-caption' }, icon, h('span', {}, shellText(id === 'menu' ? 'Tap for the menu' : 'Tap for the level map'))), key: '' }
         this.root.append(el.ring, el.caption)
         this.touchHints.set(id, el)
       }
@@ -2161,8 +2173,9 @@ function idleTouchButton(cell: TouchCell, idle: TouchIcon & { label: string; key
   const keyed = idle.keycap !== undefined
   // a switch away: its key alone, without the screen's colours (the skills screen's `[-]` outside its targets)
   const icon = arrow !== undefined ? touchArrow(arrow) : keyed ? h('span', { class: 'keycap' }, idle.keycap!) : touchPicture(gd, idle)
-  const el = h('span', { class: 'tb idle at-' + cell + (icon ? ' has-icon' : '') + (keyed ? ' has-keycap' : '') + (idle.bare ? ' bare' : ''), 'data-cell': cell, 'aria-hidden': 'true' }, icon, arrow !== undefined || idle.bare ? null : label(idle.label))
-  el.style.setProperty('--chars', String(idle.label.length))
+  const caption = controlText(idle.label)
+  const el = h('span', { class: 'tb idle at-' + cell + (icon ? ' has-icon' : '') + (keyed ? ' has-keycap' : '') + (idle.bare ? ' bare' : ''), 'data-cell': cell, 'aria-hidden': 'true' }, icon, arrow !== undefined || idle.bare ? null : label(caption))
+  el.style.setProperty('--chars', String(rowLength([{ text: caption }])))
   return el
 }
 

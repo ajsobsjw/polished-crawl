@@ -1,6 +1,7 @@
 import { stripDcss } from '../game/dcss-colors'
 import { floorObject, isZh, t, tItem, translateAimLine, translateStatusWord } from './index'
 import { promptText } from './prompts'
+import { formattedLabel, visibleItemName } from './game-display'
 
 function displayFloorList(text: string): string | null {
   // items.cc emits the named contents of a floor stack as a separate
@@ -32,6 +33,9 @@ export function displayMessageLine(text: string): string {
   const floorList = displayFloorList(text)
   if (floorList !== null) return floorList
   const plain = stripDcss(text)
+  // item-use.cc and items.cc print old slot -> inventory slot - visible name.
+  const reassigned = /^(\s*[A-Za-z] -> [A-Za-z] - )(.+?)\s*$/.exec(plain)
+  if (reassigned) return formattedLabel(text, visibleItemName, reassigned[2])
   const parts = text.split(/(<\/?(?:bg:)?[a-z]+>)/i)
   if (plain.trim() === 'Press ? for a list of commands and other information.' && parts.includes('?')) {
     return parts.map((part, i) => i % 2 ? part : part

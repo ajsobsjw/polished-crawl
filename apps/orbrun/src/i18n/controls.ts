@@ -1,0 +1,61 @@
+import { floorObject, isZh, t } from './index'
+import { shellText } from './shell'
+
+// Short captions for phone-sized controls. The binding and its raw label remain untouched.
+const captions: Record<string, string> = {
+  wait: '等待', rest: '休息', explore: '探索', autoexplore: '自动探索', fight: '战斗', autofight: '自动战斗',
+  fire: '发射', cast: '施法', throw: '投掷', hit: '击打', reach: '远击', attack: '攻击',
+  drink: '喝下', quaff: '饮用', wield: '持握', unwield: '放下武器', wear: '穿上', read: '阅读', evoke: '发动',
+  equip: '装备', unequip: '卸下', drop: '丢下', pickup: '拾取', 'pick up': '拾取', inscribe: '题记', adjust: '调整按键',
+  'in view': '视野内', 'level map': '本层地图', map: '地图', descend: '下楼', ascend: '上楼', enter: '进入',
+  'leave dungeon': '离开地牢', 'open door': '开门', 'close door': '关门', altar: '祭坛', interact: '互动', nothing: '无操作',
+  examine: '查看', describe: '描述', 'examine item': '查看物品', 'examine items': '查看物品', 'view item': '查看物品',
+  skills: '技能', character: '角色', system: '系统', commands: '指令', 'actions tab': '动作页签', action: '操作',
+  actions: '动作', log: '消息记录', keyboard: '键盘', gamepad: '手柄', 'find…': '查找…',
+  escape: '退出', exit: '退出', cancel: '取消', skip: '跳过', confirm: '确认', continue: '继续', '--more--': '继续',
+  more: '更多', done: '完成', submit: '提交', type: '输入', space: '空格', backspace: '退格', shift: '大小写',
+  previous: '上一项', next: '下一项', first: '首项', last: '末项', 'page up': '上翻页', 'page down': '下翻页',
+  'next section': '下一组', 'previous section': '上一组', select: '选择', 'select all': '全选', 'toggle selected': '切换选中',
+  toggle: '切换', list: '列表', help: '帮助', search: '搜索', clear: '清除', move: '移动', step: '移动', cursor: '准星',
+  up: '向上', down: '向下', north: '北', south: '南', west: '西', east: '东',
+  northwest: '西北', northeast: '东北', southwest: '西南', southeast: '东南',
+  'travel here': '前往此处', 'travel to…': '前往…', 'find up': '找上楼梯', 'find down': '找下楼梯', 'find you': '定位自己',
+  exclude: '设为禁区', unexclude: '取消禁区', 'zoom in': '放大', 'zoom out': '缩小',
+  'next item': '下一物品', 'previous item': '上一物品', 'next target': '下一目标',
+  'previous monster': '上一怪物', 'next monster': '下一怪物', 'next quiver': '下一预备动作', 'previous quiver': '上一预备动作',
+  'mark item for purchase': '标记购买', 'put item on shopping list': '加入购物清单', 'list marked': '列出已标记', 'mark listed': '标记清单物品',
+  buy: '购买', 'sort (type)': '按类别排序', 'sort (price)': '按价格排序', 'sort (name)': '按名称排序', 'sort (default)': '默认排序',
+  'set target': '设定目标', 'set a skill target': '设定技能目标', 'set skill target': '设定技能目标',
+  'clear all targets': '清除全部目标', 'clear selected target': '清除所选目标', 'skill descriptions': '技能说明',
+  'return to skill selection': '返回技能选择', auto: '自动', manual: '手动', mode: '模式', all: '全部', useful: '有用',
+  training: '训练', cost: '消耗', targets: '目标', progress: '进度', points: '点数', 'new level': '新等级',
+  base: '基础', modified: '修正', memorise: '记忆', hide: '隐藏', show: '显示',
+  random: '随机', recommended: '推荐', resume: '继续游戏', 'repeat previous command': '重复上个指令', send: '发送',
+  'character status': '角色状态', 'resistances / equipment': '抗性与装备', 'memorise spell': '记忆法术', 'spell list': '法术列表',
+  religion: '信仰', mutations: '变异', 'shout / order allies': '大喊或指挥盟友', 'message history': '消息记录',
+  'adjust inventory letters': '调整物品快捷键', 'known items / autopickup': '已知物品与自动拾取',
+  'runes collected': '已收集的符文', 'show gold': '查看金币',
+  'save and exit': '保存并退出', 'game menu': '游戏菜单', chat: '聊天', 'stop watching': '停止观战', 'leave game': '离开游戏',
+}
+
+export function controlText(source: string): string {
+  if (!isZh()) return source
+  // Work on words only; both WebTiles colours and the original key glyphs stay in place.
+  return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\]|\|)/i).map((run, i) => {
+    if (i % 2 || !run.trim()) return run
+    const word = run.trim()
+    const key = word.toLowerCase()
+    let shown = Object.hasOwn(captions, key) ? captions[key] : shellText(word)
+    if (shown === word) {
+      const aim = /^(Fire at|Attack|Examine|Hit|Reach|Aim at) (.+)$/i.exec(word)
+      if (aim) {
+        const prefix = { 'fire at': '射击', attack: '攻击', examine: '查看', hit: '击打', reach: '远击', 'aim at': '瞄准' }[aim[1].toLowerCase()]
+        shown = `${prefix}：${aim[2] === 'here' ? '此处' : t(aim[2])}`
+      } else {
+        const direct = t(word)
+        shown = direct !== word ? direct : floorObject(word)
+      }
+    }
+    return run.replace(word, () => shown)
+  }).join('')
+}

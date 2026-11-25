@@ -11,6 +11,16 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('translates post-identification inventory messages without changing slot letters or colours', async () => {
+    const old = 'o -> <magenta>L - a potion of lignification</magenta>'
+    const haste = 'n -> <yellow>h - a potion of haste</yellow>'
+    await setLang('zh')
+    expect(gameMessageText(old, 0)).toBe('o -> <magenta>L - 木化药水</magenta>')
+    expect(gameMessageText(haste, 0)).toBe('n -> <yellow>h - 加速药水</yellow>')
+    expect(gameMessageText(old, 32)).toBe(old)
+    await setLang('en')
+    expect(gameMessageText(old, 0)).toBe(old)
+  })
   it('keeps shop metadata, unidentified labels, and the literal spell search intact', async () => {
     const stock = '<red>b $ </red><lightgrey>[Orc:2]  23 gold  a scroll labelled IBITAO DEOCH (unknown) (owned: 2)</lightgrey>'
     const footer = 'Matches: <w>read|buy</w>\n[<w>Ctrl-F</w>] search'
