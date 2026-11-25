@@ -141,7 +141,11 @@ test('install, save, close every page, resume and start another profile offline'
     await page.keyboard.press('<')
     const leaveDungeon = page.locator('.prompt-card').filter({ hasText: zh ? /确定要离开地牢吗/ : /Are you sure you want to leave the Dungeon/i })
     await expect(leaveDungeon).toBeVisible()
-    await page.keyboard.press('Enter')
+    if (process.env.OFFLINE_TEST_NARROW === '1') {
+      await leaveDungeon.locator('.chip').filter({ has: page.locator('.label', { hasText: zh ? /^否$/ : /^No$/ }) }).tap()
+    } else {
+      await page.keyboard.press('Enter')
+    }
     await expect(leaveDungeon).toBeHidden()
     await expect.poll(inputMode).toBe(MouseMode.COMMAND)
     expect(await page.evaluate(() => window.observedPlayer.turn ?? 0)).toBe(startingTurn)

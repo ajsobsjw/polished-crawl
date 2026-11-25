@@ -45,8 +45,12 @@ message in history. A follow-up run on both pins in both languages at 390px also
 switched the home page language in both directions, checked the readied action
 in the HUD, declined the dungeon exit warning without spending a turn, and
 verified Home, End and PageDown against real message history, with the test
-viewport constrained to make the short session overflow. Other combat
-targeting and confirmation branches remain untested here. `OFFLINE_TEST_CHANNEL=trunk`
+viewport constrained to make the short session overflow. A separate Chromium
+pass tapped the Chinese “No” chip on both pins in touch emulation and verified
+that the prompt closed without advancing a turn. The English desktop flow
+verified the default Enter response. Physical touch devices, controllers, and
+other combat targeting and confirmation branches still need verification.
+`OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
 Neither mode by itself audits the full skills, targeting, history or gameplay
 message corpus. The two pin source trees contain 3,714 and 3,791 direct
