@@ -31,8 +31,9 @@ Run the existing offline browser workflow with `OFFLINE_TEST_ZH=1` to
 exercise installation, basic skills and history display, and save/resume
 using Chinese selectors. Its ordinary mode explicitly uses English. With
 the pinned hosted engine binaries staged and checksums verified, these
-checks passed in desktop Chromium for both engines and both languages,
-and in a 390px touch viewport for Trunk in Chinese. `OFFLINE_TEST_CHANNEL=trunk`
+checks passed in desktop Chromium and in a 390px touch viewport for both
+engines and both languages. The narrow runs also checked that the save-and-exit
+confirmation is displayed in the requested language. `OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
 Neither mode by itself audits the full skills, targeting, history or gameplay
 message corpus. The two pin source trees contain 3,714 and 3,791 direct
