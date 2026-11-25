@@ -37,9 +37,12 @@ using Chinese selectors. Its ordinary mode explicitly uses English. With
 the pinned hosted engine binaries staged and checksums verified, these
 checks passed in desktop Chromium and in a 390px touch viewport for both
 engines and both languages. The expanded eight-case matrix also set a
-training target to 8.0 on a Human, checked seed and key help text in message
-history, opened look-around help, and confirmed save-and-exit. It does not
-exercise history scrolling or combat targeting. `OFFLINE_TEST_CHANNEL=trunk`
+training target to 8.0 on a Human Hunter, checked seed and key help text in
+message history, opened look-around help, and confirmed save-and-exit. It
+entered shortbow targeting, checked the help text, verified Esc returned to
+command mode without advancing a turn, then fired and checked the resulting
+message in history. History scrolling and other combat targeting and
+confirmation branches remain untested here. `OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
 Neither mode by itself audits the full skills, targeting, history or gameplay
 message corpus. The two pin source trees contain 3,714 and 3,791 direct

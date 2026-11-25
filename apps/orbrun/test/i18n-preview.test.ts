@@ -99,6 +99,14 @@ describe('Chinese preview', () => {
     expect(gameMessageText(hint, 0)).toBe(hint)
   })
 
+  it('translates the single-action aiming legend without changing its colour tags', async () => {
+    const raw = 'Press: <white>?</white> - help, <white>Q</white> - select action\n<cyan>Shift-Dir - straight line</cyan>'
+    await setLang('zh')
+    expect(gameMessageText(raw, 0)).toBe('按键：<white>?</white> - 帮助，<white>Q</white> - 选择动作\n<cyan>Shift + 方向键 - 直线瞄准</cyan>')
+    await setLang('en')
+    expect(gameMessageText(raw, 0)).toBe(raw)
+  })
+
   it('retains portal depth and raw confirmation keys across languages', async () => {
     const raw = 'If you enter this portal you could be pulled as deep as Abyss:3 and might not be able to return immediately. Continue? (y/N)'
     await setLang('zh')

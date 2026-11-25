@@ -1,6 +1,7 @@
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test as base, type Page } from '@playwright/test'
+import { MouseMode } from '../../packages/webtiles/src/protocol'
 
 // Cut the origin at the socket. This also blocks worker requests in browsers whose
 // automation offline switch bypasses service workers on the first navigation.
@@ -29,7 +30,7 @@ const test = base.extend<{ origin: { url: string; disconnect(): void } }>({
 
 // Read the real worker's public WebTiles output to compare the engine state across two independent boots.
 interface Player { turn?: number; name?: string; pos?: { x: number; y: number } }
-declare global { interface Window { observedPlayer: Player; receivedMap: boolean; terrain: Record<string, number> } }
+declare global { interface Window { observedPlayer: Player; receivedMap: boolean; terrain: Record<string, number>; inputMode: number } }
 
 async function finishCreation(page: Page) {
   await expect(page.locator('.popup.type-newgame-choice').first()).toBeVisible({ timeout: 20000 })
@@ -86,6 +87,7 @@ test('install, save, close every page, resume and start another profile offline'
               }
             }
             if (msg.msg === 'player') Object.assign(window.observedPlayer, msg)
+            if (msg.msg === 'input_mode') window.inputMode = msg.mode
           }
         })
       }
@@ -113,7 +115,27 @@ test('install, save, close every page, resume and start another profile offline'
   const human = page.locator('.popup.type-newgame-choice [data-hotkey]').filter({ hasText: zh ? /人类/ : /\bHuman\b/ })
   await expect(human).toHaveCount(1, { timeout: 20000 })
   await page.keyboard.press(String.fromCharCode(Number(await human.getAttribute('data-hotkey'))))
-  await finishCreation(page)
+  const hunter = page.locator('.popup.type-newgame-choice [data-hotkey]').filter({ hasText: zh ? /猎手/ : /\bHunter\b/ })
+  await expect(hunter).toHaveCount(1)
+  await page.keyboard.press(String.fromCharCode(Number(await hunter.getAttribute('data-hotkey'))))
+  await expect.poll(() => page.evaluate(() => window.receivedMap)).toBe(true)
+  if (testInfo.project.name === 'chromium') {
+    const inputMode = () => page.evaluate(() => window.inputMode)
+    await expect.poll(inputMode).toBe(MouseMode.COMMAND)
+    const fireHelp = page.getByText(zh ? /直线瞄准|移动准星/ : /straight line|move target/).first()
+    const startingTurn = await page.evaluate(() => window.observedPlayer.turn ?? 0)
+    await page.keyboard.press('f')
+    await expect.poll(inputMode).toBe(MouseMode.TARGET_PATH)
+    await expect(fireHelp).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(inputMode).toBe(MouseMode.COMMAND)
+    expect(await page.evaluate(() => window.observedPlayer.turn ?? 0)).toBe(startingTurn)
+    await page.keyboard.press('f')
+    await expect.poll(inputMode).toBe(MouseMode.TARGET_PATH)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('.')
+    await expect.poll(() => page.evaluate(() => window.observedPlayer.turn ?? 0)).toBeGreaterThan(startingTurn)
+  }
   await page.keyboard.press('m')
   const skills = page.locator('.crt-line').filter({ hasText: zh ? /格斗/ : /Fighting/ }).first()
   await expect(skills).toBeVisible()
@@ -138,6 +160,7 @@ test('install, save, close every page, resume and start another profile offline'
   if (zh) await expect(history).toContainText('消息历史')
   await expect(history).toContainText(zh ? '游戏种子：1（自定义种子）' : 'Game seed: 1 (custom seed)')
   await expect(history).toContainText(zh ? '查看指令列表及其他信息。' : 'for a list of commands and other information.')
+  if (testInfo.project.name === 'chromium') await expect(history).toContainText(zh ? /你射出/ : /You shoot/)
   await page.keyboard.press('Escape')
   await expect(history).toBeHidden()
   await page.keyboard.press('x')
