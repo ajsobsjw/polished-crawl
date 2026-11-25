@@ -70,6 +70,14 @@ describe('Chinese preview', () => {
     expect(shown).not.toContain('wounded')
   })
 
+  it('translates projectile events while retaining the target name and colour runs', async () => {
+    const raw = '<lightgrey>You shoot a slug.<lightgrey> <darkgrey>The slug completely misses Tatacsir.<lightgrey>'
+    await setLang('zh')
+    expect(gameMessageText(raw, 0)).toBe('<lightgrey>你射出一枚弹丸。<lightgrey> <darkgrey>弹丸完全没能击中Tatacsir。<lightgrey>')
+    await setLang('en')
+    expect(gameMessageText(raw, 0)).toBe(raw)
+  })
+
   it('preserves both skill shortcuts and display-cell positions and leaves prompt keys visible', async () => {
     const raw = '  <span class="fg8">a - Fighting         0.0   </span><span class="fg15">-2    </span><span class="fg7">f + Spellcasting     3.4</span>'
     const keys = scrapeCrt('skills', [raw])

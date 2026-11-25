@@ -333,6 +333,7 @@ const combatEvents = new Map([
   ['is smitten.', '遭到神力打击。'],
   ['is burned terribly!', '被严重灼伤了！'],
   ['is shoved backwards!', '被推得向后退去！'],
+  ['is poisoned.', '中毒了。'], ['appears confused.', '看起来陷入了混乱。'],
 ])
 
 const attackEffects = new Map([
@@ -342,6 +343,12 @@ const attackEffects = new Map([
   ['The air twists around and strikes', '空气扭成涡流，击中了'],
   ['The confined air twists around weakly and strikes', '受限的气流微弱地旋动，击中了'],
   ['The open air twists around violently and strikes', '开阔处的气流猛烈地旋动，击中了'],
+])
+
+const projectileNames = new Map([['bolt', '弩矢'], ['arrow', '箭矢'], ['sling bullet', '投石弹'], ['slug', '弹丸']])
+const projectileActions = new Map([
+  ['hits', '击中了'], ['misses', '没有击中'], ['barely misses', '险些击中'], ['closely misses', '险些击中'],
+  ['completely misses', '完全没能击中'], ['burns', '灼伤了'], ['freezes', '冻伤了'], ['pierces through', '贯穿了'],
 ])
 
 const combatVerbs = Object.keys(VERB_ZH).sort((a, b) => b.length - a.length).join('|')
@@ -485,15 +492,13 @@ function translateOne(text: string): string | null {
     const line = stab[3] === 'kebab' ? `你像串烤肉一样串穿了${target}` : stab[3] === 'pig' ? `你像扎烤猪一样刺穿了${target}` : `你把${target}刺得像筛子一样满是洞`
     return line + '！'.repeat(stab[4].length)
   }
-  const shot = /^You shoot an? (bolt|arrow|sling bullet)\.$/.exec(text.trim())
-  if (shot) return `你射出一枚${shot[1] === 'bolt' ? '弩矢' : shot[1] === 'arrow' ? '箭矢' : '投石弹'}。`
-  const projectile = /^The (bolt|arrow|sling bullet) ((?:barely |closely )?misses|hits) (.+?)([.!]+)$/.exec(text.trim())
-  if (projectile) {
+  const shot = /^You shoot an? (bolt|arrow|sling bullet|slug)\.$/.exec(line)
+  if (shot) return `你射出一枚${projectileNames.get(shot[1])}。`
+  const projectile = /^The (bolt|arrow|sling bullet|slug|javelin) ((?:(?:barely|closely|completely) )?misses|hits|burns|freezes|pierces through) (.+?)([.!]+)$/.exec(line)
+  if (projectile && splitSentences(line).length === 1) {
     const target = translateCapture(projectile[3])
-    if (target !== projectile[3]) {
-      const name = projectile[1] === 'bolt' ? '弩矢' : projectile[1] === 'arrow' ? '箭矢' : '投石弹'
-      return `${name}${projectile[2] === 'hits' ? '击中了' : projectile[2] === 'misses' ? '没有击中' : '险些击中'}${target}${projectile[4].replace(/!/g, '！').replace(/\./g, '。')}`
-    }
+    const name = projectileNames.get(projectile[1]) ?? '标枪'
+    return `${name}${projectileActions.get(projectile[2])}${target}${projectile[4].replace(/!/g, '！').replace(/\./g, '。')}`
   }
   const repeat = /^(.+[.!?]) x(\d+)$/.exec(text.trim())
   if (repeat) {

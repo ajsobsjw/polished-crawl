@@ -19,8 +19,8 @@ translation quality. The first run measured **2,651 / 4,575 (57.9%)** across
 37 clips and five builds. These builds are not the current engine pins.
 
 The skills, targeting/confirmation, history and combat/exploration pass
-raised the observed message hit rate to **3,924 / 4,575 (85.8%)**. This is
-not the release coverage: 651 sampled strings still miss, and the hit
+raised the observed message hit rate to **3,995 / 4,575 (87.3%)**. This is
+not the release coverage: 580 sampled strings still miss, and the hit
 criterion allows a translated label with an untranslated body. Set
 `I18N_MISSES_OUT` to write the misses as JSON; the audit also prints channel
 breakdowns. Both pinned `mpr.h` files agree on the channel numbering, and
