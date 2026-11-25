@@ -462,6 +462,12 @@ const combatEvents = new Map([
   ['fires a burst of electricity at you.', '朝你射出一股电流。'],
   ['gives a loud, deep croak!', '发出一声又响又低沉的蛙鸣！'],
   ['turns neutral.', '转为中立。'],
+  ['screeches an impossible riddle in a mystic tongue.', '用神秘的语言尖声念出一个无解的谜语。'],
+  ['winds down and falls to the ground.', '发条松尽，掉到了地上。'],
+  ['falls apart, revealing its core!', '散架了，露出了核心！'],
+  ['falls apart and the last of its fire goes out.', '散架了，最后一点火光也熄灭了。'],
+  ['coils itself and waves its upper body at you.', '盘起身子，朝你摆动上半身。'],
+  ['finishes expelling the water from its lungs.', '终于把肺里的水全排了出来。'],
 ])
 
 const attackEffects = new Map([
@@ -481,6 +487,8 @@ const attackEffects = new Map([
   ['The air twists around and strikes', '空气扭成涡流，击中了'],
   ['The confined air twists around weakly and strikes', '受限的气流微弱地旋动，击中了'],
   ['The open air twists around violently and strikes', '开阔处的气流猛烈地旋动，击中了'],
+  ['The wavering orb of destruction weakly hits', '摇曳的毁灭法球轻轻击中了'],
+  ['The poisoned dart hits', '淬毒飞镖击中了'],
 ])
 
 const projectileNames = new Map([['bolt', '弩矢'], ['arrow', '箭矢'], ['sling bullet', '投石弹'], ['slug', '弹丸']])
@@ -694,6 +702,16 @@ function translateOne(text: string): string | null {
   if (robinThrow) return `罗宾把${translateCapture(robinThrow[1])}朝你扔了过来！`
   const skitter = /^([^.!?]+)'s many legs skitter( faintly)?\.$/.exec(line)
   if (skitter) return `${translateCapture(skitter[1])}的许多条腿快速移动，发出${skitter[2] ? '轻微的' : ''}窸窣声。`
+  const curse = /^([^.!?]+) mutters an ancient curse at ([^.!?]+)\.$/.exec(line)
+  if (curse) return `${translateCapture(curse[1])}低声念起古老的咒语，诅咒${translateCapture(curse[2])}。`
+  const spines = /^([^.!?]+) is struck by ([^.!?]+)'s spines\.$/.exec(line)
+  if (spines) return `${translateCapture(spines[1])}被${translateCapture(spines[2])}的尖刺击中了。`
+  const vigour = /^([^.!?]+) drains (your(?: [^.!?]+)?)(?:'s)? vigour!$/.exec(line)
+  if (vigour) {
+    const actor = vigour[1] === 'Something' ? '某个东西' : translateCapture(vigour[1])
+    const target = vigour[2] === 'your' ? '你' : translateCapture(vigour[2].replace(/'s$/, ''))
+    return `${actor}汲取了${target}的活力！`
+  }
   const unravel = /^([^.!?]+)'s magical effects unravel!$/.exec(line)
   if (unravel) return `${translateCapture(unravel[1])}身上的魔法效果消散了！`
   const wearItem = /^You (finish putting on|remove) your ([^.!?]+)\.$/.exec(line)

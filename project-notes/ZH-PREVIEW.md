@@ -19,8 +19,8 @@ translation quality. The first run measured **2,651 / 4,575 (57.9%)** across
 37 clips and five builds. These builds are not the current engine pins.
 
 The skills, targeting/confirmation, history and combat/exploration passes
-raised the observed message hit rate to **4,486 / 4,575 (98.1%)**. The audit
-found 89 misses and flagged 58 hits with Latin words for review. Set
+raised the observed message hit rate to **4,508 / 4,575 (98.5%)**. The audit
+found 67 misses and flagged 58 hits with Latin words for review. Set
 `I18N_MISSES_OUT` for a JSON list of misses and
 `I18N_MIXED_OUT` for a review queue of source/output pairs with Latin words.
 The latter includes legitimate keyboard labels, generated names and scroll
