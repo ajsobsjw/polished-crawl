@@ -12,6 +12,20 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes monster spell details without dropping the live monster data or colors', async () => {
+    await setLang('zh')
+    const raw = 'First source paragraph.\n\nAnother English paragraph.\nRange : @---->\nDefences : AC (x3)\n\n<magenta>This spell cannot be performed via Aphotic Marionette.</magenta>\nChance to defeat your Will: 37%'
+    const body = describeDisplay('describe-spell', 'Magic Dart', raw).body
+    expect(body).not.toContain('Another English paragraph.')
+    expect(body).toContain('射程：@---->')
+    expect(body).toContain('防御：护甲 (x3)')
+    expect(body).toContain('<magenta>无法通过暗影傀儡施放此法术。</magenta>')
+    expect(body).toContain('击破你意志的几率：37%')
+    expect(gameMessageText('You already know that spell!', 0)).toBe('你已经掌握那个法术了！')
+    expect(gameMessageText('You already know that spell!', 32)).toBe('You already know that spell!')
+    await setLang('en')
+    expect(describeDisplay('describe-spell', 'Magic Dart', raw).body).toBe(raw)
+  })
   it('replaces all Dragon Veins prose but keeps the runtime stats and coloured failure rate', async () => {
     const body = 'Allows the caster to tap into ley lines.\n\nFire (West): Prioritises enemies with the least health.\n\nYou may channel from up to two of these dragon veins before the spell expires.\nLevel: 3        Schools: Fire/Ice/Earth/Air        Fail: 22% <darkgrey>(40%)</darkgrey>\n\nDamage: 3d(4/4/4/2) [Fire/Ice/Earth/Air] (max 3d(15/15/13/11)\n[Fire/Ice/Earth/Air])\nDefences: AC\nResists: None\nChance to defeat your Will: 42%'
     await setLang('zh')

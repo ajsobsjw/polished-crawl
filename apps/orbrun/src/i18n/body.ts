@@ -9,6 +9,7 @@ import { propLabel } from './items'
 import { EGO_LABELS, translateEgoProse } from './egos'
 import { matchTitle, spellField, spellSchools, spellTrainingSkill, translateNoiseRow, translateStatPreview } from './titles'
 import { sliceDcss } from '../game/dcss-colors'
+import { spellRestriction } from './spell-reasons'
 
 function displayWidth(s: string): number {
   let n = 0
@@ -324,7 +325,7 @@ export function translateBody(body: string, spell = false): string {
   body = body.split(/(\n[ \t]*\n)/).map((block, i) => {
     if (i % 2) return block
     const plain = stripTags(block).trim()
-    const noTargets = translateSpellNoEffect(plain.replace(/\s+/g, ' '))
+    const noTargets = spell ? spellRestriction(plain, t) : null
     if (noTargets) {
       const outerColor = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(block)
       return outerColor ? `${outerColor[1]}${noTargets}${outerColor[3]}` : noTargets
@@ -564,14 +565,16 @@ function translateMiscast(tail: string): string | null {
   return `施法失误会造成魔法污染，并${alternatives ? '可能' : '额外'}${translated.join('，或')}。`
 }
 
-function translateSpellNoEffect(plain: string): string | null {
-  if (plain === "This spell would have no effect right now because you can't see any hostile targets that would be affected.")
-    return '目前看不到任何会受此法术影响的敌对目标，施放它不会产生效果。'
-  return null
-}
-
 function translateSpellDetail(line: string): string | null {
   const plain = stripTags(line).trim()
+  const restriction = spellRestriction(plain, t)
+  if (restriction) return restriction
+  const support = /^(.+) supports the use of this spell\.$/.exec(plain)
+  if (support) return `${t(support[1])}赞许使用此法术。`
+  const living = /^(.+) creates living (.+) spells\.$/.exec(plain)
+  if (living) return `${t(living[1])}会创造有生命的${t(living[2])}法术。`
+  const paragon = /^Your paragon wields (.+)\.$/.exec(plain)
+  if (paragon) return `你的白金典范手持${t(paragon[1])}。`
   const will = /^Chance to defeat your Will: (\d+)%$/.exec(plain)
   if (will) return `击破你意志的几率：${will[1]}%`
   const charges = /^You have harvested enough death to cast this spell (\d+) times?\. \(Maximum of (\d+)\.\)$/.exec(plain)
@@ -588,10 +591,11 @@ function translateSpellDetail(line: string): string | null {
     'This inflicts up to 40% magical contamination when cast by you.': '你施放此法术时，最多产生 40% 的魔法污染。',
     'This spell is empowered while you are enkindled.': '处于燃魔状态时，此法术会得到强化。',
     'You cannot be affected by this spell right now.': '你目前不会受到此法术影响。',
+    'You currently have no enchantments that could be removed by this.': '你目前没有会被此法术消除的魔法效果。',
+    'This spell cannot be performed via Aphotic Marionette.': '无法通过暗影傀儡施放此法术。',
+    'When cast via Aphotic Marionette, this spell will affect the player instead.': '通过暗影傀儡施放时，此法术改为影响你。',
   }
   if (Object.hasOwn(tailored, plain)) return tailored[plain]
-  const noEffect = translateSpellNoEffect(plain)
-  if (noEffect) return noEffect
   if (/^You (?:aren't|are not) experienced enough to cast this spell\.$/.test(plain)) {
     return '你的经验等级不足，无法施放此法术。'
   }
@@ -604,10 +608,11 @@ function translateSpellDetail(line: string): string | null {
     const skill = spellTrainingSkill(training[1]) ?? t(training[1])
     if (skill !== training[1]) return `以你当前的属性和装备，把${skill}训练到 ${training[2]} 可将失败率降到 ${training[3]}%。这大约需要 ${training[4]} 个等级。`
   }
-  const sustain = /^You can sustain at most (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (creatures?|martyred shades?) summoned by this spell\.$/i.exec(plain)
+  const sustain = /^(.+?) can sustain at most (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (creatures?|martyred shades?) summoned by this spell\.$/i.exec(plain)
   if (sustain) {
     const counts: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10' }
-    return `你最多只能维持 ${counts[sustain[1].toLowerCase()] ?? sustain[1]} 个由此法术召唤的${sustain[2].startsWith('martyred') ? '殉道幽影' : '生物'}。`
+    const owner = sustain[1] === 'You' ? '你' : t(sustain[1])
+    return `${owner}最多只能维持 ${counts[sustain[2].toLowerCase()] ?? sustain[2]} 个由此法术召唤的${sustain[3].startsWith('martyred') ? '殉道幽影' : '生物'}。`
   }
   return null
 }

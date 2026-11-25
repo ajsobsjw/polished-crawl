@@ -168,9 +168,9 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   }
   if (prose) {
     if (type === 'describe-spell') {
-      // The player panel appends its stats after the entire database entry,
-      // which can contain several paragraphs (Dragon Veins, for example).
-      const stats = /\n+(?=[ \t]*Level: \d+[ \t]+Schools?:)/.exec(body)
+      // Both spell panels append runtime text after the entire database
+      // entry. The monster panel has no Level/School heading.
+      const stats = /\n+(?=[ \t]*(?:Level: \d+[ \t]+Schools?:|Range\s*:|Defences\s*:|Resists\s*:|[^\n]+ creates living [^\n]+ spells\.|If you are struck by this,|You currently have no enchantments that could be removed by this\.|<magenta>(?:This spell cannot be performed|When cast) via Aphotic Marionette|[^\n]+ can sustain at most [^\n]+ summoned by this spell\.|Chance to defeat your Will:|You cannot be affected by this spell right now\.|_{5,}\s*(?:\n|$)))/.exec(body)
       if (stats) {
         const tail = body.slice(stats.index + stats[0].length)
         return prose + '\n\n' + localizeSpellQuotes(tail)

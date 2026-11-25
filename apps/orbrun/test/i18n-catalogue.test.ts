@@ -14,6 +14,27 @@ import { gameMessageText } from '../src/i18n/messages'
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
 
+it.skipIf(!process.env.I18N_SPELL_SOURCE_DIR)('covers literal casting and spell-effect blockers in the pinned engine', async () => {
+  await setLang('zh')
+  const source = readFileSync(join(process.env.I18N_SPELL_SOURCE_DIR!, 'spl-util.cc'), 'utf8')
+  const start = source.indexOf('string casting_uselessness_reason(')
+  const detail = source.indexOf('string spell_uselessness_reason(', start + 1)
+  const end = source.indexOf('\n}', detail)
+  expect(start).toBeGreaterThanOrEqual(0)
+  expect(detail).toBeGreaterThan(start)
+  expect(end).toBeGreaterThan(detail)
+  const reasons = new Set([...source.slice(start, end).matchAll(/return\s+((?:"[^"\r\n]*"\s*)+);/g)]
+    .map(([, literal]) => literal.trim().slice(1, -1).replace(/"\s*"/g, '')).filter(Boolean))
+  expect(reasons.size).toBeGreaterThan(50)
+  const misses = [...reasons].filter(reason => {
+    const message = gameMessageText(`<red>${reason}</red>`, 0)
+    const detail = describeDisplay('describe-spell', 'Blink', `Move a short distance.\nLevel: 2        School: Translocation\n\nThis spell would have no effect right now because ${reason}`).body
+    return !/^<red>\p{Script=Han}.*<\/red>$/u.test(message) || !detail.includes('施放它不会产生效果。') || detail.includes(reason)
+  })
+  console.info(`Casting restriction literals: ${reasons.size - misses.length}/${reasons.size}`)
+  expect(misses).toEqual([])
+})
+
 it.skipIf(!process.env.I18N_MUTATION_HEADER)('reports mutation names, traits and messages from a pinned engine', async () => {
   await setLang('zh')
   const source = readFileSync(process.env.I18N_MUTATION_HEADER!, 'utf8').replace(/\r\n/g, '\n')
