@@ -91,12 +91,13 @@ export function displayMessageLine(text: string): string {
       .replace("You can't see any susceptible monsters within range! (Use ", '射程内看不到可受影响的怪物！（按 ')
       .replace(' to cast anyway.)', ' 强制施法。）')).join('')
   }
-  if (/^Press: \? - help, Q - select action(?:, \( or \) - cycle)?\s+(?:Shift-Dir - straight line|Dir - move target)$/.test(plain.trim())) {
+  if (/^Press: \? - help, [^,\n]+ - select action(?:, [^,\n]+ or [^,\n]+ - cycle)?\s+(?:Shift-Dir - straight line|Dir - move target|Dir - look around, f - activate)$/.test(plain.trim())) {
     return parts.map((part, i) => i % 2 ? part : part.replace('Press: ', '按键：')
-      .replace(' - help, ', ' - 帮助，').replace(' - select action', ' - 选择动作')
-      .replace('动作, ', '动作，').replace(' or ', ' 或 ')
+      .replace(' - help, ', ' - 帮助，').replace(/ - select action(?:, )?/, action => action.endsWith(', ') ? ' - 选择动作，' : ' - 选择动作')
+      .replace(' or ', ' 或 ')
       .replace(' - cycle', ' - 切换').replace('Shift-Dir - straight line', 'Shift + 方向键 - 直线瞄准')
-      .replace('Dir - move target', '方向键 - 移动准星')).join('')
+      .replace('Dir - move target', '方向键 - 移动准星')
+      .replace('Dir - look around, f - activate', '方向键 - 环顾，f - 激活')).join('')
   }
   const fire = /^Fire: ([a-zA-Z]\) .+)$/.exec(plain)
   if (fire) {
