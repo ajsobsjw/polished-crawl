@@ -8,10 +8,36 @@ import { setLang, tTitle } from '../src/i18n'
 import { describeDisplay, godProse, visibleItemName } from '../src/i18n/game-display'
 import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
 import { shellText } from '../src/i18n/shell'
-import { localizeMutationDetail, translateMutationName } from '../src/i18n/mutations'
+import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
 
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
+
+it.skipIf(!process.env.I18N_MUTATION_HEADER)('reports mutation names and current traits from a pinned engine', async () => {
+  await setLang('zh')
+  const source = readFileSync(process.env.I18N_MUTATION_HEADER!, 'utf8').replace(/\r\n/g, '\n')
+  const table = source.split('static const mutation_def mut_data[] =')[1]?.split(/^};/m)[0] ?? ''
+  const blocks = table.split(/^\{ (?=MUT_)/m).slice(1)
+  expect(blocks.length).toBeGreaterThan(0)
+  expect(blocks.length).toBe([...table.matchAll(/^\{ MUT_/gm)].length)
+  const names = new Set<string>()
+  const traits = new Set<string>()
+  for (const block of blocks) {
+    const entry = /^MUT_\w+,[^"\n]*\s*("(?:[^"\\]|\\.)*"),\s*(?:\/\/[^\n]*\n\s*)*\{([^}]+)\}/.exec(block)
+    if (!entry) throw new Error(`Could not read mutation ${block.split(',')[0]}`)
+    const name = JSON.parse(entry[1]) as string
+    if (name) names.add(name)
+    const rows = entry[2].replace(/"\s*\n\s*"/g, '')
+    for (const [literal] of rows.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+      const trait = (JSON.parse(literal) as string).trim()
+      if (trait) traits.add(trait)
+    }
+  }
+  const missingNames = [...names].filter(name => !han.test(translateMutationName(name)))
+  const missingTraits = [...traits].filter(trait => !han.test(translateMutationRow(trait)))
+  console.info('Pinned mutation table', { names: names.size, traits: traits.size, missingNames, missingTraits })
+  expect({ missingNames, missingTraits }).toEqual({ missingNames: [], missingTraits: [] })
+})
 
 it.skipIf(process.env.I18N_AUDIT !== '1')('reports both name and prose hits for the bundled content catalogues', async () => {
   await setLang('zh')

@@ -65,7 +65,11 @@ into a directory and point `I18N_SOURCE_DIR` at it before running
 `npm test -- i18n-catalogue`. The audit excludes tagged legacy descriptions.
 With `I18N_AUDIT=1`, the test additionally reports bundled mutation data and
 settings copy: 240/240 mutation name rows and 237/237 sampled detail rows
-hit in the imported corpus. Mutation results are not yet pin-specific.
+hit in the imported corpus. Set `I18N_MUTATION_HEADER` to the pin's
+`mutation-data.h` to check names and current trait rows. Stable hit 213/213
+names and 373/373 traits. Trunk hit 218/218 names and 378/378 traits.
+These counts cover the header's `short_desc` and `have` fields. Mutation
+gain, loss, future-level messages, and dynamic details require separate checks.
 
 Before claiming the ~97% target, inventory eligible strings/templates by
 surface for both engine pins. Include new game, inventory, skills/CRT,

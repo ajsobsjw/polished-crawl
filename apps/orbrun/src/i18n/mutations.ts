@@ -116,6 +116,11 @@ function translateShort(text: string): string {
 const statPrefixes = Object.entries(shortRows).filter(([row]) => row.endsWith('+'))
 const counts: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
 const extraRows: Record<string, string> = {
+  'Foes you shock or burn may be outlined in light.': '被你电击或灼烧的敌人有时会显出发光的轮廓。',
+  'Foes you shock or burn are regularly outlined in light.': '被你电击或灼烧的敌人常会显出发光的轮廓。',
+  'You are faintly shadowed, rarely releasing foul flame when damaged in melee.': '你笼罩在淡淡的阴影中，受到近战伤害时偶尔会释放邪焰。',
+  'You are darkly shadowed, often releasing foul flame when damaged in melee.': '你笼罩在浓重的阴影中，受到近战伤害时常会释放邪焰。',
+  'Whenever you drink a potion, you attack all enemies around you.': '每当你饮用药水，就会攻击周围的所有敌人。',
   'Removed mutation': '已移除的变异', 'You are rather mundane.': '你没有明显的特征。',
   'You expend health (3 HP) to strengthen your wands.': '你消耗生命（3 点）来强化魔杖。',
   'Your magical power will grow resistant to disruption.': '你的魔力将变得不易受干扰。',

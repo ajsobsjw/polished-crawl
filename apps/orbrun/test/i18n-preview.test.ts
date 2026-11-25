@@ -99,6 +99,14 @@ describe('Chinese preview', () => {
     expect(gameMessageText(hint, 0)).toBe(hint)
   })
 
+  it('retains portal depth and raw confirmation keys across languages', async () => {
+    const raw = 'If you enter this portal you could be pulled as deep as Abyss:3 and might not be able to return immediately. Continue? (y/N)'
+    await setLang('zh')
+    expect(promptText(raw)).toBe('进入这扇传送门后，你可能被拉到深渊第 3 层，也可能无法立即返回。继续吗？ (y/N)')
+    await setLang('en')
+    expect(promptText(raw)).toBe(raw)
+  })
+
   it('translates gameplay terms but leaves player-chosen names unchanged', async () => {
     const ghost = "The slug hits Wayfarer's ghost but does no damage."
     const namedHit = 'Tatacsir hits you but does no damage!!'
