@@ -88,6 +88,11 @@ const labels = new Map([
   ['No reachable target in view!', '视野内没有可到达的目标！'],
   ['Increase (S)trength, (I)ntelligence, or (D)exterity?', '要提升力量 (S)、智力 (I)，还是敏捷 (D)？'],
   ['Your frozen ramparts will break if you move. Continue?', '移动会打破你的冰封壁垒。继续吗？'],
+  ['Your icy armour will break if you move. Continue?', '移动会打破你的冰甲。继续吗？'],
+  ['Your icy armour and frozen ramparts will break if you move. Continue?', '移动会打破你的冰甲和冰封壁垒。继续吗？'],
+  ['The barbs in your skin will harm you if you move. Continue?', '移动会让扎在你皮肤里的倒刺伤到你。继续吗？'],
+  ['Are you sure you want to cancel this blink?', '确定要取消这次闪现吗？'],
+  ['Are you sure you want to cancel this hop?', '确定要取消这次跳跃吗？'],
   ['Really hailstorm near your ice beast and hoarfrost cannons?', '确定要在你的冰兽和白霜炮附近施放冰雹风暴吗？'],
   ['Confirm with . or Enter, or press ? or * to list all spells.', '按 . 或 Enter 确认；按 ? 或 * 列出所有法术。'],
   ['Press: ? - help, Shift-Dir - straight line', '按键：? - 帮助，Shift + 方向键 - 直线瞄准'],
@@ -116,6 +121,10 @@ export function promptText(text: string): string {
   if (suffix) return promptText(suffix[1]) + suffix[2]
   const purchase = /^Purchase items for (\d+) gold\?$/.exec(text)
   if (purchase) return `花费 ${purchase[1]} 金币购买这些物品吗？`
+  const memorise = /^Memorise (.+?), consuming (\d+) spell levels? and leaving (\d+)\?$/.exec(text)
+  if (memorise) return `要记忆${t(memorise[1])}吗？将消耗 ${memorise[2]} 个法术等级，剩余 ${memorise[3]} 个。`
+  const forget = /^Forget (.+?), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/.exec(text)
+  if (forget) return `要遗忘${t(forget[1])}吗？将腾出 ${forget[2]} 个法术等级，届时共有 ${forget[3]} 个。${forget[4] ? '你的法术库里没有这个法术！' : ''}`
   const abyss = /^If you enter this portal you could be pulled as deep as Abyss:(\d+) and might not be able to return immediately\. Continue\?$/.exec(text)
   if (abyss) return `进入这扇传送门后，你可能被拉到深渊第 ${abyss[1]} 层，也可能无法立即返回。继续吗？`
   const conversion = /^This (Armataur|Lava Orc|Vampire) save game cannot be loaded as-is\. If you load it now,\s*your character will be converted to a (Gale Centaur|Mountain Dwarf|Human)\. Continue\?$/.exec(text)

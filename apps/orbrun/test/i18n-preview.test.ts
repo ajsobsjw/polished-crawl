@@ -128,6 +128,17 @@ describe('Chinese preview', () => {
     expect(promptText(raw)).toBe(raw)
   })
 
+  it('retains spell levels and the library warning in spell confirmations', async () => {
+    const learn = 'Memorise Blink, consuming 2 spell levels and leaving 1? (y/N)'
+    const forget = 'Forget Blink, freeing 2 spell levels for a total of 3? This spell is not in your library! (y/N)'
+    await setLang('zh')
+    expect(promptText(learn)).toMatch(/^要记忆\p{Script=Han}+吗？将消耗 2 个法术等级，剩余 1 个。 \(y\/N\)$/u)
+    expect(promptText(forget)).toMatch(/^要遗忘\p{Script=Han}+吗？将腾出 2 个法术等级，届时共有 3 个。你的法术库里没有这个法术！ \(y\/N\)$/u)
+    await setLang('en')
+    expect(promptText(learn)).toBe(learn)
+    expect(promptText(forget)).toBe(forget)
+  })
+
   it.each([
     ['Vampire', 'Human', '吸血鬼', '人类'],
     ['Lava Orc', 'Mountain Dwarf', '熔岩兽人', '山矮人'],
