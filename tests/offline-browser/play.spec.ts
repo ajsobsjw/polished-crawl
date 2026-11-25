@@ -146,6 +146,10 @@ test('install, save, close every page, resume and start another profile offline'
     await expect(page.locator('.stats')).toContainText(zh ? /射击：a\) (?:\+0\s*)?短弓/ : /Fire: a\) \+0 shortbow/)
     const stats = page.locator('.stats')
     const narrow = process.env.OFFLINE_TEST_NARROW === '1'
+    if (narrow && zh && channel === 'Stable') {
+      await expect(page.locator('.messages')).toContainText(/发现了2\s*段楼梯。/)
+    }
+    if (!narrow) await expect(page.locator('.messages')).toContainText(zh ? '已从「/rc/init.txt」读取设置。' : 'Options read from "/rc/init.txt".')
     await expect(stats).toContainText(zh ? narrow ? /甲:?\s*3/ : /护甲:\s*3/ : /AC:?\s*3/)
     await expect(stats).toContainText(zh ? narrow ? /力:?\s*11/ : /力量:\s*11/ : /(?:Str|St):?\s*11/)
     await expect(stats).toContainText('16/16')

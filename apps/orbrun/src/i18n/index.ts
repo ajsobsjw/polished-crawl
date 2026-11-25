@@ -598,7 +598,7 @@ export function floorObject(raw: string): string {
   if (label) return `标签为「${label[1]}」的卷轴`
   const parchment = /^parchment of (.+)$/.exec(bare)
   if (parchment) return `「${translateCapture(parchment[1])}」羊皮纸`
-  const parts = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (items?|gold pieces?|(?:stone )?staircases?(?: leading (?:up|down))?)$/.exec(bare)
+  const parts = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (items?|gold pieces?|(?:stone )?(?:stairs|staircases?)(?: leading (?:up|down))?)$/.exec(bare)
   if (parts) {
     const n = floorNumbers.get(parts[1]) ?? parts[1]
     if (parts[2].startsWith('item')) return `${n} 件物品`
@@ -921,6 +921,11 @@ function translateOne(text: string): string | null {
     }
   }
   const plainText = text.replace(/<[^>]*>/g, '').trim()
+  const optionsRead = /^Options read from "([^"\r\n]+)"\.$/.exec(plainText)
+  if (optionsRead) return `已从「${optionsRead[1]}」读取设置。`
+  const optionsUnreadable = /^Options file "([^"\r\n]+)" is not readable; using defaults\.$/.exec(plainText)
+  if (optionsUnreadable) return `无法读取设置文件「${optionsUnreadable[1]}」；已使用默认设置。`
+  if (plainText === 'Options file not found; using defaults.') return '未找到设置文件；已使用默认设置。'
   const shopEntrance = /^There is an entrance to (.+)['’]s (.+) here\.$/.exec(plainText)
   if (shopEntrance) return `这里是 ${shopEntrance[1]} 的${shopKind(shopEntrance[2])}入口。`
   const encounter = /^You encounter ([^.!?]+)\.$/.exec(plainText)

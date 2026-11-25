@@ -129,6 +129,11 @@ describe('Chinese preview', () => {
     expect(gameMessageText(sucked, 0)).toBe('你被吸进竖井，坠落了 3 层！')
     expect(gameMessageText(waypoint, 0)).toBe('航点 2 已从地牢:2移至地牢:3。')
     expect(gameMessageText('Welcome back to the Dungeon!', 0)).toBe('欢迎回到地牢！')
+    expect(gameMessageText('Found two stairs.', 0)).toBe('发现了2 段楼梯。')
+    expect(gameMessageText('<lightgrey>Found <white>two stairs<lightgrey>.', 0)).toBe('<lightgrey>发现了<white>2 段楼梯<lightgrey>。')
+    const options = '<lightgrey>Options read from "/rc/init.txt".</lightgrey>'
+    expect(gameMessageText(options, 0)).toBe('<lightgrey>已从「/rc/init.txt」读取设置。</lightgrey>')
+    expect(gameMessageText(options, 32)).toBe(options)
     await setLang('en')
     expect(gameMessageText(waypoint, 0)).toBe(waypoint)
   })
