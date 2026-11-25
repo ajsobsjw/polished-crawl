@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import data from '../src/i18n/data/zh-descript.json'
 import mutations from '../src/i18n/data/zh-mutations.json'
@@ -9,11 +9,12 @@ import { describeDisplay, godProse, visibleItemName } from '../src/i18n/game-dis
 import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
 import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
+import { gameMessageText } from '../src/i18n/messages'
 
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
 
-it.skipIf(!process.env.I18N_MUTATION_HEADER)('reports mutation names and current traits from a pinned engine', async () => {
+it.skipIf(!process.env.I18N_MUTATION_HEADER)('reports mutation names, traits and messages from a pinned engine', async () => {
   await setLang('zh')
   const source = readFileSync(process.env.I18N_MUTATION_HEADER!, 'utf8').replace(/\r\n/g, '\n')
   const table = source.split('static const mutation_def mut_data[] =')[1]?.split(/^};/m)[0] ?? ''
@@ -21,22 +22,32 @@ it.skipIf(!process.env.I18N_MUTATION_HEADER)('reports mutation names and current
   expect(blocks.length).toBeGreaterThan(0)
   expect(blocks.length).toBe([...table.matchAll(/^\{ MUT_/gm)].length)
   const names = new Set<string>()
-  const traits = new Set<string>()
+  const fields = { have: new Set<string>(), gain: new Set<string>(), lose: new Set<string>(), will_gain: new Set<string>() }
+  const keys = ['have', 'gain', 'lose', 'will_gain'] as const
+  const array = /\{\s*((?:"(?:[^"\\]|\\.)*"\s*,?\s*)+)\s*\}/g
   for (const block of blocks) {
-    const entry = /^MUT_\w+,[^"\n]*\s*("(?:[^"\\]|\\.)*"),\s*(?:\/\/[^\n]*\n\s*)*\{([^}]+)\}/.exec(block)
+    const entry = /^MUT_\w+,[^"\n]*\s*("(?:[^"\\]|\\.)*"),/.exec(block)
     if (!entry) throw new Error(`Could not read mutation ${block.split(',')[0]}`)
     const name = JSON.parse(entry[1]) as string
     if (name) names.add(name)
-    const rows = entry[2].replace(/"\s*\n\s*"/g, '')
-    for (const [literal] of rows.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
-      const trait = (JSON.parse(literal) as string).trim()
-      if (trait) traits.add(trait)
+    const arrays = [...block.slice(entry[0].length).replace(/^\s*\/\/[^\n]*/gm, '').matchAll(array)]
+    if (arrays.length < 3 || arrays.length > 4) throw new Error(`Could not read mutation rows for ${block.split(',')[0]}`)
+    for (const [i, [, rows]] of arrays.entries()) {
+      for (const [literal] of rows.replace(/"\s*\n\s*"/g, '').matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+        const text = (JSON.parse(literal) as string).trim()
+        if (text) fields[keys[i]].add(text)
+      }
     }
   }
   const missingNames = [...names].filter(name => !han.test(translateMutationName(name)))
-  const missingTraits = [...traits].filter(trait => !han.test(translateMutationRow(trait)))
-  console.info('Pinned mutation table', { names: names.size, traits: traits.size, missingNames, missingTraits })
-  expect({ missingNames, missingTraits }).toEqual({ missingNames: [], missingTraits: [] })
+  const misses = Object.fromEntries(keys.map(key => [key, [...fields[key]].filter(text => !han.test(
+    key === 'gain' || key === 'lose' ? gameMessageText(text, 0) : translateMutationRow(text),
+  ))]))
+  console.info('Pinned mutation table', { names: names.size, missingNames, fields: keys.map(key => ({
+    field: key, total: fields[key].size, misses: misses[key].length,
+  })) })
+  if (process.env.I18N_MUTATION_MISSES_OUT) writeFileSync(process.env.I18N_MUTATION_MISSES_OUT, JSON.stringify(misses, null, 2))
+  expect({ missingNames, misses }).toEqual({ missingNames: [], misses: { have: [], gain: [], lose: [], will_gain: [] } })
 })
 
 it.skipIf(process.env.I18N_AUDIT !== '1')('reports both name and prose hits for the bundled content catalogues', async () => {

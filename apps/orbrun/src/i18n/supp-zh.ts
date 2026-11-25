@@ -4,6 +4,23 @@
 // gaps, and every entry is a plain exact key.
 
 export const SUPP_ZH: Record<string, string> = {
+  'Your right eye vanishes!': '你的右眼消失了！',
+  'The world loses its depth.': '世界失去了立体感。',
+  'Your right eye suddenly reappears!': '你的右眼突然回来了！',
+  'The world regains its depth.': '世界恢复了立体感。',
+  'A subtle swarm of sparks and cinders bursts forth and dances around you.': '点点火星和余烬迸发出来，围着你飞舞。',
+  'Your quiet swarm of sparks and cinders mildly raises in intensity.': '围绕你的火星和余烬变得稍旺了一些。',
+  'Your quiet swarm of sparks and cinders starts to taper off.': '围绕你的火星和余烬开始逐渐消散。',
+  'You become able to stampede towards enemies.': '你现在可以向敌人发起奔袭。',
+  'Your stampede becomes supported by the winds.': '群风开始助你奔袭。',
+  'You can no longer stampede toward enemies.': '你无法再向敌人发起奔袭。',
+  'You brawl whenever you drink a potion.': '每当你饮用药水，就会攻击周围的敌人。',
+  'You no longer brawl whenever you drink a potion.': '饮用药水时，你不再攻击周围的敌人。',
+  'You feel the indomitable North Wind bolstering your fortitude.': '你感到不屈的北风增强了你的韧性。',
+  'You feel the capricious South Wind quickening your steps.': '你感到善变的南风加快了你的步伐。',
+  'You feel the generous West Wind guiding your aim.': '你感到慷慨的西风引导着你的瞄准。',
+  'You feel the spiteful East Wind laying your enemies bare.': '你感到怨毒的东风让敌人露出了破绽。',
+  'The winds are changing....': '风向正在改变……',
   // --- menu / inventory category words ---
   'Monster': '怪物',
   'Branch': '分支',
