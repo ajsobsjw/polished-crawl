@@ -2041,6 +2041,7 @@ export class Overlays {
      */
     const describeBody = (text: string, books: SpellBook[] = [], colour = false) => {
       const body = h('div', { class: 'body' })
+      if (isZh()) body.classList.add('localized-describe')
       const parts = text.split('SPELLSET_PLACEHOLDER')
       body.append(h('div', { html: fmtBody(parts[0]) }))
       if (books.length) {

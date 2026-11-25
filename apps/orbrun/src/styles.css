@@ -3375,6 +3375,60 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .crt .crt-line.wrap {
   white-space: pre-wrap;
 }
+
+/* English console descriptions are laid out in 80 narrow mono columns. CJK glyphs
+   occupy twice that width, so keep their translated lines proportional and let
+   the popup wrap them again at the actual viewport width. */
+.popup .localized-describe {
+  font-family: system-ui, 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.popup .localized-describe pre {
+  font-family: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.7em;
+}
+.popup .localized-describe .hang {
+  padding-left: 0;
+  text-indent: 0;
+}
+.popup .localized-describe .ctable {
+  grid-template-columns: minmax(0, 1fr);
+}
+.popup .localized-describe .ccell:empty {
+  display: none;
+}
+.popup .localized-describe .keep {
+  white-space: normal;
+}
+.popup .localized-describe .right {
+  max-width: 100%;
+}
+.popup .localized-describe .grid {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) {
+    min-width: 0;
+    width: calc(100vw - 12px);
+    max-width: none;
+  }
+  .popup .body {
+    min-width: 0;
+  }
+  .popup .actions {
+    flex: 0 0 auto;
+    overflow-wrap: anywhere;
+    line-height: 1.65;
+    padding: 0.45rem 0.6rem;
+  }
+}
 .localized-skills .crt-wide-cell {
   display: inline-block;
   width: 2ch;
