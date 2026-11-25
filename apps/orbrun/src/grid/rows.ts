@@ -22,10 +22,15 @@ export interface Span {
 
 export type Row = Span[]
 
+function cellWidth(ch: string): number {
+  if (/\p{Mark}/u.test(ch)) return 0
+  return /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3ffff}]/u.test(ch) ? 2 : 1
+}
+
 /** how many cells the row takes */
 export function rowLength(row: Row): number {
   let n = 0
-  for (const s of row) n += Array.from(s.text).length
+  for (const s of row) for (const ch of s.text) n += cellWidth(ch)
   return n
 }
 
@@ -46,14 +51,15 @@ export function cutRow(row: Row, width: number, ellipsis = false): Row {
   let left = Math.max(0, ellipsis ? width - 1 : width)
   for (const s of row) {
     if (left <= 0) break
-    const chars = Array.from(s.text)
-    if (chars.length <= left) {
-      out.push(s)
-      left -= chars.length
-    } else {
-      out.push({ ...s, text: chars.slice(0, left).join('') })
-      left = 0
+    let text = ''
+    for (const ch of s.text) {
+      const cells = cellWidth(ch)
+      if (cells > left) break
+      text += ch
+      left -= cells
     }
+    if (text) out.push(text === s.text ? s : { ...s, text })
+    if (text !== s.text) break
   }
   if (ellipsis && width > 0) out.push({ text: '…', fg: out.length ? out[out.length - 1].fg : undefined })
   return out
@@ -94,7 +100,13 @@ export function wrapRow(row: Row, width: number): Row[] {
   const lines: Row[] = []
   let start = 0
   while (start < chars.length) {
-    let end = Math.min(chars.length, start + width)
+    let end = start, cells = 0
+    while (end < chars.length) {
+      const next = cellWidth(chars[end].ch)
+      if (end > start && cells + next > width) break
+      cells += next
+      end++
+    }
     if (end < chars.length) {
       let brk = -1
       for (let i = end; i > start; i--)

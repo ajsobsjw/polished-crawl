@@ -1,5 +1,6 @@
 import { DUNGEON_ZOOM, DUNGEON_TILT } from '@orbrun/render-2.5d/projection'
 import { h } from './dom'
+import { shellText as tr } from './i18n/shell'
 import { getSettings, saveSettings } from './settings'
 import type { MenuDemo } from './menu-demo'
 import { ReplayPlaylist } from './menu-replay'
@@ -9,24 +10,24 @@ import manifest from '../data/menu-replays.json'
 export class MenuBackdrop {
   readonly el = h('div', { class: 'menu-backdrop' })
   readonly canvas = h('canvas', { hidden: true, 'aria-hidden': 'true' })
-  private tilt = h('input', { type: 'range', ...DUNGEON_TILT, step: 1, 'aria-label': 'Dungeon tilt' })
+  private tilt = h('input', { type: 'range', ...DUNGEON_TILT, step: 1, 'aria-label': tr('Dungeon tilt') })
   private tiltValue = h('span', { class: 'menu-replay-value', 'aria-hidden': 'true' })
-  private zoom = h('input', { type: 'range', min: DUNGEON_ZOOM.min * 100, max: DUNGEON_ZOOM.max * 100, step: 5, 'aria-label': 'Dungeon zoom' })
+  private zoom = h('input', { type: 'range', min: DUNGEON_ZOOM.min * 100, max: DUNGEON_ZOOM.max * 100, step: 5, 'aria-label': tr('Dungeon zoom') })
   private zoomValue = h('span', { class: 'menu-replay-value', 'aria-hidden': 'true' })
-  private recording = h('select', { 'aria-label': 'Choose scene' },
-    h('option', { value: '' }, 'Shuffle all'),
-    ...manifest.clips.map(clip => h('option', { value: clip.file }, clip.title)))
+  private recording = h('select', { 'aria-label': tr('Choose scene') },
+    h('option', { value: '' }, tr('Shuffle all')),
+    ...manifest.clips.map(clip => h('option', { value: clip.file }, tr(clip.title))))
   private sceneTitle = h('span', { class: 'menu-replay-title', 'aria-hidden': 'true' })
-  private controls = h('div', { class: 'menu-replay-controls', role: 'group', 'aria-label': 'Dungeon replay', hidden: true },
+  private controls = h('div', { class: 'menu-replay-controls', role: 'group', 'aria-label': tr('Dungeon replay'), hidden: true },
     h('div', { class: 'menu-replay-scenes' },
       this.sceneArrow(-1),
-      h('label', { class: 'menu-replay-picker', title: 'Choose scene or shuffle all' }, this.sceneTitle, this.recording),
+      h('label', { class: 'menu-replay-picker', title: tr('Choose scene or shuffle all') }, this.sceneTitle, this.recording),
       this.sceneArrow(1)),
     h('div', { class: 'menu-replay-camera' },
-      h('label', { class: 'menu-replay-slider' }, 'Tilt', this.tilt, this.tiltValue),
-      h('label', { class: 'menu-replay-slider' }, 'Zoom', this.zoom, this.zoomValue)))
+      h('label', { class: 'menu-replay-slider' }, tr('Tilt'), this.tilt, this.tiltValue),
+      h('label', { class: 'menu-replay-slider' }, tr('Zoom'), this.zoom, this.zoomValue)))
   private status = h('span', { role: 'status' })
-  private retry = h('button', { type: 'button', hidden: true }, 'Retry replay')
+  private retry = h('button', { type: 'button', hidden: true }, tr('Retry replay'))
   private entrance = h('div', { class: 'menu-entrance' },
     h('div', { class: 'menu-orb-shrine', 'aria-hidden': 'true' },
       h('div', { class: 'menu-orb-relic' }, h('img', { src: '/orb.png', width: 32, height: 32, alt: '' })),
@@ -76,7 +77,7 @@ export class MenuBackdrop {
   }
 
   private sceneArrow(direction: -1 | 1) {
-    const label = direction < 0 ? 'Previous scene' : 'Next scene'
+    const label = tr(direction < 0 ? 'Previous scene' : 'Next scene')
     return h('button', { type: 'button', class: 'menu-replay-arrow', 'aria-label': label, title: label, onclick: () => {
       const clips = manifest.clips
       const next = clips[(clips.indexOf(this.entry) + direction + clips.length) % clips.length]
@@ -98,7 +99,7 @@ export class MenuBackdrop {
 
   private applySettings = () => {
     const settings = getSettings()
-    this.sceneTitle.textContent = this.entry.title
+    this.sceneTitle.textContent = tr(this.entry.title)
     this.recording.setAttribute('aria-description', 'Current scene: ' + this.entry.title)
     this.tilt.value = String(settings.depthTilt)
     this.tiltValue.textContent = `${settings.depthTilt}°`

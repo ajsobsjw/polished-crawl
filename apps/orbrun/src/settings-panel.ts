@@ -1,4 +1,5 @@
 import { h } from './dom'
+import { shellText as tr } from './i18n/shell'
 import { gamepadHints } from './gamepad-hints'
 import { touchHints } from './touch-hints'
 import { defaultSettings, getSettings, saveSettings, type Settings } from './settings'
@@ -73,21 +74,21 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
         resetSetting(sr, opts.onchange)
         redraw()
       },
-    }, 'Reset') : null
+    }, tr('Reset')) : null
     const classes = 'row level2 selectable fg7' + (reset ? ' setting-control' : '') + (reset && !slider ? ' setting-choice' : '')
     const r = h(
       'li',
-      { class: classes, dataset: { hotkey: k, focus: 'setting:' + sr.label, hint: rowHint(sr) } },
+      { class: classes, dataset: { hotkey: k, focus: 'setting:' + sr.label, hint: tr(rowHint(sr)) } },
       h('span', { class: 'hotkey' }, k),
       h('span', { class: 'dash' }, '-'),
-      h('span', { class: 'label' }, sr.label),
+      h('span', { class: 'label' }, tr(sr.label)),
       slider,
       h('span', { class: 'value' }, previous, val, next),
       reset,
     )
     const updateSliderReadout = (input: HTMLInputElement, text: string) => {
-      val.textContent = text
-      input.setAttribute('aria-valuetext', text)
+      val.textContent = tr(text)
+      input.setAttribute('aria-valuetext', tr(text))
       input.style.setProperty('--slider-position', String(input.valueAsNumber / (sliderStops.length - 1)))
     }
     if (slider) {
@@ -102,7 +103,7 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
     draw.push(settings => {
       const text = settingValue(sr, settings), off = rowOff(sr, settings)
       r.hidden = sr.visible?.(settings) === false
-      r.dataset.hint = rowHint(sr, settings)
+      r.dataset.hint = tr(rowHint(sr, settings))
       r.classList.toggle('off', off)
       const value = settings[sr.key]
       if (slider) {
@@ -112,7 +113,7 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
         slider.valueAsNumber = index
         updateSliderReadout(slider, text)
         slider.disabled = off
-      } else val.textContent = text
+      } else val.textContent = tr(text)
       if (reset) {
         const bounded = slider !== null && !sr.wrap
         previous.toggleAttribute('disabled', off || bounded && value === sr.values[0])
@@ -125,7 +126,7 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
     rows.push(r)
     if (sr.section && !sections.has(sr.section)) {
       const list = h('ol')
-      body.insertBefore(h('section', { class: 'settings-section', 'aria-label': sr.section }, h('h2', null, sr.section), list), ol)
+      body.insertBefore(h('section', { class: 'settings-section', 'aria-label': tr(sr.section) }, h('h2', null, tr(sr.section)), list), ol)
       sections.set(sr.section, list)
     }
     const list = sections.get(sr.section ?? '') ?? ol

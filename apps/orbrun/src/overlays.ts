@@ -27,6 +27,10 @@ import { glyph, glyphName } from './glyphs'
 import { packRows, packStrip, turnKeys, type PackStrip } from './pack-tabs'
 import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
+import { isZh, tTitle } from './i18n'
+import { translateCharOverview } from './i18n/char-overview'
+import { describeDisplay, menuLabel } from './i18n/game-display'
+import { actionCopy, shellText } from './i18n/shell'
 import { attachSwipe } from './swipe'
 import { TabLean } from './tab-lean'
 import { WindowTransitions } from './ui-motion'
@@ -479,7 +483,7 @@ function clickifyActions(text: string): string {
     .map((w) => {
       const a = parseActionWord(w)
       const attr = a.key ? ` data-hotkey="${escapeHtml(a.key)}"` : ''
-      return a.prefix + `<span${attr}>${escapeHtml(a.text)}</span>` + a.suffix
+      return a.prefix + `<span${attr}>${escapeHtml(actionCopy(a.text, a.key))}</span>` + a.suffix
     })
     .join(', ')
 }
@@ -1050,7 +1054,7 @@ export class Overlays {
       el.append(this.crtBody(state, menu.tag, top))
       return el
     }
-    const title = h('div', { class: 'title', html: formattedStringToHtml(menu.title?.text || '') })
+    const title = h('div', { class: 'title', html: formattedStringToHtml(tTitle(menu.title?.text || '')) })
     const tp = menu.titlePrompt as { prompt: string; raw: boolean } | null | undefined
     if (tp && !tp.raw) {
       // official menu.js title_prompt: the title becomes the prompt plus a field;
@@ -1128,8 +1132,10 @@ export class Overlays {
         continue
       }
       if (it.tiles && it.tiles.length) li.append(tileCanvas(gd, it.tiles))
-      const text = h('span', { html: formattedStringToHtml(it.text || '') })
-      if (cols && (it.level ?? 2) === 2 && fits(text.textContent || '', cols.starts)) splitColumns(text, cols.starts)
+      const raw = it.text || ''
+      const shown = menuLabel(raw, menu.title?.text || '', menu.tag)
+      const text = h('span', { html: formattedStringToHtml(shown) })
+      if (shown === raw && cols && (it.level ?? 2) === 2 && fits(text.textContent || '', cols.starts)) splitColumns(text, cols.starts)
       li.append(text)
       const selectable = (it.level ?? 2) === 2 && (menu.tag === 'use_item' || (it.hotkeys && it.hotkeys.length) || arrows)
       if (selectable) {
@@ -1945,7 +1951,7 @@ export class Overlays {
         const key = sp.dataset.hotkey || ''
         const send = () => this.hooks.send(cm.input(key))
         sp.addEventListener('click', send)
-        items.push({ label: parsed[i]?.label || key, el: sp, activate: send, row: r, col: i, id: 'act:' + key })
+        items.push({ label: actionCopy(parsed[i]?.label || key, key), el: sp, activate: send, row: r, col: i, id: 'act:' + key })
       })
       el.append(a)
       for (const x of parsed) acts.push({ key: x.key, label: x.label, send: () => this.hooks.send(cm.input(x.key)) })
@@ -1992,7 +1998,8 @@ export class Overlays {
         header(str('title'))
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
-        el.append(h('div', { class: 'body', html: str('tag') === 'resists' ? consoleHtml(text) : formattedStringToHtml(text) }))
+        el.append(h('div', { class: 'body', html: str('tag') === 'resists'
+          ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text)) : formattedStringToHtml(text) }))
         if (str('more')) el.append(h('div', { class: 'more', html: formattedStringToHtml(str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
@@ -2001,16 +2008,18 @@ export class Overlays {
       }
       case 'describe-spell': {
         // official: desc.desc is the text; the template's action shows when can_mem
-        header(str('title'), d.tile as TileRef | undefined)
-        el.append(h('div', { class: 'body', html: spellDescHtml(str('desc') || str('body')) }))
+        const display = describeDisplay(p.type, str('title'), str('desc') || str('body'))
+        header(display.title, d.tile as TileRef | undefined)
+        el.append(h('div', { class: 'body', html: spellDescHtml(display.body) }))
         if (d.can_mem) actions('(M)emorise this spell.')
         break
       }
       case 'describe-item':
       case 'describe-cards':
       case 'describe-generic': {
-        header(str('title'), (d.tiles as TileRef[]) || (d.tile as TileRef | undefined))
-        describeBody(str('body') + (p.type === 'describe-generic' ? str('footer') : ''), spellsOf(d.spellset), true)
+        const display = describeDisplay(p.type, str('title'), str('body'))
+        header(display.title, (d.tiles as TileRef[]) || (d.tile as TileRef | undefined))
+        describeBody(display.body + (p.type === 'describe-generic' ? str('footer') : ''), spellsOf(d.spellset), true)
         actions(str('actions'))
         break
       }
@@ -2030,30 +2039,31 @@ export class Overlays {
         // a god comes with its own tile and is named by `name` in its colour; a monster is
         // drawn from its foreground tile id (and doll or mcache parts) and named by `title`
         if (p.type === 'describe-god') header(str('name') || str('title'), d.tile as TileRef | undefined, typeof d.colour === 'number' ? (d.colour as number) : undefined)
-        else header(str('title'), monsterTiles(gd, d))
+        const monster = p.type === 'describe-monster' ? describeDisplay(p.type, str('title'), str('body')) : null
+        if (monster) header(monster.title, monsterTiles(gd, d))
         const pane = typeof p.state.pane === 'number' ? (p.state.pane as number) : 0
         let panes: string[]
         let names: string[]
         if (p.type === 'describe-monster') {
           // official: the status and quote panes exist only when non-empty
-          panes = [str('body')]
-          names = ['Description']
+          panes = [monster?.body ?? str('body')]
+          names = [shellText('Description')]
           if (str('status')) {
             panes.push(str('status'))
-            names.push('Status')
+            names.push(shellText('Status'))
           }
           if (str('quote')) {
             panes.push(str('quote'))
-            names.push('Quote')
+            names.push(shellText('Quote'))
           }
         } else {
           // a god sends no `body`: the overview is its description, its title and favour,
           // and the list of powers it grants (ui-layouts.js describe_god)
           panes = ['', str('powers'), str('wrath')]
-          names = ['Overview', 'Powers', 'Wrath']
+          names = ['Overview', 'Powers', 'Wrath'].map(shellText)
           if (str('extra')) {
             panes.push(str('extra'))
-            names.push('Extra')
+            names.push(shellText('Extra'))
           }
         }
         const cur = Math.min(pane, panes.length - 1)

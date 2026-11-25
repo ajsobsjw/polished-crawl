@@ -18,6 +18,9 @@
  * message in, rows out, so a recorded session pins it.
  */
 import { hasStatus, indexToLetter, type PlayerState, type ServerOptions } from '@orbrun/webtiles'
+import { isZh, t, tItem } from '../i18n'
+import { translatePlayerTitle } from '../i18n/char-overview'
+import { translateStatusLight, translateStatusTooltip } from '../i18n/status'
 import { STAT_WIDTH } from './console'
 import { blank, cutRow, fromFormatted, joinRows, padRow, rowLength, wrapRow, type Row, type Span } from './rows'
 
@@ -236,10 +239,10 @@ function stat(p: PlayerState, opts: ServerOptions, name: 'str' | 'int' | 'dex'):
 function wieldedWeapon(p: PlayerState, offhand: boolean): Span {
   const index = offhand ? p.offhand_index : p.weapon_index
   const colour = offhand ? p.offhand_weapon_colour : p.weapon_colour
-  if (index === -1) return { text: p.unarmed_attack, fg: colour !== -1 && colour != null ? colour : 7 }
+  if (index === -1) return { text: t(p.unarmed_attack), fg: colour !== -1 && colour != null ? colour : 7 }
   const item = p.inv[index]
   const col = colour !== -1 && colour != null ? colour : item?.col != null && item.col !== -1 ? item.col : undefined
-  const s: Span = { text: item?.name || '' }
+  const s: Span = { text: tItem(item?.name || '') }
   if (col !== undefined) s.fg = col
   return s
 }
@@ -280,13 +283,14 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
 
   // title line, the wizmode marker floated right
   const wiz = p.wizard ? '*WIZARD*' : p.explore ? '*EXPLORE*' : ''
-  const title: Row = [{ text: p.name + ((p.title || '')[0] === ',' ? '' : ' ') + (p.title || ''), fg: TITLE }]
+  const rawTitle = p.title || ''
+  const title: Row = [{ text: p.name + (rawTitle[0] === ',' ? '' : ' ') + (isZh() ? translatePlayerTitle(rawTitle) : rawTitle), fg: TITLE }]
   const titleIn = (room: number): Row => (wiz ? joinRows(title, room - wiz.length, [{ text: wiz, fg: WIZMODE }]) : cutRow(title, room))
 
   // species of god, piety pips, Gozag's gold. Trunk's player.js prints `species_display_name`; a 0.34
   // server (the recorded CDI session) sends only `species`, which its own client printed.
-  let speciesGod = p.species_display_name || p.species || ''
-  if (p.god) speciesGod += ' of ' + p.god
+  let speciesGod = t(p.species_display_name || p.species || '')
+  if (p.god) speciesGod += (isZh() ? ' · ' : ' of ') + t(p.god)
   const pietyColour = p.penance ? PENANCE : p.god ? TITLE : MONK
   const piety: Row = []
   const rank = p.piety_rank
@@ -303,7 +307,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   const line2 = (room: number): Row => {
     const full: Row = [{ text: speciesGod, fg: TITLE }, ...tail]
     if (!p.god || rowLength(full) <= room) return cutRow(full, room)
-    const head = cutRow([{ text: p.god, fg: TITLE, title: speciesGod }], Math.max(1, room - rowLength(tail)), true)
+    const head = cutRow([{ text: t(p.god), fg: TITLE, title: speciesGod }], Math.max(1, room - rowLength(tail)), true)
     return cutRow([...head, ...tail], room)
   }
 
@@ -367,7 +371,8 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   for (const st of p.status) {
     if (!st.light) continue
     if (lights.length) lights.push({ text: ' ' })
-    lights.push({ text: st.light, fg: st.col ?? 7, statusDescription: st.desc || st.text || undefined })
+    const desc = st.desc || st.text
+    lights.push({ text: translateStatusLight(st.light), fg: st.col ?? 7, statusDescription: desc ? translateStatusTooltip(desc) : undefined })
   }
 
   if (mobile) {

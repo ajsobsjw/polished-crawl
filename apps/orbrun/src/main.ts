@@ -1,4 +1,5 @@
 import { cm } from '@orbrun/webtiles'
+import { initI18n } from './i18n'
 import { installAnalytics, trackPlayerEvent } from './analytics'
 import { count } from './count'
 import { h } from './dom'
@@ -70,6 +71,7 @@ const REJOIN_MS = [1000, 2000, 4000, 8000, 15_000]
 let lastBeat = Date.now()
 /** when the page was last hidden */
 let hiddenAt = 0
+await initI18n()
 document.documentElement.style.setProperty('--ui-scale', String(getSettings().uiScale))
 /**
  * What a character's tab title ends in, so a game in progress reads as "orbrun the Chiller | Vine Stalker - Polished Crawl".

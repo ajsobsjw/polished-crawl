@@ -1,4 +1,6 @@
 import { h } from './dom'
+import { isZh, setLang } from './i18n'
+import { gameChoice, shellText as tr } from './i18n/shell'
 import type { Focusable } from './focus'
 import type { ServerInfo } from './servers'
 import type { GameLink } from '@orbrun/webtiles'
@@ -26,20 +28,20 @@ interface HomeActions {
 /** Persistent header/form and keyed command rows. Lobby updates never replace a focused node. */
 export class HomeView {
   readonly el = h('div', { class: 'polished-home' })
-  private select = h('select', { 'aria-label': 'Server', title: 'Server', dataset: { focus: 'server' } })
+  private select = h('select', { 'aria-label': tr('Server'), title: tr('Server'), dataset: { focus: 'server' } })
   readonly user = h('input', { name: 'username', 'aria-label': 'Username', placeholder: 'Username', title: 'Username', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', required: true, pattern: '.*\\S.*', dataset: { focus: 'username' } })
   private pass = h('input', { type: 'password', name: 'password', 'aria-label': 'Password', placeholder: 'Password', title: 'Password', autocomplete: 'current-password', required: true, dataset: { focus: 'password' } })
-  private login = h('button', { type: 'submit', dataset: { focus: 'login' } }, 'Log in')
+  private login = h('button', { type: 'submit', dataset: { focus: 'login' } }, tr('Log in'))
   private form: HTMLFormElement
-  private identity = h('button', { type: 'button', dataset: { focus: 'account' }, title: 'Switch or manage accounts' })
+  private identity = h('button', { type: 'button', dataset: { focus: 'account' }, title: tr('Switch or manage accounts') })
   private logout: HTMLButtonElement
   private signedIn: HTMLElement
   private register: HTMLButtonElement
-  private recovery = h('a', { target: '_blank', rel: 'noopener noreferrer', title: 'Open the server’s own account recovery page', dataset: { focus: 'recovery' } }, 'Forgot password')
+  private recovery = h('a', { target: '_blank', rel: 'noopener noreferrer', title: tr('Open the server’s own account recovery page'), dataset: { focus: 'recovery' } }, tr('Forgot password'))
   private authLinks: HTMLElement
   private authStatus = h('div', { class: 'auth-status', role: 'status' })
   private status = h('div', { class: 'home-status', role: 'status' })
-  private commands = h('nav', { class: 'menu polished-commands', 'aria-label': 'Main menu' })
+  private commands = h('nav', { class: 'menu polished-commands', 'aria-label': tr('Main menu') })
   private footer: HTMLElement
   private news: HTMLButtonElement
   private keyed = new Map<string, { el: HTMLElement; button: HTMLButtonElement; label: HTMLElement; sub: HTMLElement; row: HomeRow; also: HTMLElement }>()
@@ -48,6 +50,11 @@ export class HomeView {
   private serverShape = ''
 
   constructor(private actions: HomeActions) {
+    for (const field of [this.user, this.pass]) {
+      field.placeholder = tr(field.placeholder)
+      field.title = field.placeholder
+      field.setAttribute('aria-label', field.placeholder)
+    }
     this.select.onchange = () => actions.server(this.select.value)
     this.identity.onclick = actions.accounts
     this.form = h('form', { class: 'inline-login', onsubmit: (e: Event) => {
@@ -55,19 +62,28 @@ export class HomeView {
       if (!this.login.disabled && actions.login(this.user.value.trim(), this.pass.value)) this.pass.value = ''
     } },
       this.user, this.pass, this.login)
-    this.logout = h('button', { type: 'button', dataset: { focus: 'logout' }, onclick: actions.logout }, 'Log out')
+    this.logout = h('button', { type: 'button', dataset: { focus: 'logout' }, onclick: actions.logout }, tr('Log out'))
     this.signedIn = h('div', { class: 'signed-in' }, this.identity, this.logout)
-    this.register = h('button', { type: 'button', dataset: { focus: 'register' }, onclick: actions.register }, 'Register')
+    this.register = h('button', { type: 'button', dataset: { focus: 'register' }, onclick: actions.register }, tr('Register'))
     this.authLinks = h('div', { class: 'auth-links' }, this.register, this.recovery,
-      h('button', { type: 'button', dataset: { focus: 'accounts' }, onclick: actions.accounts }, 'Accounts'))
-    this.news = h('button', { type: 'button', dataset: { focus: 'news' }, onclick: actions.news }, 'What’s new')
-    this.footer = h('footer', { class: 'polished-footer' }, h('button', { type: 'button', dataset: { focus: 'about' }, onclick: actions.about }, 'About & credits'), this.news)
+      h('button', { type: 'button', dataset: { focus: 'accounts' }, onclick: actions.accounts }, tr('Accounts')))
+    this.news = h('button', { type: 'button', dataset: { focus: 'news' }, onclick: actions.news }, tr('What’s new'))
+    const language = h('button', { type: 'button', dataset: { focus: 'language' }, onclick: async () => {
+      try {
+        await setLang(isZh() ? 'en' : 'zh')
+        window.location.reload()
+      } catch (error) {
+        console.warn('Could not switch language.', error)
+        this.authStatus.textContent = 'Could not load Chinese localization. / 无法载入简体中文。'
+      }
+    } }, isZh() ? 'English' : '简体中文')
+    this.footer = h('footer', { class: 'polished-footer' }, h('button', { type: 'button', dataset: { focus: 'about' }, onclick: actions.about }, tr('About & credits')), this.news, language)
     this.el.append(h('div', { class: 'polished-content' },
       h('header', { class: 'account-bar' },
         this.select, this.form, this.signedIn,
         h('div', { class: 'account-details' }, this.authLinks, this.authStatus)),
       h('main', { class: 'polished-main' }, h('h1', { class: 'polished-title', 'aria-label': 'Polished Crawl' }, h('span', { class: 'polished-eyebrow', 'aria-hidden': 'true' }, 'POLISHED'), h('span', { class: 'crawl-title', 'aria-hidden': 'true', 'data-text': 'CRAWL' }, 'CRAWL')),
-        h('p', { class: 'polished-subtitle' }, 'Classic Crawl, with a 2.5D perspective and enhanced visual effects.'), this.status, this.commands)),
+        h('p', { class: 'polished-subtitle' }, tr('Classic Crawl, with a 2.5D perspective and enhanced visual effects.')), this.status, this.commands)),
       this.footer)
   }
 
@@ -104,7 +120,7 @@ export class HomeView {
     // Recovery belongs to WebTiles, whose supported flows differ by server. Link to its existing lobby.
     this.recovery.href = opts.server.http + '/'
     this.news.classList.toggle('unread', opts.unread)
-    this.news.setAttribute('aria-label', 'What’s new' + (opts.unread ? ' (unread)' : ''))
+    this.news.setAttribute('aria-label', tr(opts.unread ? 'What’s new (unread)' : 'What’s new'))
     if (this.status.textContent !== opts.notices.map(n => n.textContent).join('')) this.status.replaceChildren(...opts.notices)
     const ids = new Set(opts.rows.map(r => r.id))
     for (const [id, entry] of this.keyed) if (!ids.has(id)) { entry.el.remove(); this.keyed.delete(id) }
@@ -120,7 +136,8 @@ export class HomeView {
         button.onclick = () => current.row.fn?.()
         this.keyed.set(row.id, entry)
       }
-      entry.row = row; entry.label.textContent = row.label; entry.sub.textContent = row.sub ?? ''; entry.sub.hidden = !row.sub
+      const label = row.id.startsWith('play:') ? gameChoice(row.label) : tr(row.label)
+      entry.row = row; entry.label.textContent = label; entry.sub.textContent = tr(row.sub ?? ''); entry.sub.hidden = !row.sub
       entry.button.disabled = !!row.off
       // Insert only when ordering changes, because moving a focused DOM node blurs it.
       if (this.commands.children[i] !== entry.el) this.commands.insertBefore(entry.el, this.commands.children[i] ?? null)
@@ -129,7 +146,7 @@ export class HomeView {
       for (const [j, action] of (row.also ?? []).entries()) {
         let button = Array.from(entry.also.children).find(c => (c as HTMLElement).dataset.focus === action.id) as HTMLButtonElement | undefined
         if (!button) { button = h('button', { type: 'button', dataset: { focus: action.id } }); entry.also.append(button) }
-        button.textContent = action.label; button.title = action.title ?? ''; button.onclick = () => action.fn?.()
+        button.textContent = tr(action.label); button.title = tr(action.title ?? ''); button.onclick = () => action.fn?.()
         items.push({ id: action.id, label: action.label, el: button, row: i, col: j + 1, activate: () => action.fn?.() })
       }
     }

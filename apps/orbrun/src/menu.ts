@@ -1,5 +1,6 @@
 import { cm, gameLinkRows, gameLinkVersion, gameVersionRows, type GameLink, type GameState, type LobbyEntry } from '@orbrun/webtiles'
 import { settingsPanel } from './settings-panel'
+import { offlineState, shellText as tr } from './i18n/shell'
 import { isSettingsSliderKey } from './keys'
 import { trackPlayerEvent } from './analytics'
 import { settingGroups, type SettingGroup } from './settings-rows'
@@ -896,8 +897,8 @@ export class FrontEnd {
       'button',
       { type: 'button', class: 'item' + (r.main ? ' main' : '') + (r.off ? ' off' : '') + (r.gap && !r.chip ? ' gap' : '') + (r.chip ? ' chip' : ''), dataset: { focus: r.id, marker: r.marker ?? '' }, onclick: () => this.click(r) },
       h('span', { class: 'marker' }),
-      h('span', { class: 'label' }, r.label, conn ? h('span', { class: 'conn-dot conn-' + conn, role: 'img', 'aria-label': CONN_WORDS[conn] }) : null, r.dot ? h('span', { class: 'dot', role: 'img', 'aria-label': 'new' }) : null),
-      r.sub ? h('span', { class: 'sub' }, r.sub, r.late ?? null) : null,
+      h('span', { class: 'label' }, r.id?.startsWith('account:') ? r.label : tr(r.label), conn ? h('span', { class: 'conn-dot conn-' + conn, role: 'img', 'aria-label': CONN_WORDS[conn] }) : null, r.dot ? h('span', { class: 'dot', role: 'img', 'aria-label': 'new' }) : null),
+      r.sub ? h('span', { class: 'sub' }, tr(r.sub), r.late ?? null) : null,
     )
   }
 
@@ -1731,8 +1732,7 @@ export class FrontEnd {
       const { installed, info, ready, bytes, error, progress } = engines.offer(channel)
       const update = installed && info && buildOf(info) !== buildOf(installed)
       if (installed) {
-        const state = ready ? 'Ready offline' : 'Installation needs repair'
-        notices.push(h('div', { class: 'hint' }, `${name} · ${state} · ${installed.version}`))
+        notices.push(h('div', { class: 'hint' }, offlineState(name, ready, installed.version)))
       }
       if (ready && !update) continue
       const action = update ? 'Update' : installed ? 'Repair' : 'Install'

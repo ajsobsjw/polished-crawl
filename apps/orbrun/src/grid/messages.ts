@@ -16,6 +16,8 @@
  */
 import type { MessageLog } from '@orbrun/webtiles'
 import { fromFormatted, wrapRow, type Row } from './rows'
+import { getLang } from '../i18n'
+import { gameMessageText } from '../i18n/messages'
 
 /** style.css `.prefix_glyph.turn_marker`: lightgray; `.command_marker`: darkgray */
 const TURN_MARKER = 7
@@ -35,16 +37,17 @@ export interface PaneRows {
 type LogLine = MessageLog['lines'][number]
 
 /** a message's wrapped rows, kept with what they were wrapped from: the pane is drawn again with every message, the log's old ones unchanged */
-const wrapped = new WeakMap<LogLine, { text: string; marker: LogLine['marker']; width: number; rows: Row[] }>()
+const wrapped = new WeakMap<LogLine, { text: string; lang: string; channel: LogLine['channel']; marker: LogLine['marker']; width: number; rows: Row[] }>()
 
 /** one message as wrapped rows, the marker on the first; `tail` runs on from it */
 function wrapLine(l: LogLine, width: number, tail: Row): Row[] {
   const kept = tail.length ? undefined : wrapped.get(l)
-  if (kept && kept.text === l.text && kept.marker === l.marker && kept.width === width) return kept.rows
+  const lang = getLang()
+  if (kept && kept.lang === lang && kept.text === l.text && kept.channel === l.channel && kept.marker === l.marker && kept.width === width) return kept.rows
   const marker: Row = [{ text: l.marker ? '_' : ' ', fg: l.marker === 'turn' ? TURN_MARKER : COMMAND_MARKER }]
-  const row = fromFormatted(l.text)
+  const row = fromFormatted(gameMessageText(l.text, l.channel))
   const rows = wrapRow(tail.length ? [...row, ...tail] : row, Math.max(1, width - 1)).map((r, i) => (i === 0 ? [...marker, ...r] : [{ text: ' ' }, ...r]))
-  if (!tail.length) wrapped.set(l, { text: l.text, marker: l.marker, width, rows })
+  if (!tail.length) wrapped.set(l, { text: l.text, lang, channel: l.channel, marker: l.marker, width, rows })
   return rows
 }
 
