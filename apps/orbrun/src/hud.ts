@@ -5,7 +5,8 @@ import { Render2d } from '@orbrun/render-2d'
 import { monsterGroups } from '@orbrun/scene-webtiles'
 import type { Gamedata } from '@orbrun/gamedata'
 import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
-import { t, tItem } from './i18n'
+import { t } from './i18n'
+import { visibleItemName } from './i18n/game-display'
 import { shellText } from './i18n/shell'
 import { commandTileId, tileCanvas } from './overlays'
 import { CONTINUE, TOUCH_ANCHORS, TOUCH_CELLS, barLabels, isExtraButton, isSwitchButton, buttonGroup, promptLabels, typedInLog, type Action, type BindingLabel, type TouchCell, type TouchExtra, type TouchIcon, type TouchLabel } from './bindings'
@@ -1103,7 +1104,7 @@ export class Hud {
     if (!item) return ''
     const verb = typeof item.action_verb === 'string' ? item.action_verb.toLowerCase() : ''
     return (
-      escapeHtml(item.letter + ' - ' + tItem(item.name || '')) +
+      escapeHtml(item.letter + ' - ' + visibleItemName(item.name || '')) +
       (verb ? '<br>Left click: ' + escapeHtml(verb) : '') +
       '<br>Right click: describe'
     )

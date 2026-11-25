@@ -21,7 +21,7 @@ const ABILITIES = {
 const plain = (t: { title: string; rows: string[] }) => menuColumns(formattedStringToText(t.title), t.rows.map(formattedStringToText))
 
 describe('a console table menu', () => {
-  it('localizes spell columns without changing the selected spell key or the source row', async () => {
+  it('localizes spell columns without changing their colours or selected spell key', async () => {
     await setLang('zh')
     try {
       const host = document.createElement('div')

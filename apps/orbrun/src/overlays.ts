@@ -29,7 +29,7 @@ import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
 import { isZh, t, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
-import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, menuLabel } from './i18n/game-display'
+import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
 import { spellSchools } from './i18n/titles'
 import { rowLength } from './grid/rows'
@@ -2261,7 +2261,7 @@ export class Overlays {
     let join = -1
     if (fee !== null) {
       foot.append('\u00a0\u00a0')
-      const el = h('span', { html: '<b class="fg3">J</b>/<b class="fg3">Enter</b>: ' + (isZh() ? shellText(GOD_JOIN) : 'join religion') + escapeHtml(fee) })
+      const el = h('span', { html: '<b class="fg3">J</b>/<b class="fg3">Enter</b>: ' + (isZh() ? shellText(GOD_JOIN) : 'join religion') + escapeHtml(godServiceFee(fee)) })
       const send = () => this.hooks.send(cm.key(Keys.ENTER))
       el.addEventListener('click', send)
       foot.append(el)
