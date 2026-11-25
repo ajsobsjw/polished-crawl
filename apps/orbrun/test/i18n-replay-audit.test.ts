@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { stripDcss } from '../src/game/dcss-colors'
 import { setLang } from '../src/i18n'
@@ -59,4 +60,34 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
   console.info('replay coverage by channel', [...byChannel].sort(([a], [b]) => a - b).map(([channel, entries]) => ({
     channel, translated: [...entries.values()].filter(Boolean).length, distinct: entries.size,
   })))
+})
+
+// A bounded source audit of literal calls in the core combat and travel files.
+// Formatted arguments and messages assembled elsewhere require their own audit.
+it.skipIf(!process.env.I18N_GAMEPLAY_SOURCE_DIR)('reports literal combat and exploration messages from a pinned engine', async () => {
+  const files = ['beam.cc', 'fight.cc', 'melee-attack.cc', 'mon-abil.cc', 'movement.cc', 'ranged-attack.cc', 'stairs.cc', 'traps.cc', 'travel.cc']
+  const literal = /\b(?:mpr|mprf)\s*\(\s*(?:(MSGCH_\w+)\s*,\s*)?((?:"(?:[^"\\]|\\.)*"\s*)+)(?=[,)])/g
+  const messages = new Map<string, Set<string>>()
+  for (const file of files) {
+    const source = readFileSync(join(process.env.I18N_GAMEPLAY_SOURCE_DIR!, file), 'utf8')
+    for (const [, channel, quoted] of source.matchAll(literal)) {
+      if (/^MSGCH_(?:DIAGNOSTICS|ERROR|DEBUG)$/.test(channel ?? '')) continue
+      const text = [...quoted.matchAll(/"(?:[^"\\]|\\.)*"/g)].map(([part]) => JSON.parse(part) as string).join('')
+      if (text.includes('%') || !/[a-z]/i.test(stripDcss(text))) continue
+      const origins = messages.get(text) ?? new Set<string>()
+      origins.add(file)
+      messages.set(text, origins)
+    }
+  }
+  expect(messages.size).toBeGreaterThan(0)
+  await setLang('zh')
+  try {
+    const misses = [...messages].filter(([text]) => !/\p{Script=Han}/u.test(gameMessageText(text, 0)))
+      .map(([text, files]) => ({ text, files: [...files] }))
+    console.info('Pinned literal gameplay messages', { distinct: messages.size, translated: messages.size - misses.length, misses: misses.length })
+    if (process.env.I18N_GAMEPLAY_MISSES_OUT) writeFileSync(process.env.I18N_GAMEPLAY_MISSES_OUT, JSON.stringify(misses, null, 2) + '\n')
+    expect(misses).toEqual([])
+  } finally {
+    await setLang('en')
+  }
 })

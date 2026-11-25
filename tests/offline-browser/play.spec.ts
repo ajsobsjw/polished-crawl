@@ -60,7 +60,9 @@ test('install, save, close every page, resume and start another profile offline'
   const playOffline = zh ? '离线游玩' : 'Play Offline'
   await context.routeWebSocket(/^wss:/, ws => ws.send(JSON.stringify({ msg: 'lobby_complete' })))
   await context.route(/^https:\/\//, route => route.abort())
-  await context.addInitScript(lang => localStorage.setItem('polished-crawl:language', lang), zh ? 'zh' : 'en')
+  await context.addInitScript(lang => {
+    if (!localStorage.getItem('polished-crawl:language')) localStorage.setItem('polished-crawl:language', lang)
+  }, zh ? 'zh' : 'en')
   await context.addInitScript(() => {
     window.observedPlayer = {}
     window.receivedMap = false
@@ -97,6 +99,14 @@ test('install, save, close every page, resume and start another profile offline'
   context.on('request', req => { if (req.url().includes('/engine/')) engineRequests.push(req.url()) })
   await page.goto(origin.url)
   await expect(page.getByRole('button', { name: playOffline })).toBeVisible()
+  if (testInfo.project.name === 'chromium') {
+    const language = page.locator('[data-focus="language"]')
+    await language.click()
+    await expect(page.getByRole('button', { name: zh ? 'Play Offline' : '离线游玩' })).toBeVisible()
+    await expect(language).toHaveText(zh ? '简体中文' : 'English')
+    await language.click()
+    await expect(page.getByRole('button', { name: playOffline })).toBeVisible()
+  }
   expect(engineRequests).toEqual([])
   await page.getByRole('button', { name: playOffline }).click()
   // Fixed generation through DCSS's normal per-profile RC setting.
@@ -125,6 +135,7 @@ test('install, save, close every page, resume and start another profile offline'
   if (testInfo.project.name === 'chromium') {
     const inputMode = () => page.evaluate(() => window.inputMode)
     await expect.poll(inputMode).toBe(MouseMode.COMMAND)
+    await expect(page.locator('.stats')).toContainText(zh ? /射击：a\) (?:\+0\s*)?短弓/ : /Fire: a\) \+0 shortbow/)
     const fireHelp = page.getByText(zh ? /直线瞄准|移动准星/ : /straight line|move target/).first()
     const startingTurn = await page.evaluate(() => window.observedPlayer.turn ?? 0)
     await page.keyboard.press('<')

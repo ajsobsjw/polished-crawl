@@ -366,8 +366,8 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // weapon, off-hand weapon (Coglins), quiver
   const weapon: Row = [cap(indexToLetter(p.weapon_index) + ')'), { text: ' ' }, wieldedWeapon(p, false)]
   const offhand: Row | null = p.offhand_weapon ? [cap(indexToLetter(p.offhand_index) + ')'), { text: ' ' }, wieldedWeapon(p, true)] : null
-  const quiver = fromFormatted(quiverLine(p.quiver_desc)).map(span =>
-    isZh() && span.text === 'Nothing quivered' ? { ...span, text: '未装填弹药' } : span)
+  const quiver = fromFormatted(quiverLine(p.quiver_desc))
+  if (isZh()) localizeQuiver(quiver)
 
   // status lights: only entries with a light, in the server's colour and order, wrapped
   const lights: Row = []
@@ -439,6 +439,36 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
  */
 export function quiverLine(desc: string | undefined): string {
   return (desc ?? '').replace(/ \(\d+%\)(?=(?:<[^>]*>)*\s*$)/, '')
+}
+
+const quiverVerbs = new Map([
+  ['Fire', '射击'], ['Throw', '投掷'], ['Attack', '攻击'], ['Hit', '击打'], ['Reach', '伸击'], ['Cleave', '横扫'],
+  ['Zap', '发射'], ['Evoke', '启动'], ['Cast', '施法'], ['Continue', '继续施法'], ['Abil', '能力'],
+])
+
+function localizeQuiver(row: Row): void {
+  let action: 'item' | 'name' | undefined
+  for (const span of row) {
+    if (span.text.trim() === 'Nothing quivered') {
+      span.text = span.text.replace('Nothing quivered', '未准备动作')
+      continue
+    }
+    const prefix = /^(Confused )?(\w+): (?:([A-Za-z-]\) ))?(.*)$/.exec(span.text)
+    const verb = prefix && quiverVerbs.get(prefix[2][0].toUpperCase() + prefix[2].slice(1))
+    if (prefix && verb) {
+      const [, confused, key, slot, tail] = prefix
+      action = /^(?:Cast|Continue|Abil)$/i.test(key) ? 'name' : 'item'
+      span.text = `${confused ? '混乱中' : ''}${verb}：${slot ?? ''}${action === 'item' ? tItem(tail) : localizeActionName(tail)}`
+    } else if (action && /[A-Za-z]/.test(span.text)) {
+      const text = span.text.trim()
+      span.text = span.text.replace(text, () => action === 'item' ? tItem(text) : localizeActionName(text))
+    }
+  }
+}
+
+function localizeActionName(text: string): string {
+  const charges = /^(.*?)( \(\d+\/\d+\))$/.exec(text)
+  return charges ? t(charges[1]) + charges[2] : t(text)
 }
 
 /** Label both bars. Djinni use health for casting, so their health takes the whole row. */

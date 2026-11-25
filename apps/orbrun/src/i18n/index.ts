@@ -312,6 +312,34 @@ const VERB_ZH: Record<string, string> = {
 }
 
 const explorationCopy = new Map([
+  ['...but it dissipates before reaching you.', '……但它还没到你身边就消散了。'],
+  ['A web moves frantically as something is caught in it!', '有什么东西被蛛网缠住了，蛛网剧烈晃动！'],
+  ['All waypoints deleted. Have a nice day!', '所有航点已删除。祝你愉快！'],
+  ['Heavy smoke blows from the lock!', '浓烟从锁孔里喷了出来！'],
+  ["In a burst of heat and light, you rocket briefly upward... but you can't rise from here.", '热浪和强光骤然迸发，你猛地向上冲了一小段……但这里无法上升。'],
+  ['Mutagenic energy floods into you!', '致变能量涌入了你的身体！'],
+  ['Something launches a net on you.', '有什么东西朝你射出了一张网。'],
+  ['Thank you for visiting Hell. Please come again soon.', '感谢你光临地狱。欢迎下次再来。'],
+  ['The gate opens wide!', '大门敞开了！'],
+  ['The grapnel guides your strike.', '抓钩引导了你的攻击。'],
+  ['The power of Zot is invoked against you!', '佐特之力被引来对付你！'],
+  ['The strain on the space-time continuum destroys the shaft!', '时空的扭曲摧毁了竖井！'],
+  ['With a burst of heat and light, you rocket upward!', '热浪和强光骤然迸发，你猛地冲上去了！'],
+  ['With a soft hiss the gate opens wide!', '随着轻轻的嘶嘶声，大门敞开了！'],
+  ['You announce your regal presence to all who would look upon you.', '你向所有能看到你的人宣告王者驾临。'],
+  ['You are blinded by the light!', '强光刺得你暂时失明！'],
+  ['You avoid being caught in a net.', '你躲开了网。'],
+  ['You enter the Zot trap.', '你踏入了佐特陷阱。'],
+  ['You feel stable on this floor.', '你感到这一层很稳定。'],
+  ['You have escaped!', '你逃出去了！'],
+  ['You have passed through the Ziggurat. Zot will hunt you nevermore.', '你闯过了通天塔。佐特再也不会追猎你了。'],
+  ['You let out a blood-chilling howl!', '你发出了一声令人毛骨悚然的嚎叫！'],
+  ['You raise your head to howl, but no sound comes out.', '你仰头想要嚎叫，却发不出声音。'],
+  ['You trail magic in your wake.', '你在身后留下了一道魔力轨迹。'],
+  ['Your body decomposes!', '你的身体开始腐烂！'],
+  ['Your cacophony subsides as you depart the area.', '你离开这一带时，身边的嘈杂声逐渐平息。'],
+  ['Zot already knows this place too well. Descend or flee this branch!', '佐特已经太熟悉这里了。赶快下楼，或者逃离这个分支！'],
+  ["Zot's attention fixes on you again. Descend or flee this branch!", '佐特再次盯上了你。赶快下楼，或者逃离这个分支！'],
   ['Your hands begin to glow red.', '你的双手开始泛起红光。'],
   ['You hear a horrible gurgling sound!', '你听见一阵可怕的咕噜声！'],
   ['You hear an angry squeal.', '你听见一声愤怒的尖叫。'],
@@ -698,13 +726,32 @@ function translateOne(text: string): string | null {
   }
   const exact = explorationCopy.get(line)
   if (exact) return exact
+  const stairs = /^You (fly|slide|climb) (up|down)wards\.$/.exec(line)
+  if (stairs) return `你向${stairs[2] === 'up' ? '上' : '下'}${stairs[1] === 'fly' ? '飞去' : stairs[1] === 'slide' ? '滑去' : '攀爬'}。`
+  const gate = /^You (fly|go) (up|down) through the gate\.$/.exec(line)
+  if (gate) return `你向${gate[2] === 'up' ? '上' : '下'}${gate[1] === 'fly' ? '飞越' : '穿过'}大门。`
+  const stumble = /^In your confused state, you trip and fall (back )?(down the stairs|through the gate)\.$/.exec(line)
+  if (stumble) {
+    const destination = stumble[2] === 'down the stairs'
+      ? (stumble[1] ? '摔回了楼下' : '摔下了楼梯')
+      : (stumble[1] ? '摔回了门的另一边' : '跌过了大门')
+    return `你在混乱中绊了一跤，${destination}。`
+  }
+  const shaft = /^You (fall|are sucked) into a shaft and drop (\d+) floors?!$/.exec(line)
+  if (shaft) return `你${shaft[1] === 'fall' ? '掉进' : '被吸进'}竖井，坠落了 ${shaft[2]} 层！`
+  const waypoint = /^Waypoint (\d+) (assigned to|re-assigned to|re-assigned from) (.+)\.$/.exec(line)
+  if (waypoint) {
+    if (waypoint[2] !== 're-assigned from') return `航点 ${waypoint[1]} 已${waypoint[2] === 're-assigned to' ? '重新' : ''}设在${translatePlaceValue(waypoint[3])}。`
+    const ends = /^(.*?) to (.+)$/.exec(waypoint[3])
+    if (ends) return `航点 ${waypoint[1]} 已从${translatePlaceValue(ends[1])}移至${translatePlaceValue(ends[2])}。`
+  }
   if (line === 'Your wave of flame reaches its maximum intensity and dissipates.') return '你的火焰波达到最强后消散了。'
   const funeral = /^You hear the lone wailing of a (very )?distant funeral chant\.$/.exec(line)
   if (funeral) return `你听见${funeral[1] ? '极远处' : '远处'}传来孤零零的丧歌哀声。`
-  const branchWelcome = /^Welcome to the ([^.!?]+)!$/.exec(line)
+  const branchWelcome = /^Welcome (back )?to (?:the )?([^.!?]+)!$/.exec(line)
   if (branchWelcome) {
-    const place = translateCapture(branchWelcome[1])
-    if (place !== branchWelcome[1] && /\p{Script=Han}/u.test(place)) return `欢迎来到${place}！`
+    const place = translatePlaceValue(branchWelcome[2])
+    if (place !== branchWelcome[2] && /\p{Script=Han}/u.test(place)) return `欢迎${branchWelcome[1] ? '回到' : '来到'}${place}！`
   }
   const thrown = /^Throw: (\d+) darts? \((poison|curare|atropa|datura)\)$/.exec(line)
   if (thrown) {

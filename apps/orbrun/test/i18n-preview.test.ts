@@ -120,6 +120,19 @@ describe('Chinese preview', () => {
     expect(choiceLabel(choice)).toBe(choice)
   })
 
+  it('retains floor counts and waypoint destinations in exploration messages', async () => {
+    const fall = 'You fall into a shaft and drop 1 floor!'
+    const sucked = 'You are sucked into a shaft and drop 3 floors!'
+    const waypoint = 'Waypoint 2 re-assigned from Dungeon:2 to Dungeon:3.'
+    await setLang('zh')
+    expect(gameMessageText(fall, 0)).toBe('你掉进竖井，坠落了 1 层！')
+    expect(gameMessageText(sucked, 0)).toBe('你被吸进竖井，坠落了 3 层！')
+    expect(gameMessageText(waypoint, 0)).toBe('航点 2 已从地牢:2移至地牢:3。')
+    expect(gameMessageText('Welcome back to the Dungeon!', 0)).toBe('欢迎回到地牢！')
+    await setLang('en')
+    expect(gameMessageText(waypoint, 0)).toBe(waypoint)
+  })
+
   it('retains portal depth and raw confirmation keys across languages', async () => {
     const raw = 'If you enter this portal you could be pulled as deep as Abyss:3 and might not be able to return immediately. Continue? (y/N)'
     await setLang('zh')

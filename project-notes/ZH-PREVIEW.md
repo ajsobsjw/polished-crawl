@@ -42,8 +42,9 @@ message history, opened look-around help, and confirmed save-and-exit. It
 entered shortbow targeting, checked the help text, verified Esc returned to
 command mode without advancing a turn, then fired and checked the resulting
 message in history. A follow-up run on both pins in both languages at 390px also
-declined the dungeon exit warning without spending a turn and verified Home,
-End and PageDown against real message history, with the test
+switched the home page language in both directions, checked the readied action
+in the HUD, declined the dungeon exit warning without spending a turn, and
+verified Home, End and PageDown against real message history, with the test
 viewport constrained to make the short session overflow. Other combat
 targeting and confirmation branches remain untested here. `OFFLINE_TEST_CHANNEL=trunk`
 selects Trunk on Chromium; `OFFLINE_TEST_NARROW=1` sets that narrow viewport.
@@ -52,6 +53,11 @@ message corpus. The two pin source trees contain 3,714 and 3,791 direct
 message-emitter call-site matches respectively; those raw counts include
 non-translatable branches and omit other output paths, so they are not a
 coverage denominator. The eligible pin-specific message inventory remains open.
+For a bounded check, set `I18N_GAMEPLAY_SOURCE_DIR` to an extracted engine
+source directory and run `npm test -- i18n-replay-audit`. Nine core combat
+and travel files contain 157/157 translated literal messages in Stable and
+164/164 in Trunk after excluding diagnostics and format strings. Set
+`I18N_GAMEPLAY_MISSES_OUT` to export misses with their source filenames.
 Source review of both pins also added look-around pickup variants, self-target
 and fizzle confirmations, and skill help; Trunk additionally has a distinct
 base-skill target prompt. The new variants have unit coverage for the control
