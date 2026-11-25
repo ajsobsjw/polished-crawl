@@ -18,7 +18,7 @@
  * message in, rows out, so a recorded session pins it.
  */
 import { hasStatus, indexToLetter, type PlayerState, type ServerOptions } from '@orbrun/webtiles'
-import { isZh, t, tItem } from '../i18n'
+import { isZh, t, tItem, translatePlaceValue } from '../i18n'
 import { translatePlayerTitle } from '../i18n/char-overview'
 import { translateStatusLight, translateStatusTooltip } from '../i18n/status'
 import { STAT_WIDTH } from './console'
@@ -326,11 +326,13 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     compact ? [cap('XL:'), { text: ` ${p.xl} ` }, { text: `${p.progress}%`, title: 'Next' }] : [cap('XL:'), { text: ` ${p.xl} ` }, cap('Next:'), { text: ` ${p.progress}%` }],
     noiseRow(p, prev, next, split, compact),
   ]
+  const rawPlace = p.place + (p.depth ? ':' + p.depth : '')
+  const placeName = isZh() ? translatePlaceValue(rawPlace) : rawPlace
   const right: Row[] = [
     [capShort(compact, 'Str:', 'St:'), { text: ' ' }, stat(p, opts, 'str')],
     [capShort(compact, 'Int:', 'In:'), { text: ' ' }, stat(p, opts, 'int')],
     [capShort(compact, 'Dex:', 'Dx:'), { text: ' ' }, stat(p, opts, 'dex')],
-    [capShort(compact, 'Place:', '@:'), { text: ' ' + p.place + (p.depth ? ':' + p.depth : '') }],
+    [capShort(compact, 'Place:', '@:'), { text: ' ' + placeName }],
     [capShort(compact, showTime ? 'Time:' : 'Turn:', 'T:'), { text: ' ' + time }],
   ]
   // game.html: Doom sits 2.2em after Str, Contam 1.1em after Int
@@ -364,7 +366,8 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   // weapon, off-hand weapon (Coglins), quiver
   const weapon: Row = [cap(indexToLetter(p.weapon_index) + ')'), { text: ' ' }, wieldedWeapon(p, false)]
   const offhand: Row | null = p.offhand_weapon ? [cap(indexToLetter(p.offhand_index) + ')'), { text: ' ' }, wieldedWeapon(p, true)] : null
-  const quiver = fromFormatted(quiverLine(p.quiver_desc))
+  const quiver = fromFormatted(quiverLine(p.quiver_desc)).map(span =>
+    isZh() && span.text === 'Nothing quivered' ? { ...span, text: '未装填弹药' } : span)
 
   // status lights: only entries with a light, in the server's colour and order, wrapped
   const lights: Row = []
@@ -387,7 +390,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     const attributes = join(right.slice(0, 3).map(r => short(r.slice(0, 3))))
     const combat = join([defences, attributes], '  ')
     rows.push(...(rowLength(combat) <= width ? [combat] : [defences, attributes]))
-    const place = join([left[3], [{ text: '@', fg: CAPTION }, { text: p.place + (p.depth ? ':' + p.depth : '') }]])
+    const place = join([left[3], [{ text: '@', fg: CAPTION }, { text: placeName }]])
     const indicators = join([
       [cap('T:'), { text: clock }],
       noiseRow(p, prev, next, CORNER_NOISE, true),

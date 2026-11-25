@@ -33,6 +33,11 @@ export function displayMessageLine(text: string): string {
   if (floorList !== null) return floorList
   const plain = stripDcss(text)
   const parts = text.split(/(<\/?(?:bg:)?[a-z]+>)/i)
+  if (plain.trim() === 'Press ? for a list of commands and other information.' && parts.includes('?')) {
+    return parts.map((part, i) => i % 2 ? part : part
+      .replace('Press ', '按 ')
+      .replace(' for a list of commands and other information.', ' 查看指令列表及其他信息。')).join('')
+  }
   if (plain.trim() === 't - Shout!  Anything else - Cancel.') {
     return parts.map((part, i) => i % 2 ? part : part.replace('t - Shout!', 't - 大喊！').replace('Anything else - Cancel.', '其他键 - 取消。')).join('')
   }

@@ -5,7 +5,7 @@ import { Render2d } from '@orbrun/render-2d'
 import { monsterGroups } from '@orbrun/scene-webtiles'
 import type { Gamedata } from '@orbrun/gamedata'
 import { h, clear, escapeHtml, replace, snapToPixels } from './dom'
-import { t } from './i18n'
+import { isZh, t } from './i18n'
 import { visibleItemName } from './i18n/game-display'
 import { shellText } from './i18n/shell'
 import { commandTileId, tileCanvas } from './overlays'
@@ -220,7 +220,10 @@ export class Hud {
   private portraitPre: unknown[] | undefined
   /** consumables action panel (action_panel.js): inventory items with action_panel_order >= 0, in the strip along the top between the stats pane and the minimap (grid/panel.ts) */
   private actionPanel = h('div', { class: 'action-panel' })
-  private minimapButton = h('button', { class: 'minimap-button', type: 'button', 'aria-label': 'Dungeon minimap, open level map', title: 'Open level map (X). Hold the right mouse button to look around.' })
+  private minimapButton = h('button', { class: 'minimap-button', type: 'button',
+    'aria-label': isZh() ? '地牢小地图，打开本层地图' : 'Dungeon minimap, open level map',
+    title: isZh() ? '打开本层地图（X）。按住鼠标右键查看周围。' : 'Open level map (X). Hold the right mouse button to look around.',
+  })
   private minimapWindow = h('span', { class: 'minimap-window' })
   private inspectPointer: number | null = null
   private minimapCanvas = h('canvas', { class: 'minimap' })

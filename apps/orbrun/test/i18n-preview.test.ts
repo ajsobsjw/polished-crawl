@@ -128,6 +128,8 @@ describe('Chinese preview', () => {
     const text = crtPlainText(display)
     expect(text).toMatch(/a - \p{Script=Han}+.*f \+ \p{Script=Han}+/u)
     expect(rowLength([{ text: text.slice(0, text.indexOf('f +')) }])).toBe(keys[1].col)
+    const help = 'Skills enhanced by Heroism and cross-training are in <span class="fg2">green</span>. Skills reduced by jademantle form are in <span class="fg5">magenta</span>.'
+    expect(crtPlainText(skillLine(help, []))).toBe('受英雄气概、交叉训练增强的技能以绿色显示。受翡翠披甲形态削弱的技能以品红色显示。')
     expect(promptText('Really attack? (y/N)')).toBe('确定要攻击吗？ (y/N)')
     expect(promptText('Really target yourself? (y/N)')).toBe('确定要以自己为目标吗？ (y/N)')
     expect(promptText('Press: ? - help, v - describe, . - travel, g - get item')).toBe('按键：? - 帮助，v - 描述，. - 前往，g - 拾取物品')

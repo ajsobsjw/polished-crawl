@@ -652,7 +652,7 @@ export function translateAimLine(plain: string): string | null {
 }
 
 /** "Dungeon:1" → "地牢:1"; numbers and already-Chinese values pass through. */
-function translatePlaceValue(tail: string): string {
+export function translatePlaceValue(tail: string): string {
   if (!matcher) return tail
   const m = /^([A-Za-z][A-Za-z' -]*?)((?::\d+)+)?$/.exec(tail.trim())
   if (!m) return tail
@@ -691,6 +691,11 @@ function splitSentences(text: string): string[] {
 /** One attempt, no cache: used for a whole line and for each of its sentences. */
 function translateOne(text: string): string | null {
   const line = text.trim()
+  const seed = /^Game seed: (\d+)(?: \((custom seed|classic levelgen)\))?$/.exec(line)
+  if (seed) {
+    const mode = seed[2] === 'custom seed' ? '（自定义种子）' : seed[2] === 'classic levelgen' ? '（经典地图生成）' : ''
+    return `游戏种子：${seed[1]}${mode}`
+  }
   const exact = explorationCopy.get(line)
   if (exact) return exact
   if (line === 'Your wave of flame reaches its maximum intensity and dissipates.') return '你的火焰波达到最强后消散了。'

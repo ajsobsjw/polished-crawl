@@ -33,6 +33,33 @@ const help = new Map([
   ['Press the letter of a skill to cycle between disabled (-), enabled (+) and focused (*). Focused skills train twice as fast relative to others.', '按对应的字母在停用（-）、启用（+）和专注（*）之间切换。专注技能的训练速度是其他技能的两倍。'],
 ])
 
+const skillModifiers = new Map([
+  ['Heroism', '英雄气概'], ['cross-training', '交叉训练'],
+  ["the Hermit's pendant", '隐士吊坠'], ['wildshape', '野性变形'],
+  ["the Charlatan's Orb", '江湖骗子的宝珠'], ['scribal knowledge', '抄写员的知识'],
+  ['jademantle form', '翡翠披甲形态'], ["Ashenzari's anger", '艾申札利的怒火'],
+  ['the Bane of the Dilettante', '浅尝者之灾'],
+])
+
+function translateHelp(text: string): string {
+  const exact = help.get(text)
+  if (exact) return exact
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z])/)
+  const translated = sentences.map(sentence => {
+    const modified = /^Skills (enhanced|reduced) by (.+) are in (green|magenta)\.$/.exec(sentence)
+    if (!modified) return help.get(sentence) ?? t(sentence)
+    const causes = modified[2].split(/,\s*(?:and\s+)?|\s+and\s+/).map(cause => {
+      if (skillModifiers.has(cause)) return skillModifiers.get(cause)!
+      const god = /^(.+?)(?:'s|') power$/.exec(cause)
+      const name = god && t(god[1])
+      return name && name !== god[1] ? `${name}的神力` : cause
+    })
+    if (!causes.every(cause => !/[A-Za-z]/.test(cause))) return sentence
+    return `受${causes.join('、')}${modified[1] === 'enhanced' ? '增强的技能以绿色' : '削弱的技能以品红色'}显示。`
+  })
+  return translated.every((sentence, i) => sentence !== sentences[i]) ? translated.join('') : t(text)
+}
+
 const fit = (zh: string, width: number): string | null => {
   const padding = width - rowLength([{ text: zh }])
   return padding < 0 ? null : zh + ' '.repeat(padding)
@@ -77,7 +104,7 @@ export function skillLine(html: string, keys: CrtHotkey[]): string {
       return fit(zh, full.length) ?? (keys.length === 1 && offset + full.length === run.length ? zh + gap : full)
     })).join('')
   const text = plain.trim()
-  const zh = help.get(text) ?? t(text)
+  const zh = translateHelp(text)
   if (zh === text) return html
   // These explanatory lines have no controls. Use the line's leading colour
   // if the source puts a separately coloured word in the middle of a sentence.
