@@ -84,29 +84,45 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports both name and prose hits for 
 it.skipIf(!process.env.I18N_SOURCE_DIR)('checks names and prose against a pinned engine description catalogue', async () => {
   await setLang('zh')
   const misses: string[] = []
+  const renderedFallbacks: string[] = []
   for (const kind of ['gods', 'items', 'unrand', 'spells'] as const) {
     const source = readFileSync(join(process.env.I18N_SOURCE_DIR!, `${kind}.txt`), 'utf8').replace(/^\uFEFF/, '')
     const entries = source.split(/^%%%%[^\S\n]*$/m).slice(1).flatMap(block => {
       // Historical descriptions are kept in the upstream text files even for
       // removed objects. Report live catalogue entries separately from them.
       if (/^\s*# TAG_MAJOR_VERSION == 34/.test(block)) return []
-      const [key, ...lines] = block.split(/\r?\n/).filter(line => line.trim() && !line.startsWith('#'))
-      return key ? [{ key, body: lines.join('\n') }] : []
+      const [key, ...lines] = block.trim().split(/\r?\n/).filter(line => !line.startsWith('#'))
+      return key ? [{ key, body: lines.join('\n').trim() }] : []
     })
     let hits = 0
+    let multi = 0
     for (const { key, body: rawBody } of entries) {
       // Compile-time references are resolved by Crawl before sending a page.
       // Give the adapter a visible paragraph in that case, not a pseudo-tag.
-      const body = /^<[^<>]+>$/.test(rawBody.trim()) ? 'English description resolved by the engine.' : rawBody
+      const scripted = rawBody.includes('{{')
+      const body = scripted || /^<[^<>]+>$/.test(rawBody) ? 'English description resolved by the engine.' : rawBody
       const section = kind === 'gods' ? / (powers|wrath|extra)$/.exec(key)?.[1] as 'powers' | 'wrath' | 'extra' | undefined : undefined
       const name = section ? key.slice(0, -section.length - 1) : key.replace(/ spell$/, '')
       const item = kind === 'items' || kind === 'unrand'
       const title = item ? visibleItemName(name) : tTitle(name)
       const prose = kind === 'gods' ? godProse(name, section ?? 'description', body) : describeDisplay(item ? 'describe-item' : 'describe-spell', name, body).body
       if (han.test(title) && han.test(prose)) hits++
+      else if (item && scripted && han.test(title) && prose === body) renderedFallbacks.push(`${kind}: ${key}`)
       else misses.push(`${kind}: ${key} (${!han.test(title) ? 'name' : 'prose'})`)
+      expect(prose, key).not.toContain('{{')
+      if (kind === 'spells') {
+        const paragraphs = body.split(/\n[ \t]*\n/)
+        if (paragraphs.length > 1) {
+          multi++
+          const shown = describeDisplay('describe-spell', name, `${body}\nLevel: 3        School: Fire        Fail: 22%`).body
+          for (const paragraph of paragraphs) expect(shown, key).not.toContain(paragraph)
+          expect(shown, key).toContain('失败率：22%')
+        }
+      }
     }
     console.info(`${kind}: ${hits}/${entries.length} name and prose hits`)
+    if (kind === 'spells') console.info(`Spell pages checked for duplicate multi-paragraph prose: ${multi}`)
   }
+  console.info('Scripted item prose left to the engine (not counted as translated):', renderedFallbacks)
   expect(misses).toEqual([])
 })

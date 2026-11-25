@@ -1471,6 +1471,7 @@ function localizeMoreRun(text: string): string {
 }
 
 function shopKind(kind: string): string {
+  if (kind === 'Tiny Tomes') return '小小书坊'
   const kinds: Record<string, string> = { 'General Store': '杂货店', Weapon: '武器店', Armour: '护甲店', Jewellery: '首饰店', Wand: '魔杖店', Book: '书店', Food: '食品店', 'Removed Food': '食品店', Potion: '药水店', Scroll: '卷轴店', 'Magic Scroll': '卷轴店', 'Antique Weapon': '古董武器店', 'Antique Armour': '古董护甲店', 'Assorted Antiques': '古董杂货店', Distillery: '药水店', Gadget: '道具店' }
   return kinds[kind] ?? kinds[kind.replace(/ (?:Shoppe|Boutique|Emporium|Shop)$/, '')] ?? t(kind)
 }

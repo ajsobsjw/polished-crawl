@@ -2073,7 +2073,7 @@ export class Overlays {
         // official: desc.desc is the text; the template's action shows when can_mem
         const display = describeDisplay(p.type, str('title'), str('desc') || str('body'))
         header(display.title, d.tile as TileRef | undefined)
-        el.append(h('div', { class: 'body', html: spellDescHtml(display.body) }))
+        el.append(h('div', { class: isZh() ? 'body localized-describe' : 'body', html: spellDescHtml(display.body) }))
         if (d.can_mem) actions('(M)emorise this spell.')
         break
       }

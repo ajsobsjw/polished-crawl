@@ -27,6 +27,16 @@ const missingReferences: ReadonlyMap<string, string> = new Map([
 // for the eel's species-dependent anatomy and fall back to rendered server
 // prose for templates that do not yet have a client-safe translation.
 const eelDescription = '一块奇异的海化石，装饰着鲍鱼壳和珍珠。佩戴后会化出一对扭动的电鳗。攻击敌人时，电鳗有时会释放电弧，击中相连的目标。佩戴者的生命值降至危险水平时，电鳗会放出更强的电击。'
+const bookDescriptions = new Map([
+  ['book of the grave', '一本厚重的死灵法术书。触碰它的人往往会感到莫名不安，仿佛书页之间埋藏着什么不洁之物。'],
+  ['book of spontaneous combustion', '一本厚重的巨著。书写用的墨水极易燃烧，连翻开书页都得小心；其中记载的咒语威力不容小觑。'],
+  ['book of the wilderness', '这本书记载着从远方蛮荒之地搜集来的知识，可召唤那里的生物为读者效力。'],
+])
+const bookDetails: Array<[RegExp, string]> = [
+  [/smells? faintly of (?:dirt|earth) and decay/i, '它的羊皮纸隐约散发出泥土和腐朽的气味。'],
+  [/smell(?:s|ing)? (?:faintly of|of) sulphur|faint smell of sulphur/i, '它干燥的书页散发着淡淡的硫磺味。'],
+  [/smells distressingly musty\./i, '它有股难闻的霉味。'],
+]
 
 export function loadDescript(): Promise<void> {
   if (dict) return Promise.resolve()
@@ -147,13 +157,25 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   const out = paras.slice()
   let changed = false
   const kinds = TYPE_KINDS[type ?? '']
-  let prose = title ? findProse(describeName(title), kinds) : null
+  const name = describeName(title)
+  let prose = title ? findProse(name, kinds) : null
+  const book = type === 'describe-item' && bookDescriptions.get(name)
+  if (book) prose = book + (bookDetails.find(([pattern]) => pattern.test(plainOf(paras[idx])))?.[1] ?? '')
   // Pages without a usable title (describe-god carries the name only in the
   // body) still match by their opening paragraph, which is the database text.
   if (!prose && (!type || type === 'describe-god') && proseMap) {
     prose = proseMap.get(plainOf(paras[idx])) ?? null
   }
   if (prose) {
+    if (type === 'describe-spell') {
+      // The player panel appends its stats after the entire database entry,
+      // which can contain several paragraphs (Dragon Veins, for example).
+      const stats = /\n+(?=[ \t]*Level: \d+[ \t]+Schools?:)/.exec(body)
+      if (stats) {
+        const tail = body.slice(stats.index + stats[0].length)
+        return prose + '\n\n' + localizeSpellQuotes(tail)
+      }
+    }
     // Keep the spellset slot marker (it is replaced by the real list later).
     const slot = /(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(paras[idx])?.[0] ?? ''
     out[idx] = prose + slot
@@ -165,6 +187,11 @@ export function zhDescribe(title: string, body: string, type?: string): string |
     for (let i = 0; i < out.length; i++) {
       if (i === idx && prose) continue
       const plain = plainOf(out[i])
+      const scent = book && bookDetails.find(([pattern]) => pattern.test(plain))
+      if (scent) {
+        out[i] = scent[1] + (/(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(out[i])?.[0] ?? '')
+        continue
+      }
       if (plain.length < 20) continue
       const pair = proseMap.get(plain)
       if (pair) {
@@ -175,4 +202,12 @@ export function zhDescribe(title: string, body: string, type?: string): string |
     }
   }
   return changed ? out.join('\n\n') : null
+}
+
+function localizeSpellQuotes(tail: string): string {
+  return tail.replace(/(\n_{5,}\s*)(<darkgrey>)([\s\S]*?)(<\/darkgrey>\s*)$/i,
+    (all, rule, open, quote, close) => {
+      const translated = lookupProse(quote)
+      return translated ? rule + open + translated + close : all
+    })
 }

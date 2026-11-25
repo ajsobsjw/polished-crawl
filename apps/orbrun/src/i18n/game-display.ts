@@ -200,5 +200,5 @@ export function describeDisplay(type: string, title: string, body: string) {
   }
   const zh = type === 'describe-item' ? visibleItemName(plain) : tTitle(plain)
   return { title: formattedLabel(title, () => zh, plain),
-    body: translateBody(zhDescribe(plain, body, type) ?? body) }
+    body: translateBody(zhDescribe(plain, body, type) ?? body, type === 'describe-spell') }
 }

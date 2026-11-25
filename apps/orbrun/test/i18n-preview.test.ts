@@ -12,6 +12,47 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('replaces all Dragon Veins prose but keeps the runtime stats and coloured failure rate', async () => {
+    const body = 'Allows the caster to tap into ley lines.\n\nFire (West): Prioritises enemies with the least health.\n\nYou may channel from up to two of these dragon veins before the spell expires.\nLevel: 3        Schools: Fire/Ice/Earth/Air        Fail: 22% <darkgrey>(40%)</darkgrey>\n\nDamage: 3d(4/4/4/2) [Fire/Ice/Earth/Air] (max 3d(15/15/13/11)\n[Fire/Ice/Earth/Air])\nDefences: AC\nResists: None\nChance to defeat your Will: 42%'
+    await setLang('zh')
+    const shown = describeDisplay('describe-spell', 'Dragon Veins', body).body
+    expect(shown.match(/火（西）/g)).toHaveLength(1)
+    expect(shown).not.toMatch(/Prioritises|You may channel|Fire\/Ice|Defences|Resists/)
+    expect(shown).toContain('失败率：22% <darkgrey>(40%)</darkgrey>')
+    expect(shown).toContain('3d(4/4/4/2) [火/冰/土/气] (最高 3d(15/15/13/11) [火/冰/土/气])')
+    expect(shown).toContain('击破你意志的几率：42%')
+    await setLang('en')
+    expect(describeDisplay('describe-spell', 'Dragon Veins', body).body).toBe(body)
+  })
+
+  it('localizes generated book names consistently without consuming prices, shortcuts or owners', async () => {
+    await setLang('zh')
+    const titles = ['the Atlas of Thermatology', 'the Catalogue of the Nimbus', 'Continuing Wizardry', 'the Elucidation of Lost Power', 'the Elucidation of Spellcasting', 'the Encyclopedia of Execration', "Sif Muna's Encyclopedia of United Wildfire", 'the Textbook on Air']
+    for (const name of titles) {
+      const row = menuLabel(`<red>b - </red><lightgrey>361 gold  ${name}</lightgrey>`, '', 'shop')
+      const detail = describeDisplay('describe-item', `b - ${name}`, '').title
+      expect(row).toContain(`<red>b - </red><lightgrey>361 金币  ${detail.slice(4)}</lightgrey>`)
+      expect(detail).toMatch(/《[^》]+》/)
+    }
+    expect(menuLabel("200 gold Eroth's Atlas of Thermatology", '', 'shop')).toBe('200 金币 Eroth的《热能魔法图谱》')
+    expect(menuLabel("200 gold Boris' Atlas of Thermatology", '', 'shop')).toBe('200 金币 Boris的《热能魔法图谱》')
+  })
+
+  it('keeps engine-selected book scent and spell lists and localizes live spell effect rows', async () => {
+    await setLang('zh')
+    const title = 'the book of the wilderness'
+    const body = 'A book holding lore ripped from distant and untamed lands.'
+    const book = describeDisplay('describe-item', title, `${body}\n\nIt smells distressingly musty.\n\nSPELLSET_PLACEHOLDER`).body
+    expect(book).toContain('它有股难闻的霉味。')
+    expect(book).toContain('SPELLSET_PLACEHOLDER')
+    expect(book).not.toContain('musty')
+    expect(describeDisplay('describe-item', title, body).body).not.toContain('霉味')
+    const spell = describeDisplay('describe-spell', 'Blink', 'It moves you.\nLevel: 2        School: Translocation\n\nCooldown: 5 turns (max power: 3)\nDefences : AC (50%), EV\nResists : rC (50%), rElec\nAccuracy: <yellow>+++</yellow>').body
+    expect(spell).toContain('冷却：5 回合 (最大威力时： 3)')
+    expect(spell).toContain('防御：护甲 (50%), 闪避')
+    expect(spell).toContain('抗性：寒抗 (50%), 电抗')
+    expect(spell).toContain('命中：<yellow>+++</yellow>')
+  })
   it('localizes a quiver menu without changing keys, counts or colour markup', async () => {
     await setLang('zh')
     expect(menuTitle('Quiver which action? ([<w>-</w>] to clear)', 'actions')).toBe('要预备哪个动作？ ([<w>-</w>] 清除)')

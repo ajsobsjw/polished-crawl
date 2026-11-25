@@ -12,6 +12,7 @@
 
 import type { Matcher } from './translate'
 import { featureName } from './names-zh'
+import { bookName } from './book-names'
 
 const ARTICLES = /^(?:a|an|the)\s+/i
 const HOTKEY_PREFIX = /^(\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+)/
@@ -390,6 +391,8 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     // Single-word proper nouns often exist only in lower case ("fireball").
     ?? (bare.includes(' ') ? undefined : m.exact.get(bare.toLowerCase()))
   if (direct) return prefix + hotkey + direct
+  const book = bookName(bare, name => m.exact.get(name))
+  if (book) return prefix + hotkey + book
 
   // Shop rows put the price first: "202 gold a runed buckler". Handled before
   // splitItem, whose quantity rule would otherwise eat the number.

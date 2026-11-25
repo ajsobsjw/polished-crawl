@@ -319,7 +319,7 @@ const DESCRIBE_LABELS: Record<string, string> = {
 const COMPUTED_START = /^\s*(?:<[^>]+>)*(?:Melds:|Mutations Suppressed:|Your (?:\(base\) )?skill:)/
 
 /** Translate the property/value rows and stray sentences of a describe body. */
-export function translateBody(body: string): string {
+export function translateBody(body: string, spell = false): string {
   if (!isZh() || !body) return body
   body = body.split(/(\n[ \t]*\n)/).map((block, i) => {
     if (i % 2) return block
@@ -347,6 +347,16 @@ export function translateBody(body: string): string {
   const lines: string[] = []
   for (let i = 0; i < raw.length; i++) {
     const line = raw[i]
+    if (spell && /^\s*(?:Miscasting this spell|With your current stats and equipment, training|Damage\s*:)/.test(stripTags(line))) {
+      let value = line
+      while (i + 1 < raw.length && raw[i + 1].trim() && !LABEL_ROW.test(raw[i + 1]) &&
+        (/^\s*\[(?:Fire|Ice|Earth|Air)(?:\/(?:Fire|Ice|Earth|Air))+\]/.test(raw[i + 1]) ||
+          (!/[.!?]\s*$/.test(stripTags(value)) && /^\s*[a-z]/.test(raw[i + 1])))) {
+        value += ' ' + raw[++i].trim()
+      }
+      lines.push(value)
+      continue
+    }
     const label = LABEL_ROW.exec(line)
     if (label && !COMPUTED_START.test(line) && i + 1 < raw.length) {
       let value = line
@@ -393,9 +403,24 @@ export function translateBody(body: string): string {
     }
     if (plain === 'This armour is completely useless to you: that is too small for you to equip!')
       return keepColor('这件护甲对你毫无用处：你体型太大，穿不上它！')
-    const fullSpellMeta = /^Level:\s*(\d+)\s+Schools?:\s*(.+?)\s+Fail:\s*(\d+)%$/.exec(plain)
-    if (fullSpellMeta) return keepColor(`等级：${fullSpellMeta[1]}  学派：${spellSchools(fullSpellMeta[2])}  失败率：${fullSpellMeta[3]}%`)
+    const fullSpellMeta = /^Level:\s*(\d+)\s+Schools?:\s*([^:]+?)(?:\s+Fail:\s*.+)?$/.exec(plain)
+    if (fullSpellMeta) {
+      const failure = /\bFail:\s*(.*)$/.exec(line)?.[1]
+      return `等级：${fullSpellMeta[1]}  学派：${spellSchools(fullSpellMeta[2])}${failure ? `  失败率：${failure}` : ''}`
+    }
     const labelValue = /^([^:]{1,40}):\s*(.*)$/.exec(plain)
+    if (spell && labelValue) {
+      const label = labelValue[1].trimEnd()
+      const value = /^\s*[^:<]+:\s*(.*)$/.exec(line)?.[1]
+      const row = (title: string, translate: (value: string) => string) => value === undefined
+        ? keepColor(`${title}：${translate(labelValue[2])}`) : `${title}：${translate(value)}`
+      if (label === 'Damage') return row('伤害', spellDamage)
+      if (/^(?:Defences?|Resists?|Resistances)$/.test(label)) {
+        return row(label.startsWith('Defence') ? '防御' : '抗性', spellDefence)
+      }
+      const field = SPELL_STATS[label]
+      if (field) return row(field, spellStat)
+    }
     if (labelValue && DESCRIBE_LABELS[labelValue[1]]) {
       const label = DESCRIBE_LABELS[labelValue[1]]
       const value = labelValue[2]
@@ -460,6 +485,32 @@ export function translateBody(body: string): string {
   }).join('\n')
 }
 
+const SPELL_ELEMENTS: Record<string, string> = { Fire: '火', Ice: '冰', Earth: '土', Air: '气' }
+const SPELL_STATS: Record<string, string> = {
+  Accuracy: '命中', Cooldown: '冷却', 'Charge time': '蓄力时间', 'Max HP loss': '生命上限损失',
+  'Bonus AC': '额外护甲', 'Self drain': '自身衰弱', Power: '威力', Range: '射程',
+}
+function spellStat(value: string): string {
+  return value.replaceAll('max power:', '最大威力时：').replace(/\bturns?\b/g, '回合').replaceAll('N/A', '无')
+}
+function spellDamage(value: string): string {
+  return value.replace(/\[(?:(?:Fire|Ice|Earth|Air)\/)+(?:Fire|Ice|Earth|Air)\]/g,
+    list => list.replace(/\w+/g, word => SPELL_ELEMENTS[word]))
+    .replace(/\bmax\b/g, '最高').replace(/\bcollision\b/g, '撞击').replace(/\bspace\b/g, '格')
+    .replace(/\/arc\b/g, '/电弧').replace(/\bdeath\b/g, '即死')
+}
+
+function spellDefence(value: string): string {
+  const labels: Record<string, string> = {
+    AC: '护甲', EV: '闪避', SH: '格挡', Will: '意志', None: '无', Varies: '视情况而定',
+    rF: '火抗', rC: '寒抗', rElec: '电抗', rPois: '毒抗', rNeg: '负能量抗性', rCorr: '抗腐蚀', rSteam: '蒸汽抗性',
+    Flying: '飞行', gelatinous: '胶质', insubstantial: '无实体',
+  }
+  return value.replace(/\b\w+\b/g, word => Object.hasOwn(labels, word) ? labels[word] : word)
+    .replaceAll('for icy explosions', '冰爆时').replaceAll('explosion only', '仅爆炸').replaceAll('main blast only', '仅主爆炸')
+    .replaceAll('one beam each', '各对应一道射线')
+}
+
 function translateWeaponCategory(text: string): string | null {
   const match = /^This weapon falls into the [‘’'"](.+?)[‘’'"] category\.\s*(.*)$/.exec(text)
   if (!match) return null
@@ -521,6 +572,24 @@ function translateSpellNoEffect(plain: string): string | null {
 
 function translateSpellDetail(line: string): string | null {
   const plain = stripTags(line).trim()
+  const will = /^Chance to defeat your Will: (\d+)%$/.exec(plain)
+  if (will) return `击破你意志的几率：${will[1]}%`
+  const charges = /^You have harvested enough death to cast this spell (\d+) times?\. \(Maximum of (\d+)\.\)$/.exec(plain)
+  if (charges) return `你收集的死亡之力足以施放此法术 ${charges[1]} 次（上限 ${charges[2]} 次）。`
+  const servitor = /^Your servitor casts (.+)\.$/.exec(plain)
+  if (servitor) return `你的法术仆从会施放${t(servitor[1])}。`
+  const battlesphere = /^Your battlesphere fires when you cast (.+)\.$/.exec(plain)
+  if (battlesphere) return `施放${battlesphere[1].split(/, (?:or )?| or /).map(name => t(name)).join('、')}时，你的战斗法球会发射。`
+  const tailored: Record<string, string> = {
+    'Your battlesphere is not activated by any of your spells.': '你掌握的法术都无法触发战斗法球。',
+    'Your servitor is unable to mimic any of your spells.': '你的法术仆从无法模仿你掌握的任何法术。',
+    'Your servitor can be imbued with this spell.': '可以将此法术灌注给你的法术仆从。',
+    'Your servitor could be imbued with this spell if your spell success rate were higher.': '提高此法术的施放成功率后，即可将它灌注给法术仆从。',
+    'This inflicts up to 40% magical contamination when cast by you.': '你施放此法术时，最多产生 40% 的魔法污染。',
+    'This spell is empowered while you are enkindled.': '处于燃魔状态时，此法术会得到强化。',
+    'You cannot be affected by this spell right now.': '你目前不会受到此法术影响。',
+  }
+  if (Object.hasOwn(tailored, plain)) return tailored[plain]
   const noEffect = translateSpellNoEffect(plain)
   if (noEffect) return noEffect
   if (/^You (?:aren't|are not) experienced enough to cast this spell\.$/.test(plain)) {
@@ -535,10 +604,10 @@ function translateSpellDetail(line: string): string | null {
     const skill = spellTrainingSkill(training[1]) ?? t(training[1])
     if (skill !== training[1]) return `以你当前的属性和装备，把${skill}训练到 ${training[2]} 可将失败率降到 ${training[3]}%。这大约需要 ${training[4]} 个等级。`
   }
-  const sustain = /^You can sustain at most (one|two|three|four|five|six|seven|eight|nine|ten|\d+) creatures? summoned by this spell\.$/i.exec(plain)
+  const sustain = /^You can sustain at most (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (creatures?|martyred shades?) summoned by this spell\.$/i.exec(plain)
   if (sustain) {
     const counts: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10' }
-    return `你最多只能维持 ${counts[sustain[1].toLowerCase()] ?? sustain[1]} 个由此法术召唤的生物。`
+    return `你最多只能维持 ${counts[sustain[1].toLowerCase()] ?? sustain[1]} 个由此法术召唤的${sustain[2].startsWith('martyred') ? '殉道幽影' : '生物'}。`
   }
   return null
 }

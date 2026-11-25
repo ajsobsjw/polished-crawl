@@ -379,6 +379,8 @@ test('install, save, close every page, resume and start another profile offline'
     await reopened.keyboard.press('a')
     const spellDetail = reopened.locator('.popup.type-describe-spell')
     await expect(spellDetail).toContainText(zh ? /目前看不到任何会受此法术影响的敌对目标/ : /This spell would have no effect right now/)
+    await expect(spellDetail.locator(zh ? '.localized-describe' : '.body')).toContainText(zh ? /等级[：:]\s*1.*学派/s : /Level:\s*1.*School/s)
+    await expect(spellDetail).toContainText(zh ? '伤害：' : 'Damage:')
     await reopened.keyboard.press('Escape')
     await expect(spellDetail).toBeHidden()
     await reopened.keyboard.press('Escape')
