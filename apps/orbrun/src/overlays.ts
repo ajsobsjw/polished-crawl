@@ -29,7 +29,7 @@ import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
-import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godLine, godProse, godServiceFee, menuLabel, menuTitle, newgameTitle } from './i18n/game-display'
+import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godHeading, godLine, godProse, godServiceFee, menuLabel, menuTitle, newgameTitle } from './i18n/game-display'
 import { actionCopy, shellText } from './i18n/shell'
 import { controlText } from './i18n/controls'
 import { spellSchools } from './i18n/titles'
@@ -263,14 +263,15 @@ function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
   const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
   const prose = (key: 'description' | 'powers' | 'wrath' | 'extra') => godProse(str('name'), key, str(key))
   const colour = typeof d.colour === 'number' ? (d.colour as number) : 7
-  const body = h('div', { class: 'body' })
+  const bodyClass = isZh() ? 'body localized-describe' : 'body'
+  const body = h('div', { class: bodyClass })
   const tbl = (txt: string) => h('div', { class: 'tbl', html: formattedStringToHtml(txt) })
   if (pane === 1) {
     body.append(h('div', { html: fmtBody(prose('powers')) }))
     if (str('info_table')) body.append(tbl(str('info_table')))
     return body
   }
-  if (pane === 2) return h('div', { class: 'body', html: fmtBody(prose('wrath')) })
+  if (pane === 2) return h('div', { class: bodyClass, html: fmtBody(prose('wrath')) })
   if (pane === 3) {
     body.append(tbl(prose('extra')))
     return body
@@ -288,9 +289,11 @@ function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
   // the server's list arrives as a block of lines; the official client drops its
   // heading and its trailing blank, then splits each line into the power and its cost
   for (const line of str('powers_list').split('\n').slice(3, -1)) {
-    const m = /^(<[a-z]*>)?(.*\.) *(\(.*\))?$/.exec(line)
-    if (!m) continue
-    powers.append(h('div', { class: 'power fg' + (m[1] === '<darkgrey>' ? 8 : colour) }, h('div', null, godLine(m[2])), h('div', null, godCost(m[3] || ''))))
+    const text = formattedStringToText(line).trim()
+    if (!text) continue
+    const cost = /(?<=\.)\s+(\([^()]*\))$/.exec(text)
+    const effect = cost && !/^\([+-]/.test(cost[1]) ? text.slice(0, cost.index) : text
+    powers.append(h('div', { class: 'power fg' + (line.startsWith('<darkgrey>') ? 8 : colour) }, h('div', null, godLine(effect)), h('div', null, effect === text ? '' : godCost(cost![1]))))
   }
   body.append(powers)
   return body
@@ -2102,7 +2105,7 @@ export class Overlays {
       case 'describe-god': {
         // a god comes with its own tile and is named by `name` in its colour; a monster is
         // drawn from its foreground tile id (and doll or mcache parts) and named by `title`
-        if (p.type === 'describe-god') header(formattedLabel(str('name') || str('title')), d.tile as TileRef | undefined, typeof d.colour === 'number' ? (d.colour as number) : undefined)
+        if (p.type === 'describe-god') header(godHeading(str('name') || str('title')), d.tile as TileRef | undefined, typeof d.colour === 'number' ? (d.colour as number) : undefined)
         const monster = p.type === 'describe-monster' ? describeDisplay(p.type, str('title'), str('body')) : null
         if (monster) header(monster.title, monsterTiles(gd, d))
         const pane = typeof p.state.pane === 'number' ? (p.state.pane as number) : 0

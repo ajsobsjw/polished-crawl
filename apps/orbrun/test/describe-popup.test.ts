@@ -53,7 +53,9 @@ describe('describe popup', () => {
     await setLang('zh')
     const { ov, st, host, sent } = setup()
     reduce(st, { msg: 'ui-push', type: 'describe-god', name: 'Okawaru', colour: 14,
-      description: 'English overview', powers: 'English powers', wrath: 'English wrath',
+      description: 'English overview',
+      powers: 'Followers of Okawaru will gain the ability to temporarily increase their skills in combat, and, much later, to deal much faster blows. Okawaru will eventually gift followers with ammunition, weapons and armour. The most favoured of Okawaru may challenge their foes to honourable single combat.',
+      wrath: "Okawaru's most vicious warriors are sent against rebellious servants. Novices find themselves swarmed by packs of ogres and gnolls, while champions are surrounded by titans and elvish blademasters.\n\nOkawaru's wrath lasts for a relatively long duration.",
       favour: 'Okawaru is pleased with you.', powers_list: 'a\nb\nc\n<darkgrey>Heroism. (1 Piety)\n' })
     ov.update(st)
     expect(host.querySelector('.header span')?.textContent).toMatch(/\p{Script=Han}/u)
@@ -198,5 +200,30 @@ describe('describe popup', () => {
     expect((popup.querySelectorAll('.god-powers .power')[1] as HTMLElement).className).toContain('fg8')
     expect((popup.querySelectorAll('.god-powers .power')[2] as HTMLElement).className).toContain('fg14')
     expect(popup.querySelector('.footer')?.textContent).toContain('Overview | Powers | Wrath')
+  })
+
+  it('renders the long Sif Muna heading and all granted powers with the original availability and cost', async () => {
+    await setLang('zh')
+    try {
+      const { ov, st, host } = setup(gd)
+      reduce(st, {
+        msg: 'ui-push', type: 'describe-god', name: 'Sif Muna the Loreminder', colour: 9,
+        description: 'Sif Muna the Loreminder is a contemplative but powerful deity.',
+        favour: 'Sif Muna is neutral towards you.',
+        powers_list: '<lightgrey>\n\nGranted powers: (Cost)\n<darkgrey>You can call upon Sif Muna for magical energy.  (Piety-)\n<darkgrey>You can freely open your mind to new spells.  (Piety--)\n<darkgrey>You can call upon Sif Muna to cast any spell from your library.  (Piety---)\n',
+      })
+      ov.update(st)
+      expect(host.querySelector('.header span')?.textContent).toContain('学识之主')
+      expect(host.querySelector('.god-favour')?.textContent).toContain('对你持中立态度')
+      expect(host.querySelector('.desc')?.textContent).toMatch(/\p{Script=Han}/u)
+      const rows = [...host.querySelectorAll('.god-powers .fg8')]
+      expect(rows).toHaveLength(3)
+      expect(rows[0].textContent).toContain('祈求魔力')
+      expect(rows[1].textContent).toContain('遗忘法术')
+      expect(rows[2].textContent).toContain('法术库中的任意法术')
+      expect(rows[2].textContent).toContain('虔诚---')
+    } finally {
+      await setLang('en')
+    }
   })
 })

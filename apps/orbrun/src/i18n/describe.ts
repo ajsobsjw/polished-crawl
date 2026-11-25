@@ -7,6 +7,7 @@ import { getLang, setProseLookup } from './index'
 import { MANUAL_PROSE } from './manual-zh'
 import { EGO_PROSE, translateEgoProse } from './egos'
 import { previewDescriptions } from './preview-content'
+import { godKey } from './gods'
 
 type DescDict = Record<string, Record<string, string>> & {
   pairs?: Record<string, string>
@@ -127,9 +128,41 @@ function findProse(name: string, kinds?: string[], visited = new Set<string>()):
 /** Translate a complete server-provided god section by its database key. */
 export function translateGodSection(name: string, section: 'description' | 'powers' | 'wrath' | 'extra', text: string): string {
   if (getLang() !== 'zh' || !text) return text
-  const god = name.replace(/<[^>]*>/g, '').trim()
+  const god = godKey(name)
   const key = god + (section === 'description' ? '' : ` ${section}`)
-  return findProse(key, ['gods']) ?? text
+  const prose = findProse(key, ['gods'])
+  if (section === 'description') return prose ?? text
+  // The detailed panes can include live rules alongside database prose.
+  // Match the database paragraph(s) in place, keeping any additional text.
+  const paragraphs = text.split(/(\n[ \t]*\n)/)
+  const whole = lookupProse(text)
+  if (whole) return whole
+  return paragraphs.map((paragraph, i) => {
+    if (i % 2) return paragraph
+    const plain = plainOf(paragraph)
+    const variant = godSectionVariants[key]?.find(([start]) => plain.startsWith(start))
+    if (variant) return variant[1] || prose || paragraph
+    return lookupProse(paragraph) ?? paragraph
+  }).join('')
+}
+
+// Pinned engine paragraphs whose wording differs from the bundled prose pairs.
+// An empty override reuses the catalogue translation for punctuation-only changes.
+const godSectionVariants: Record<string, [string, string][]> = {
+  'Vehumet powers': [['Worshippers of Vehumet will quickly be able', '']],
+  'Ashenzari wrath': [['Those who abandon Ashenzari will immediately', '']],
+  'Beogh wrath': [['Blasphemers against the word of Beogh', '']],
+  'Sif Muna wrath': [["Those in Sif Muna's ill graces", '']],
+  'Trog wrath': [["Trog's wrath is incandescent.", '']],
+  'Ashenzari powers': [['Ashenzari exhorts followers to chain themselves', '阿申扎里劝信徒像自己一样戴上枷锁，定期以洞见和知识回报分担神圣诅咒的人。将装备通过仪式绑定在身上可提升特定技能，但这些装备无法正常附魔，只能摧毁后才能卸下。绑定的装备越多，阿申扎里就会揭示越多周围地牢的信息，最终让信徒看见隐形事物、保持头脑清醒，并抵御地牢中的邪恶力量。']],
+  'Fedhas powers': [['Plants and fungi will not attack', '植物与真菌不会主动攻击费达斯的信徒。信徒可以缓慢穿过它们，也能让投射物和法术穿过而不伤害它们。费达斯能暂时培育多种植物盟友，其强度和持续时间随祈祷技能提高。信徒可以培育荆棘丛和喷射菌，后者会发射伤害并迷惑活物的爆炸孢子。虔诚的信徒可以让坚实地形长满友方植物，还能召唤强大的喷酸植物。']],
+  'Gozag powers': [['For Gozag, both flesh and spirit', '戈扎格认为血肉和灵魂都不及财富，因此怪物死后会化为金币，附近的怪物可能因此分心。信徒可以购买短效祝福，也可以出资邀请商人到地牢开店。富有的信徒还能贿赂某个地牢分支的居民，让他们不再攻击自己，甚至倒戈相助。']],
+  'the Shining One powers': [['Followers of the Shining One are surrounded', '光辉之神的信徒身披光环，能看清敌人。击杀邪恶生物会获得力量，虔诚越高，生命力就越能得到保护。信徒能以神圣护盾防御、释放净化烈焰重创亵渎生物，并召唤强大的神圣盟友。虔诚的信徒可以请求祝福一件武器。光辉之神还会不时强化和保护信徒的盟友，偶尔亲自出手挽救信徒的性命。']],
+  'Gozag wrath': [['The first of Gozag\'s punishments is commercial:', '戈扎格先从生意上惩罚背叛者：所有通过神力开设的商店永久关门，并扣除前信徒一半的金币作为解约费。神怒未消时，背叛者有时会被金币的光芒迷惑，遭遇的敌人也可能获赠祝福来对付他们。']],
+  'Xom powers': [
+    ['To worship Xom is to live riskily.', '信仰佐姆意味着与危险为伴。心情好时，佐姆会赐下礼物；有时也会为了找乐子把信徒置于险境。能让佐姆觉得有趣当然更好，否则祂总能找到新的玩物。'],
+    ["Mortals who attract Xom's interest", '以虔诚引起佐姆兴趣的凡人会获得强大的混沌祝福，以独特方式提升战斗能力，好让佐姆看得尽兴。但引起祂的注意也意味着危险：受宠的信徒可能获赠好处，也可能被突然置于致命险境。活下来当然好，活不下来，佐姆总能找到新的玩物。'],
+  ],
 }
 
 // Which describe page type reads which database table first. Without this,

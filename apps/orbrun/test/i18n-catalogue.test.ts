@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import data from '../src/i18n/data/zh-descript.json'
 import mutations from '../src/i18n/data/zh-mutations.json'
 import { setLang, tTitle } from '../src/i18n'
-import { describeDisplay, godProse, visibleItemName } from '../src/i18n/game-display'
+import { describeDisplay, godHeading, godLine, godProse, visibleItemName } from '../src/i18n/game-display'
 import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
 import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
@@ -13,6 +13,23 @@ import { gameMessageText } from '../src/i18n/messages'
 
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
+
+it.skipIf(!process.env.I18N_SPELL_SOURCE_DIR)('localizes the pinned religion power table as displayed by the engine', async () => {
+  await setLang('zh')
+  const source = readFileSync(join(process.env.I18N_SPELL_SOURCE_DIR!, 'religion.cc'), 'utf8')
+    .split('static vector<vector<god_power>> god_powers =')[1].split('static bool god_powers_init')[0]
+  const lines = new Set<string>()
+  for (const [, row] of source.matchAll(/\{\s*-?\d+,\s*(?:ABIL_\w+,\s*)?((?:"(?:[^"\\]|\\.)*"\s*,?\s*)+)\}/g)) {
+    const strings = [...row.matchAll(/"(?:[^"\\]|\\.)*"/g)].map(([literal]) => JSON.parse(literal) as string)
+    const general = strings[2] || strings[0]
+    if (!general) continue
+    for (const line of (/^[A-Z]/.test(general) ? general : `You can ${general}.`).split('\n')) if (line.trim()) lines.add(line.trim())
+  }
+  expect(lines.size).toBeGreaterThan(120)
+  const misses = [...lines].filter(line => !han.test(godLine(line)))
+  console.info(`Granted power table: ${lines.size - misses.length}/${lines.size}`)
+  expect(misses).toEqual([])
+})
 
 it.skipIf(!process.env.I18N_SPELL_SOURCE_DIR)('covers literal casting and spell-effect blockers in the pinned engine', async () => {
   await setLang('zh')
@@ -125,8 +142,9 @@ it.skipIf(!process.env.I18N_SOURCE_DIR)('checks names and prose against a pinned
       const section = kind === 'gods' ? / (powers|wrath|extra)$/.exec(key)?.[1] as 'powers' | 'wrath' | 'extra' | undefined : undefined
       const name = section ? key.slice(0, -section.length - 1) : key.replace(/ spell$/, '')
       const item = kind === 'items' || kind === 'unrand'
-      const title = item ? visibleItemName(name) : tTitle(name)
-      const prose = kind === 'gods' ? godProse(name, section ?? 'description', body) : describeDisplay(item ? 'describe-item' : 'describe-spell', name, body).body
+      const godName = name === 'Wu Jian' ? 'The Wu Jian Council' : name === 'the Shining One' ? 'The Shining One' : `${name} the Sample Epithet`
+      const title = kind === 'gods' ? godHeading(godName) : item ? visibleItemName(name) : tTitle(name)
+      const prose = kind === 'gods' ? godProse(godName, section ?? 'description', body) : describeDisplay(item ? 'describe-item' : 'describe-spell', name, body).body
       if (han.test(title) && han.test(prose)) hits++
       else if (item && scripted && han.test(title) && prose === body) renderedFallbacks.push(`${kind}: ${key}`)
       else misses.push(`${kind}: ${key} (${!han.test(title) ? 'name' : 'prose'})`)

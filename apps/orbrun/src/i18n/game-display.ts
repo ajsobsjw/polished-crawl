@@ -3,6 +3,7 @@ import { isZh, t, tItem, tTitle, translatePlaceValue } from './index'
 import { translateBody } from './body'
 import { lookupProse, translateGodSection, zhDescribe } from './describe'
 import { isMutationMenu, localizeMutationDetail, translateMutationRow } from './mutations'
+import { godDisplayName, godKey, grantedPower } from './gods'
 
 const inventorySections = new Map([
   ['Gold', '金币'], ['Hand Weapons', '武器'], ['Missiles', '投射物'], ['Armour', '护甲'],
@@ -165,18 +166,35 @@ const godPowers = new Map([
 
 export function godLine(text: string): string {
   return formattedLabel(text, plain => {
-    const exact = godPowers.get(plain)
+    const exact = grantedPower(plain, t) ?? godPowers.get(plain)
     if (exact) return exact
+    const attribute = /^Cheibriados supports your attributes\. \(\+(\d+)\)$/.exec(plain)
+    if (attribute) return `${t('Cheibriados')}强化你的属性。（+${attribute[1]}）`
+    const slow = /^Cheibriados (?:(greatly|slightly) )?slows your movement\.$/.exec(plain)
+    if (slow) return `${t('Cheibriados')}${slow[1] === 'greatly' ? '大幅' : slow[1] ? '略微' : ''}降低你的移动速度。`
+    const offer = /^You can memorise (.+)\.$/.exec(plain)
+    if (offer && t(offer[1]) !== offer[1]) return `你可以记忆${t(offer[1])}。`
+    if (plain === "You can memorise some of Vehumet's most lethal spells.") return `你可以记忆${t('Vehumet')}提供的一些最致命的法术。`
+    const hell = /^Your Destruction is augmented by the power of (Cocytus|Tartarus|Dis)\.$/.exec(plain)
+    if (hell) return `${t(hell[1])}之力强化了你的毁灭神力。`
+    const mark = /^You have been branded with the (.+)\.$/.exec(plain)
+    if (mark) return `你已被烙上${t(mark[1])}。`
     const regen = /^Your health and magic regeneration is (?:(very greatly|greatly) )?accelerated\.$/.exec(plain)
     if (regen) return `你的生命和法力回复速度${regen[1] === 'very greatly' ? '显著' : regen[1] ? '大幅' : ''}加快。`
     const aura = /^You radiate a(?:( large| small))? righteous aura, and foes within it are easier to hit\.$/.exec(plain)
     if (aura) return `你散发着${aura[1] === ' large' ? '大范围的' : aura[1] ? '小范围的' : ''}正义光环，光环内的敌人更容易被击中。`
     const favour = /^(A prized avatar of|A favoured servant of) (.+)\.$/.exec(plain)
     if (favour && t(favour[2]) !== favour[2]) return `你是${t(favour[2])}${favour[1] === 'A prized avatar of' ? '器重的化身' : '宠爱的仆从'}。`
+    const neutral = /^(.+?) is neutral towards you\.$/.exec(plain)
+    if (neutral && t(godKey(neutral[1])) !== godKey(neutral[1])) return `${t(godKey(neutral[1]))}对你持中立态度。`
     const mood = /^(.+) (is pleased with you|is aware of your devotion|is noncommittal)\.$/.exec(plain)
     if (mood && t(mood[1]) !== mood[1]) return t(mood[1]) + ({ 'is pleased with you': '对你感到满意。', 'is aware of your devotion': '察觉到了你的虔诚。', 'is noncommittal': '对你不置可否。' } as Record<string, string>)[mood[2]]
     return t(plain)
   })
+}
+
+export function godHeading(text: string): string {
+  return formattedLabel(text, plain => godDisplayName(plain, t))
 }
 
 export function godServiceFee(text: string): string {
@@ -188,7 +206,20 @@ export function godServiceFee(text: string): string {
 
 export function godProse(name: string, section: 'description' | 'powers' | 'wrath' | 'extra', body: string): string {
   const display = translateGodSection(name, section, body)
-  return display === body ? displayProse(body) : display
+  if (!isZh() || section === 'description') return display === body ? displayProse(body) : display
+  return display.split(/(\n[ \t]*\n)/).map((paragraph, i) => {
+    if (i % 2) return paragraph
+    return formattedLabel(paragraph, plain => {
+      const sentence = plain.replace(/\s+/g, ' ')
+      const skill = /^(.+?)(?:'s|') powers (?:are based on (.+?) instead of Invocations skill|are not affected by the Invocations skill)\.$/.exec(sentence)
+      if (skill) return skill[2] ? `${t(godKey(skill[1]))}的神力取决于${t(skill[2])}技能。` : `${t(godKey(skill[1]))}的神力不受祈祷技能影响。`
+      const wrath = /^(.+?)(?:'s|') wrath lasts for a relatively (long|short) duration\.$/.exec(sentence)
+      if (wrath) return `${t(godKey(wrath[1]))}的神怒持续时间较${wrath[2] === 'long' ? '长' : '短'}。`
+      const abandon = /^(.+?) does not appreciate abandonment, and will call down fearful punishments on disloyal followers!$/.exec(sentence)
+      if (abandon) return `${t(godKey(abandon[1]))}厌恶背弃信仰的行为，会降下可怕的惩罚！`
+      return displayProse(plain)
+    })
+  }).join('')
 }
 
 export function describeDisplay(type: string, title: string, body: string) {
