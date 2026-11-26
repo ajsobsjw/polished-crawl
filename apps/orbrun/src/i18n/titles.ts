@@ -253,12 +253,12 @@ export const TITLE_RULES: TitleRule[] = [
   },
   {
     // "At 100% training you would reach 7.0 in about 3.9 XLs."
-    re: /^At (\d+)% training you would reach ([\d.]+) in (?:about|the equivalent of) ([\d.]+) XLs?\.$/,
+    re: /^At (\d+)% training you (?:would )?reach ([\d.]+) in (?:about|the equivalent of) ([\d.]+) XLs?\.$/,
     to: (m) => `按 ${m[1]}% 训练度，大约 ${m[3]} 个等级后可达到 ${m[2]}。`,
   },
   {
     // "At current training (45%) you would reach 7.0 in about 3.9 XLs."
-    re: /^At current training \((\d+)%\) you would reach ([\d.]+) in (?:about|the equivalent of) ([\d.]+) XLs?\.$/,
+    re: /^At current training \((\d+)%\) you (?:would )?reach ([\d.]+) in (?:about|the equivalent of) ([\d.]+) XLs?\.$/,
     to: (m) => `按当前训练（${m[1]}%），大约 ${m[3]} 个等级后可达到 ${m[2]}。`,
   },
   {
@@ -270,9 +270,15 @@ export const TITLE_RULES: TitleRule[] = [
     to: (m) => `按当前训练，大约 ${m[2]} 个等级后可达到 ${m[1]}。`,
   },
   {
+    re: /^You cannot currently reach (\d+\.\d+)\.$/,
+    to: (m) => `目前无法达到技能等级 ${m[1]}。`,
+  },
+  {
     re: /^Wearing a shield would reduce your attack speed with this weapon\.$/,
     to: () => '佩戴盾牌会降低这把武器的攻击速度。',
   },
+  { re: /^Wearing heavy armour would reduce your attack speed with this weapon\.$/, to: () => '穿戴重甲会降低这把武器的攻击速度。' },
+  { re: /^Wearing heavy armour or a shield would reduce your attack speed with this weapon\.$/, to: () => '穿戴重甲或佩戴盾牌都会降低这把武器的攻击速度。' },
   {
     re: /^Damage rating: (-?\d+) \(Base (-?\d+|\[-?\d+ \+ -?\d+ \((?:Thrw|UC|Hvy)\)\]) x (\d+%) \((Str|Dex)\) x (\d+%) \((Skill|Fight)\)( [+-] \d+ \((?:Ench \+ Slay|Ench|Slay)\))?\)(?: \+ (Poison|Curare|Silver|Chaos))?(?: x (\d+%) \(Archery\))?\.$/,
     to: (m) => {

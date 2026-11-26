@@ -398,6 +398,8 @@ export function translateBody(body: string, spell = false): string {
     const plain = stripTags(line).replace(/\u0001/g, '').trim()
     const outerColor = /^(\s*<([a-z]+)>).*<\/\2>\s*$/i.exec(line)
     const keepColor = (text: string): string => outerColor ? `${outerColor[1]}${text}</${outerColor[2]}>` : text
+    const shield = /^Base shield rating:\s*(\d+)\s+Encumbrance rating:\s*(\d+)\s+Max blocks\/turn:\s*(\d+)$/.exec(plain)
+    if (shield) return keepColor(`基础格挡值：${shield[1]}  负重等级：${shield[2]}  每回合最多格挡：${shield[3]}`)
     const modifier = /^It affects your (.+?) \(([+-]?\d+)\)\.$/.exec(plain)
     if (modifier && Object.hasOwn(ITEM_MODIFIERS, modifier[1])) {
       return keepColor(`${ITEM_MODIFIERS[modifier[1]]}修正（${modifier[2]}）。`)
@@ -444,7 +446,7 @@ export function translateBody(body: string, spell = false): string {
     const detail = translateSpellDetail(line)
     if (detail) return keepColor(detail)
     const itemDetail = translateItemDetail(line)
-    if (itemDetail) return itemDetail
+    if (itemDetail) return keepColor(itemDetail)
     const structured = matchTitle(plain)
     if (structured) return keepColor(structured)
     const egoRow = /^([^:]{1,40}):\s+(.+)$/.exec(plain)
@@ -625,8 +627,28 @@ function translateSpellDetail(line: string): string | null {
   return null
 }
 
+const STAFF_DAMAGE: Record<string, string> = {
+  fire: '火焰', cold: '寒冷', elec: '电击', earth: '大地', pain: '痛苦', poison: '毒素', energy: '能量',
+}
+
 function translateItemDetail(line: string): string | null {
   const plain = stripTags(line).trim()
+  const shield = /^It is cumbersome to wear, and (?:(slightly|greatly) )?impedes the evasion, spellcasting ability, and attack speed of the wearer\. These penalties are reduced by the wearer's Shields skill and Strength; mastering Shields eliminates penalties\.$/.exec(plain)
+  if (shield) {
+    const degree = shield[1] === 'slightly' ? '略微' : shield[1] === 'greatly' ? '大幅' : ''
+    return `这面盾牌较为笨重，会${degree}妨碍佩戴者闪避、施法和攻击。盾牌技能和力量可减轻这些惩罚，盾牌技能达到满级时惩罚完全消除。`
+  }
+  if (plain === 'Your inability to use magical devices prevents you from drawing on the full power of this staff in melee.') {
+    return '你无法使用魔法装置，因此无法在近战中发挥这根法杖的全部威力。'
+  }
+  const insufficient = /^Your skills are insufficient to deal any additional (\w+) damage using this staff\.$/.exec(plain)
+  if (insufficient && Object.hasOwn(STAFF_DAMAGE, insufficient[1])) {
+    return `你的技能不足以用这根法杖造成额外${STAFF_DAMAGE[insufficient[1]]}伤害。`
+  }
+  const staff = /^At your current Evocations and (.+?) skills, it has a (\d+)% chance to deal up to (\d+) additional (\w+) damage( that is resisted by flying)?\.$/.exec(plain)
+  if (staff && Object.hasOwn(STAFF_DAMAGE, staff[4])) {
+    return `以你当前的${t('Evocations')}和${t(staff[1])}技能，这根法杖有 ${staff[2]}% 的概率造成最多 ${staff[3]} 点额外${STAFF_DAMAGE[staff[4]]}伤害${staff[5] ? '（飞行可抵抗）' : ''}。`
+  }
   const noEffect = /^Drinking this right now will have no effect: (.+)\.$/.exec(plain)
   if (noEffect) {
     const reasons: Record<string, string> = {

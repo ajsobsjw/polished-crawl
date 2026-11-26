@@ -50,6 +50,27 @@ beforeEach(() => {
 afterEach(() => setLang('en'))
 
 describe('describe popup', () => {
+  it('localizes shield stats, current training estimates and staff damage details', async () => {
+    await setLang('zh')
+    const lines = [
+      'Base shield rating: 8     Encumbrance rating: 10     Max blocks/turn: 3',
+      'At current training (40%) you reach 12.0 in about 2.1 XLs.',
+      'You cannot currently reach 12.0.',
+      'Wearing heavy armour or a shield would reduce your attack speed with this weapon.',
+      'At your current Evocations and Earth Magic skills, it has a 24% chance to deal up to 11 additional earth damage that is resisted by flying.',
+    ]
+    const display = translateBody(lines.join('\n')).split('\n')
+    expect(display[0]).toBe('基础格挡值：8  负重等级：10  每回合最多格挡：3')
+    expect(display[1]).toContain('按当前训练（40%）')
+    expect(display[1]).toContain('2.1 个等级后可达到 12.0')
+    expect(display[2]).toBe('目前无法达到技能等级 12.0。')
+    expect(display[3]).toContain('穿戴重甲或佩戴盾牌')
+    expect(display[4]).toContain('24% 的概率造成最多 11 点额外大地伤害（飞行可抵抗）')
+    expect(display.join('\n')).not.toMatch(/[A-Za-z]/)
+    await setLang('en')
+    expect(translateBody(lines.join('\n'))).toBe(lines.join('\n'))
+  })
+
   it.each([
     ['12 (Base [8 + 3 (Thrw)] x 105% (Str) x 107% (Fight) - 1 (Slay)) + Silver.', '12（基础 [8 + 3 （投掷）] × 105%（力量）× 107%（战斗） - 1 （杀戮）） + 银质。'],
     ['19 (Base [11 + 5 (Hvy)] x 112% (Str) x 107% (Skill) + 2 (Ench + Slay)).', '19（基础 [11 + 5 （沉重）] × 112%（力量）× 107%（技能） + 2 （附魔 + 杀戮））。'],
