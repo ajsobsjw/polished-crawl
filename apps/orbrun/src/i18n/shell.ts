@@ -109,6 +109,18 @@ const copy = new Map(Object.entries({
   '[<] [>] change a setting  [Esc] back': '[<] [>] 调整设置  [Esc] 返回',
   'Forward sprays away from the attacker. All around is 360°.': '向前表示朝远离攻击者的方向喷溅，环绕则覆盖 360°。',
   'Pack details': '音效包详情', 'Download / refresh OSP': '下载或更新 OSP', 'Import OSP ZIP': '导入 OSP 压缩包',
+  'Download CNC Open Sound Pack or import an OSP ZIP.': '请下载 CNC 开放音效包，或导入 OSP 压缩包。',
+  'Loading sound pack…': '正在加载音效包……',
+  'Sound loading cancelled. Download or import a pack to try again.': '已取消加载。请下载或导入音效包重试。',
+  'Sound loading timed out; try again': '音效包加载超时，请重试。',
+  'OSP download timed out. Try again or import the ZIP.': 'OSP 下载超时。请重试或导入压缩包。',
+  'Could not download OSP. Check your connection or import the ZIP.': '无法下载 OSP。请检查网络连接，或导入压缩包。',
+  'OSP download was incomplete. Try again or import the ZIP.': 'OSP 下载不完整。请重试或导入压缩包。',
+  'Cached sound pack is damaged; download or import it again': '缓存的音效包已损坏，请重新下载或导入。',
+  'Sound pack removed from this device.': '已从此设备移除音效包。',
+  'Enable sound effects first.': '请先启用音效。',
+  'Load a sound pack first.': '请先加载音效包。',
+  'Audio unavailable': '音效暂不可用。',
   'Test sound': '试听音效', 'Remove cached pack': '移除本地音效包', 'Go fullscreen': '进入全屏',
   'Download roughly 45 MB from CNC. Reads only the base init.txt and saves the pack on this device.': '从 CNC 下载约 45 MB。只读取基础 init.txt，并将音效包保存在本机。',
   'Choose a local sound pack with init.txt at the ZIP root. Replaces the selected pack.': '选择 ZIP 根目录包含 init.txt 的本地音效包。导入后会替换当前音效包。',
@@ -134,6 +146,17 @@ const copy = new Map(Object.entries({
   'Adjust the shading behind the minimap. Terrain and markers stay visible at every setting.': '调整小地图的底色不透明度，不影响地形和标记的显示。',
   'Choose the message log length. Auto uses 4 lines for phone layouts and the server setting (msg_webtiles_height) elsewhere. Short and touch layouts can fit fewer lines.': '调整消息记录行数。自动模式在手机上使用 4 行，其他设备采用服务器设置（msg_webtiles_height）。窗口较矮或使用触控布局时，实际可显示的行数可能更少。',
 }))
+
+export function audioStatusText(source: string): string {
+  if (!isZh()) return source
+  const progress = /^Downloading OSP… ([\d.]+) MB$/.exec(source)
+  if (progress) return `正在下载 OSP……已下载 ${progress[1]} MB`
+  const ready = /^(\d+) sound rules ready(?:; (\d+) invalid or missing rules skipped)?\.( Cache unavailable; this pack will need loading again next visit\.)?$/.exec(source)
+  if (ready) return `已加载 ${ready[1]} 条音效规则${ready[2] ? `，已跳过 ${ready[2]} 条无效或缺失的规则` : ''}。${ready[3] ? '无法缓存音效包，下次访问时需要重新加载。' : ''}`
+  const failed = /^OSP download failed \((\d+)\)$/.exec(source)
+  if (failed) return `OSP 下载失败（HTTP ${failed[1]}）。请重试或导入压缩包。`
+  return shellText(source)
+}
 
 export function shellText(source: string): string {
   if (!isZh()) return source

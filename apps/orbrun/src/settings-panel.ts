@@ -1,5 +1,5 @@
 import { h } from './dom'
-import { shellText as tr } from './i18n/shell'
+import { audioStatusText, shellText as tr } from './i18n/shell'
 import { gamepadHints } from './gamepad-hints'
 import { touchHints } from './touch-hints'
 import { defaultSettings, getSettings, saveSettings, type Settings } from './settings'
@@ -157,7 +157,7 @@ export function settingsPanel(group: SettingGroup, opts: { onchange?: () => void
     // Settings panels have no destroy hook. Observe attachment/removal to release the subscription.
     let attached = false
     const unsubscribe = controller.subscribe(value => {
-      status.textContent = value.message
+      status.textContent = audioStatusText(value.message)
       status.setAttribute('aria-busy', String(value.busy))
       details.hidden = !value.info
       description.textContent = value.info ? `${value.info.name}\n${value.info.sounds} sounds · SHA-256 ${value.hash}\n${value.info.details.join('\n')}` : ''

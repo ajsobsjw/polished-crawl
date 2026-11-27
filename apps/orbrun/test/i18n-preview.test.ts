@@ -3,7 +3,7 @@ import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang, tMore } from '../src/i18n'
 import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle } from '../src/i18n/game-display'
 import { consoleHtml } from '../src/console-text'
-import { gameChoice, offlineState, shellText } from '../src/i18n/shell'
+import { audioStatusText, gameChoice, offlineState, shellText } from '../src/i18n/shell'
 import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { skillLine } from '../src/i18n/skills'
 import { crtPlainText, scrapeCrt } from '../src/crt-scrape'
@@ -12,6 +12,16 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('keeps OSP progress and validation counts in both languages', async () => {
+    const ready = '3111 sound rules ready; 36 invalid or missing rules skipped.'
+    await setLang('zh')
+    expect(audioStatusText('Downloading OSP… 12.5 MB')).toContain('12.5 MB')
+    expect(audioStatusText(ready)).toBe('已加载 3111 条音效规则，已跳过 36 条无效或缺失的规则。')
+    expect(audioStatusText('OSP download failed (502)')).toContain('HTTP 502')
+    await setLang('en')
+    expect(audioStatusText(ready)).toBe(ready)
+  })
+
   it('localizes live spell library messages without changing prompt keys or channels', async () => {
     const addition = '<lightgreen>You add the spells Magic Dart and Blink to your library.</lightgreen>'
     const casting = 'Cast which spell? (? or * to list) '
