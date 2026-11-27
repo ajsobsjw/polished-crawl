@@ -48,7 +48,7 @@ it('relays only the fixed ZIP and rejects oversized or incomplete upstream bodie
   const response = await serveOSP(req, upstream)
   expect(await response.arrayBuffer()).toEqual(new Uint8Array([1, 2]).buffer)
   expect(upstream).toHaveBeenCalledWith(OSP_URL, expect.objectContaining({ redirect: 'error' }))
-  expect(upstream.mock.calls[0][1]?.headers).toBeUndefined()
+  expect(upstream.mock.calls[0][1]?.headers).toEqual({ 'Accept-Encoding': 'identity' })
   expect((await serveOSP(req, upstream)).status).toBe(502)
   await expect((await serveOSP(req, upstream)).arrayBuffer()).rejects.toThrow('Incomplete')
 })

@@ -7,21 +7,16 @@ declare const FixedLengthStream: undefined | (new (length: number) => TransformS
 /** Only the isolated Pages demo uses this entry point. Never proxy a caller-supplied URL or header. */
 export async function serveOSP(request: Request, upstreamFetch = fetch): Promise<Response> {
   if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } })
-  const failure = () => new Response('OSP upstream unavailable', { status: 502, headers: { 'Cache-Control': 'no-store' } })
+  const failure = (reason: string) => new Response('OSP upstream unavailable', { status: 502, headers: { 'Cache-Control': 'no-store', 'X-OSP-Error': reason } })
   try {
-    const options = {
-      redirect: 'error' as const,
-      signal: request.signal,
-      cf: { cacheEverything: true, cacheTtlByStatus: { '200': 3600, '300-599': -1 } },
-    }
-    const upstream = await upstreamFetch(OSP_URL, options)
+    const upstream = await upstreamFetch(OSP_URL, { redirect: 'error', headers: { 'Accept-Encoding': 'identity' } })
     const size = Number(upstream.headers.get('content-length'))
     if (upstream.status !== 200 || !upstream.body || upstream.headers.get('content-encoding') ||
         !/^application\/zip(?:;|$)/i.test(upstream.headers.get('content-type') ?? '') ||
         !Number.isSafeInteger(size) || size < 1 || size > MAX_PACK_BYTES) {
       void upstream.body?.cancel().catch(() => {})
       console.warn('OSP origin response rejected', upstream.status, size, upstream.headers.get('content-type'), upstream.headers.get('content-encoding'))
-      return failure()
+      return failure(upstream.status !== 200 ? `origin-${upstream.status}` : 'invalid-archive-headers')
     }
     let remaining = size
     const stream = typeof FixedLengthStream !== 'undefined' ? new FixedLengthStream(size) : new TransformStream<Uint8Array, Uint8Array>({
@@ -39,7 +34,7 @@ export async function serveOSP(request: Request, upstreamFetch = fetch): Promise
     } })
   } catch (error) {
     console.warn('OSP origin fetch failed', error)
-    return failure()
+    return failure('request-failed')
   }
 }
 
