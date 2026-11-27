@@ -1,4 +1,4 @@
-import { MAX_PACK_BYTES, OSP_URL } from './pack'
+import { MAX_PACK_BYTES, OSP_DEMO_PATH, OSP_URL } from './osp-source'
 
 export interface StoredPack { hash: string; name: string; source: 'osp' | 'file'; blob: Blob }
 
@@ -45,26 +45,60 @@ export async function packHash(blob: Blob): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())), b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** No proxy, credentials or redirects; enforce limits even without Content-Length. */
+const DOWNLOAD_IDLE_MS = 30_000
+const DOWNLOAD_MAX_MS = 60 * 60_000
+
+/** No credentials or redirects; enforce limits even without Content-Length. */
 export async function downloadOSP(signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
-  const response = await fetch(OSP_URL, { signal, credentials: 'omit', redirect: 'error', cache: 'no-cache' })
-  if (!response.ok || !response.body) throw new Error(`OSP download failed (${response.status})`)
-  if (Number(response.headers.get('content-length')) > MAX_PACK_BYTES) {
-    await response.body.cancel()
-    throw new Error('Sound pack exceeds 64 MB')
+  if (import.meta.env.VITE_ZH_DEMO_OSP === '1') {
+    try { return await readDownload(OSP_DEMO_PATH, signal, progress) }
+    catch { signal.throwIfAborted(); progress(0) }
   }
-  const reader = response.body.getReader()
-  const chunks: ArrayBuffer[] = []
-  let total = 0
+  return readDownload(OSP_URL, signal, progress)
+}
+
+async function readDownload(url: string, signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
+  const idle = new AbortController()
+  const requestSignal = AbortSignal.any([signal, idle.signal])
+  let timer: ReturnType<typeof setTimeout>
+  const touch = () => { clearTimeout(timer); timer = setTimeout(() => idle.abort(), DOWNLOAD_IDLE_MS) }
+  timer = setTimeout(() => idle.abort(), DOWNLOAD_IDLE_MS)
+  const deadline = setTimeout(() => idle.abort(), DOWNLOAD_MAX_MS)
   try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > MAX_PACK_BYTES) throw new Error('Sound pack exceeds 64 MB')
-      chunks.push(Uint8Array.from(value).buffer)
-      progress(total)
+    const response = await fetch(url, { signal: requestSignal, credentials: 'omit', redirect: 'error' })
+    if (response.status !== 200 || !response.body || !/^(application\/(zip|x-zip-compressed|octet-stream))(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+      void response.body?.cancel().catch(() => {})
+      throw new Error(`OSP download failed (${response.status})`)
     }
-  } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
-  return new Blob(chunks, { type: 'application/zip' })
+    const length = Number(response.headers.get('content-length'))
+    if (length > MAX_PACK_BYTES) {
+      void response.body.cancel().catch(() => {})
+      throw new Error('Sound pack exceeds 64 MB')
+    }
+    touch()
+    const reader = response.body.getReader()
+    const chunks: ArrayBuffer[] = []
+    let total = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value.byteLength) continue
+        touch()
+        total += value.byteLength
+        if (total > MAX_PACK_BYTES) throw new Error('Sound pack exceeds 64 MB')
+        chunks.push(Uint8Array.from(value).buffer)
+        progress(total)
+      }
+    } finally { void reader.cancel().catch(() => {}); reader.releaseLock() }
+    if (!total || (length > 0 && !response.headers.get('content-encoding') && total !== length)) {
+      throw new Error('OSP download was incomplete. Try again or import the ZIP.')
+    }
+    return new Blob(chunks, { type: 'application/zip' })
+  } catch (error) {
+    signal.throwIfAborted()
+    if (idle.signal.aborted) throw new Error('OSP download timed out. Try again or import the ZIP.')
+    if (error instanceof TypeError) throw new Error('Could not download OSP. Check your connection or import the ZIP.')
+    throw error
+  } finally { clearTimeout(timer); clearTimeout(deadline) }
 }
