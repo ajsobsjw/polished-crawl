@@ -30,6 +30,7 @@ import { consoleHtml } from './console-text'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateCharOverview } from './i18n/char-overview'
 import { choiceLabel, describeDisplay, displayProse, formattedLabel, godCost, godHeading, godLine, godProse, godServiceFee, menuLabel, menuTitle, newgameTitle } from './i18n/game-display'
+import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/monster-detail'
 import { actionCopy, shellText } from './i18n/shell'
 import { controlText } from './i18n/controls'
 import { spellSchools } from './i18n/titles'
@@ -2048,7 +2049,7 @@ export class Overlays {
       const parts = text.split('SPELLSET_PLACEHOLDER')
       body.append(h('div', { html: fmtBody(parts[0]) }))
       if (books.length) {
-        body.append(this.spellset(books, items, () => row++, colour))
+        body.append(this.spellset(books, items, () => row++, colour, p.type === 'describe-monster'))
         for (const b of books) for (const s of b.spells) acts.push({ key: s.letter, label: formattedStringToText(s.title), send: () => this.hooks.send(cm.textInput(s.letter)), row: true })
       }
       if (parts.length > 1) body.append(h('div', { html: fmtBody(parts.slice(1).join('')) }))
@@ -2116,11 +2117,11 @@ export class Overlays {
           panes = [monster?.body ?? str('body')]
           names = [shellText('Description')]
           if (str('status')) {
-            panes.push(displayProse(str('status')))
+            panes.push(monsterStatusPane(str('status')))
             names.push(shellText('Status'))
           }
           if (str('quote')) {
-            panes.push(displayProse(str('quote')))
+            panes.push(monsterQuotePane(str('quote')))
             names.push(shellText('Quote'))
           }
         } else {
@@ -2289,12 +2290,13 @@ export class Overlays {
     return { el: foot, join }
   }
 
-  private spellset(books: SpellBook[], items: Focusable[], nextRow: () => number, colour = false): HTMLElement {
+  private spellset(books: SpellBook[], items: Focusable[], nextRow: () => number, colour = false, monster = false): HTMLElement {
     const c = h('div', { class: 'spellset' })
     const gd = this.hooks.gamedata()
     const gui = gd?.enums?.texture?.GUI
     for (const book of books) {
-      if (book.label && book.label.trim()) c.append(h('div', { html: formattedStringToHtml(book.label) }))
+      if (book.label && book.label.trim()) c.append(h('div', { html: formattedStringToHtml(monster
+        ? formattedLabel(book.label, text => monsterDetailLine(text) ?? tTitle(text)) : book.label) }))
       const ol = h('ol')
       // the list lays its entries two to a line (styles.css .spellset li: 50% each), so a pair
       // shares one focus row and left / right cross between them, as up / down walk the lines

@@ -331,7 +331,7 @@ const DESCRIBE_LABELS: Record<string, string> = {
 const COMPUTED_START = /^\s*(?:<[^>]+>)*(?:Melds:|Mutations Suppressed:|Your (?:\(base\) )?skill:)/
 
 /** Translate the property/value rows and stray sentences of a describe body. */
-export function translateBody(body: string, spell = false): string {
+export function translateBody(body: string, spell = false, lineOverride?: (line: string) => string | null): string {
   if (!isZh() || !body) return body
   body = body.split(/(\n[ \t]*\n)/).map((block, i) => {
     if (i % 2) return block
@@ -398,6 +398,8 @@ export function translateBody(body: string, spell = false): string {
     const plain = stripTags(line).replace(/\u0001/g, '').trim()
     const outerColor = /^(\s*<([a-z]+)>).*<\/\2>\s*$/i.exec(line)
     const keepColor = (text: string): string => outerColor ? `${outerColor[1]}${text}</${outerColor[2]}>` : text
+    const override = lineOverride?.(line)
+    if (override) return override.includes('<') ? override : keepColor(override)
     const shield = /^Base shield rating:\s*(\d+)\s+Encumbrance rating:\s*(\d+)\s+Max blocks\/turn:\s*(\d+)$/.exec(plain)
     if (shield) return keepColor(`基础格挡值：${shield[1]}  负重等级：${shield[2]}  每回合最多格挡：${shield[3]}`)
     const modifier = /^It affects your (.+?) \(([+-]?\d+)\)\.$/.exec(plain)

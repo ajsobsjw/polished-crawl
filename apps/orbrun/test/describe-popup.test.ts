@@ -4,6 +4,9 @@ import { initialState, reduce, MouseMode, type ClientMessage, type GameState } f
 import { Overlays, monsterTiles } from '../src/overlays'
 import { setLang } from '../src/i18n'
 import { translateBody } from '../src/i18n/body'
+import { describeDisplay } from '../src/i18n/game-display'
+import { monsterQuotePane, monsterStatusPane } from '../src/i18n/monster-detail'
+import monsterDescribes from './fixtures/monster-describes.json'
 
 /**
  * What a describe popup draws, against the official ui-layouts.js: the spell
@@ -50,6 +53,45 @@ beforeEach(() => {
 afterEach(() => setLang('en'))
 
 describe('describe popup', () => {
+  it.each(monsterDescribes)('localizes $id from the $channel engine', async ({ fields }) => {
+    await setLang('zh')
+    const { ov, st, host } = setup(gd)
+    reduce(st, { msg: 'ui-push', type: 'describe-monster', ...fields })
+    ov.update(st)
+    const title = host.querySelector('.popup .header')?.textContent ?? ''
+    const body = host.querySelector('.popup .body')!
+    expect(title).toMatch(/^(爱慕虚荣的玛吉|半人马神射手内索斯)$/)
+    expect(body.textContent).toMatch(/你用.*命中目标的概率约为 (97|98)%/)
+    expect(body.textContent).toContain('攻击')
+    expect(body.textContent).toContain('最大伤害')
+    if (fields.body.includes('+1 partisan')) expect(body.textContent).toMatch(/\+1 .*24 \+ 12/)
+    if (fields.body.includes('rNeg: ...')) expect(body.querySelector('.fg8')?.textContent).toContain('...')
+    expect(body.textContent).toContain('按上方对应按键查看法术详情')
+    expect(body.textContent?.replace(/AdB|x%|（y）/g, '')).not.toMatch(/[a-z]{2,}/i)
+    expect(body.querySelector('.spellset > div')?.textContent).toContain('已掌握以下法术')
+    if (fields.title.startsWith('Maggie')) {
+      expect(body.querySelector('.spellset .effect .fg4')?.textContent).toBe('(3d13)')
+      expect(body.querySelector('.spellset .range .fg12')?.textContent).toBe('6')
+    }
+    expect(ov.popupActions().some(action => action.key === 'a')).toBe(true)
+    reduce(st, { msg: 'ui-state', pane: 1 })
+    ov.update(st)
+    expect(host.querySelector('.popup .body')?.textContent).not.toMatch(/[a-z]{2,}/i)
+    expect(host.querySelector('.popup .body .fg1')?.textContent).toContain('近战攻击')
+    await setLang('en')
+    expect(describeDisplay('describe-monster', fields.title, fields.body)).toEqual({ title: fields.title, body: fields.body })
+    expect(monsterStatusPane(fields.status)).toBe(fields.status)
+  })
+
+  it('translates consecutive monster quotes without dropping the second one', async () => {
+    await setLang('zh')
+    const text = '“The Hatter opened his eyes very wide on hearing this; but all he said was ‘Why\nis a raven like a writing-desk?’”\n    -Lewis Carroll, Alice’s Adventures in Wonderland'
+    const preceding = 'Never translate this custom text.'
+    expect(monsterQuotePane(`${preceding}\n${text}`)).toBe(`${preceding}\n“帽匠听了，把眼睛瞪得大大的，却只说了一句：‘乌鸦为什么像写字台？’”\n——刘易斯·卡罗尔，《爱丽丝梦游仙境》`)
+    await setLang('en')
+    expect(monsterQuotePane(text)).toBe(text)
+  })
+
   it('localizes shield stats, current training estimates and staff damage details', async () => {
     await setLang('zh')
     const lines = [

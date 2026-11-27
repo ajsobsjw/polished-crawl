@@ -8,6 +8,7 @@ import { MANUAL_PROSE } from './manual-zh'
 import { EGO_PROSE, translateEgoProse } from './egos'
 import { previewDescriptions } from './preview-content'
 import { godKey } from './gods'
+import { MONSTER_INTROS, MONSTER_PROSE, MONSTER_STATUS_PROSE, MONSTER_PROSE_PAIRS } from './monster-prose-zh'
 
 type DescDict = Record<string, Record<string, string>> & {
   pairs?: Record<string, string>
@@ -62,6 +63,7 @@ export function loadDescript(): Promise<void> {
       // Hand-written prose for content newer than the 0.34.1 Chinese database.
       for (const [en, zh] of Object.entries(MANUAL_PROSE)) map.set(norm(en), zh)
       for (const [en, zh] of Object.entries(EGO_PROSE)) map.set(norm(en), zh)
+      for (const [en, zh] of Object.entries(MONSTER_PROSE_PAIRS)) map.set(norm(en), zh)
       proseMap = map
       setProseLookup((text) => map.get(norm(text)) ?? translateEgoProse(text))
     })
@@ -81,7 +83,7 @@ export function lookupMonsterStatus(tag: string): string | null {
   const table = dict?.monstatus
   if (!table || !tag) return null
   const key = tag.trim().toLowerCase()
-  return table[key] ?? table[tag.trim()] ?? null
+  return MONSTER_STATUS_PROSE[key] ?? table[key] ?? table[tag.trim()] ?? null
 }
 
 /** Strip the hotkey, article, enchantment and qualifiers from an overlay title. */
@@ -109,7 +111,7 @@ function findProse(name: string, kinds?: string[], visited = new Set<string>()):
     for (const cand of [...candidates, `the ${name.toLowerCase()}`]) {
       const id = `${kind}:${cand}`
       if (visited.has(id)) continue
-      const hit = table[cand]
+      const hit = (kind === 'monsters' ? MONSTER_PROSE[cand] : undefined) ?? table[cand]
       if (!hit) continue
       if (kind === 'items' && cand === 'eel talisman') return eelDescription
       if (hit.includes('{{')) continue
@@ -191,7 +193,24 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   let changed = false
   const kinds = TYPE_KINDS[type ?? '']
   const name = describeName(title)
+  if (type === 'describe-monster') {
+    // Match whole catalogue entries before individual paragraphs. The engine
+    // may use an epithet as the title, or append another paragraph of live data.
+    for (let end = Math.min(paras.length, idx + 8); end > idx; end--) {
+      const head = paras.slice(idx, end).join('\n\n')
+      if (head.includes('SPELLSET_PLACEHOLDER')) continue
+      const entry = lookupProse(head)
+      if (entry) return [...paras.slice(0, idx), entry, ...paras.slice(end)].join('\n\n')
+    }
+    const intro = MONSTER_INTROS.find(([start]) => plainOf(paras[idx]).startsWith(start))
+    if (intro) {
+      const runtime = paras.findIndex((part, i) => i > idx && (part.includes('Max HP:') || part.includes('SPELLSET_PLACEHOLDER')))
+      const end = Math.min(idx + intro[1], runtime < 0 ? paras.length : runtime)
+      return [...paras.slice(0, idx), intro[2], ...paras.slice(end)].join('\n\n')
+    }
+  }
   let prose = title ? findProse(name, kinds) : null
+  if (type === 'describe-monster' && /(?:^|\n)\s*(?:<[^>]+>)*\s*(?:Max HP:|Attack\s+Max Damage|SPELLSET_PLACEHOLDER|You have about)/.test(paras[idx])) prose = null
   const book = type === 'describe-item' && bookDescriptions.get(name)
   if (book) prose = book + (bookDetails.find(([pattern]) => pattern.test(plainOf(paras[idx])))?.[1] ?? '')
   // Pages without a usable title (describe-god carries the name only in the

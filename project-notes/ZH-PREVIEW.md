@@ -11,6 +11,15 @@ translation. The homepage language control reloads from the original data.
 
 ## Measuring progress
 
+The monster-detail audit uses both pinned engines' `database/montitle.txt`
+and `descript/{monsters,monstatus,quotes}.txt`. Set `I18N_MONSTER_SOURCE_DIR`
+to their common parent and run `npm test -- i18n-catalogue describe-popup`.
+It checks 86/88 titles, 724/743 description records (scripts excluded from
+the translation assertion), 140/145 status entries and 221/223 relevant quote
+records, including database aliases. Real Maggie and Nessos popup captures
+exercise shared combat rows and status/colour rendering. This does not measure
+coverage of generated ghost/demon prose or every live combat message.
+
 Run `I18N_AUDIT=1 npm test -- i18n-replay-audit` (PowerShell:
 `$env:I18N_AUDIT='1'; npm test -- i18n-replay-audit`). The audit counts distinct
 visible game-message strings in the bundled clips, not all game text. A hit

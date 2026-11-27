@@ -10,9 +10,53 @@ import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
 import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
 import { gameMessageText } from '../src/i18n/messages'
+import { monsterQuotePane, monsterStatusPane, monsterTitle } from '../src/i18n/monster-detail'
 
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
+
+it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster titles, descriptions, statuses and species quotes', async () => {
+  await setLang('zh')
+  const read = (path: string): [string, string][] => readFileSync(join(process.env.I18N_MONSTER_SOURCE_DIR!, path), 'utf8')
+    .split(/^%%%%\s*$/m).map(block => block.split(/\r?\n/).filter(line => !line.startsWith('#')).join('\n').trim())
+    .filter(Boolean).map(block => [block.split('\n')[0], block.slice(block.indexOf('\n') + 1).trim()])
+  const titles = read('database/montitle.txt')
+  const variants = new Map(titles)
+  const monsters = read('descript/monsters.txt')
+  const monsterEntries = new Map(monsters)
+  const resolve = (key: string, entries: Map<string, string>, seen = new Set<string>()): string => {
+    if (seen.has(key)) throw new Error(`Circular description reference: ${key}`)
+    seen.add(key)
+    const value = entries.get(key) ?? ''
+    const alias = /^<([^>]+)>$/.exec(value)
+    return alias ? resolve(alias[1], entries, seen) : value
+  }
+  const statuses = read('descript/monstatus.txt')
+  const quotes = read('descript/quotes.txt').filter(([key]) => key.startsWith('__') ||
+    monsters.some(([name]) => key === name) || ['lost soul', 'raven', 'vampire mosquito'].includes(key))
+  const runtime = '<lightgrey>Max HP: ~60     </lightgrey>'
+  expect(titles.length).toBeGreaterThan(75)
+  expect(monsters.length).toBeGreaterThan(700)
+  expect(statuses.length).toBeGreaterThan(130)
+  expect(quotes.length).toBeGreaterThan(100)
+  const unresolved = {
+    titles: titles.filter(([, title]) => /[A-Za-z]/.test(monsterTitle(title))).map(([key]) => key),
+    monsters: monsters.filter(([key]) => {
+      const body = resolve(key, monsterEntries)
+      if (body.includes('{{')) return false // the server renders these scripts, not the client
+      const shown = describeDisplay('describe-monster', variants.get(`${key} title`) ?? key, `${body}\n\n${runtime}`).body
+      return !han.test(shown.replace(/<[^>]+>/g, '').split('最大生命')[0]) || !shown.includes('~60')
+    }).map(([key]) => key),
+    statuses: statuses.filter(([key, body]) => {
+      const heading = key.replace(/ monstatus$/, '')
+      const output = monsterStatusPane(`<white>${heading}:<lightgrey>\n   ${body}`)
+      return !han.test(output.split('\n')[0]) || !han.test(output.split('\n').slice(1).join('\n'))
+    }).map(([key]) => key),
+    quotes: quotes.filter(([, body]) => !/^<[^>]+>$/.test(body) && !han.test(monsterQuotePane(body))).map(([key]) => key),
+  }
+  console.info('Pinned monster catalogue counts:', { titles: titles.length, monsters: monsters.length, statuses: statuses.length, quotes: quotes.length })
+  expect(unresolved).toEqual({ titles: [], monsters: [], statuses: [], quotes: [] })
+})
 
 it.skipIf(!process.env.I18N_SPELL_SOURCE_DIR)('localizes the pinned religion power table as displayed by the engine', async () => {
   await setLang('zh')
