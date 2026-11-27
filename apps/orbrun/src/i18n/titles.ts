@@ -136,10 +136,17 @@ export const TITLE_RULES: TitleRule[] = [
       return `${m[1] === 'Casting' ? '施法' : '瞄准'}：${m[2]}（${q[m[3].toLowerCase()] ?? m[3]}；失败率 ${m[4]}%）`
     },
   },
-  // "Where to? (? - help)"
+  // travel.cc composes the optional mode, default destination and help hints.
   {
-    re: /^Where to\?\s*\((?:Tab - ([^,]+),\s*)?\?\s*-\s*help\)$/,
-    to: (m) => (m[1] ? `去哪里？（Tab - ${m[1]}，? - 帮助）` : '去哪里？（? - 帮助）'),
+    re: /^Where to\?(?:\s*\((.+)\))?$/,
+    to: (m) => {
+      if (!m[1]) return '要前往哪里？'
+      const hints = m[1].split(/, (?=(?:Tab(?:\/Enter)?|\?) - )/).map(hint => hint
+        .replace(/^\? - help$/, '? - 帮助')
+        .replace(/^([_*]) - list branches$/, '$1 - 列出分支')
+        .replace(/^\* - list waypoints$/, '* - 列出路标'))
+      return `要前往哪里？（${hints.join('，')}）`
+    },
   },
   // "Really quit? [Y]es or [N]o"
   {

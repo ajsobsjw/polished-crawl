@@ -710,6 +710,23 @@ describe('prompt card', () => {
     reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
     expect(frame().prompt?.options.map((o) => o.hotkey)).toEqual(['D', 'T', 'L', 'O', 'S', 'V', 'E', '\t', '?'])
   })
+  it('shows the Chinese travel prompt with its original destination and Tab action', async () => {
+    await setLang('zh')
+    try {
+      const { ov, st, frame, host, sent } = setup()
+      const text = 'Where to? (Tab/Enter - D:3, ? - help) '
+      reduce(st, { msg: 'msgs', messages: [{ text, channel: 2 }] })
+      reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
+      const ctx = frame('keyboard')
+      expect(ctx.prompt?.text).toBe(text)
+      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('要前往哪里？（Tab/Enter - D:3，? - 帮助）')
+      expect(ctx.prompt?.options[0]).toMatchObject({ hotkey: '\t', label: 'D:3' })
+      ov.focusOp(st, ctx, 'select')
+      expect(sent).toEqual([{ msg: 'key', keycode: 9 }])
+    } finally {
+      await setLang('en')
+    }
+  })
   it('the faded altar: its gods and Enter are the chips, off a prompt the server never left NORMAL for', () => {
     const { st, frame, host, ov, sent } = setup()
     reduce(st, { msg: 'input_mode', mode: MouseMode.COMMAND })
