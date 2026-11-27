@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import data from '../src/i18n/data/zh-descript.json'
 import mutations from '../src/i18n/data/zh-mutations.json'
 import { setLang, tTitle } from '../src/i18n'
-import { describeDisplay, godHeading, godLine, godProse, visibleItemName } from '../src/i18n/game-display'
+import { describeDisplay, godHeading, godLine, godProse, menuLabel, visibleItemName } from '../src/i18n/game-display'
 import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
 import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
@@ -14,6 +14,23 @@ import { monsterQuotePane, monsterStatusPane, monsterTitle } from '../src/i18n/m
 
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
+
+it.skipIf(!process.env.I18N_ARMOUR_SOURCE_DIR)('preserves the pinned armour egos and enchantments in both display surfaces', async () => {
+  const source = readFileSync(join(process.env.I18N_ARMOUR_SOURCE_DIR!, 'item-name.cc'), 'utf8')
+  const fullNames = source.split('const char* special_armour_type_name')[1].split('else')[0]
+  const egos = [...new Set(Array.from(fullNames.matchAll(/case SPARM_\w+:\s*return "([^"]+)"/g), match => match[1]))]
+    .filter(name => name !== 'obsolescence')
+  expect(egos.length).toBeGreaterThan(40)
+  await setLang('zh')
+  const misses = egos.filter(ego => {
+    const raw = `b - a +2 cloak of ${ego} (worn)`
+    const detail = describeDisplay('describe-item', raw, '').title
+    const row = menuLabel(`<lightgrey>${raw}</lightgrey>`, '', 'inventory')
+    return /[A-Za-z]/.test(detail.slice(4)) || !detail.includes('+2') || !detail.includes('已穿戴') || row !== `<lightgrey>${detail}</lightgrey>`
+  })
+  console.info(`Armour ego names on both surfaces: ${egos.length - misses.length}/${egos.length}`)
+  expect(misses).toEqual([])
+})
 
 it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster titles, descriptions, statuses and species quotes', async () => {
   await setLang('zh')

@@ -13,12 +13,17 @@
 import type { Matcher } from './translate'
 import { featureName } from './names-zh'
 import { bookName } from './book-names'
+import { EGO_LABELS } from './egos'
 
 const ARTICLES = /^(?:a|an|the)\s+/i
 const HOTKEY_PREFIX = /^(\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+)/
 const LEADING_PLUS = /^([+-]\d+)\s+/
 const LEADING_QTY = /^(\d+)\s+/
 const TRAILING_PAREN = /\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/
+const ARMOUR_BASE = /^(?:animal skin|robe|.*\b(?:armour|mail|dragon scales|barding)|cloak|scarf|gloves|helmet|hat|cap|boots|orb|buckler|kite shield|tower shield)$/i
+const ARMOUR_EGOS: Record<string, string> = {
+  'see invisible': '看见隐形', 'positive energy': '负能抗性',
+}
 
 const ADJECTIVES: Record<string, string> = {
   black: '黑色', white: '白色', red: '红色', blue: '蓝色', green: '绿色',
@@ -460,7 +465,9 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     const suffixRaw = base.slice(ofIdx + 1)
     const suffix = suffixRaw.toLowerCase()
     base = base.slice(0, ofIdx)
-    suffixZh = SUFFIXES[suffix] ?? ''
+    const ego = suffix.slice(3)
+    suffixZh = (ARMOUR_BASE.test(base) ? ARMOUR_EGOS[ego] ?? EGO_LABELS[ego] : undefined)
+      ?? SUFFIXES[suffix] ?? ''
     if (!suffixZh) {
       // "of <spell/item name>": the name is in the engine dictionary
       // ("parchment of Call Canine Familiar").
