@@ -1,4 +1,5 @@
 import { isZh, t, tItem, tTitle, tMore } from './index'
+import { spellReason } from './spell-reasons'
 
 const labels = new Map([
   ['Yes', '是'], ['No', '否'], ['Cancel', '取消'], ['Confirm', '确认'],
@@ -95,6 +96,16 @@ const labels = new Map([
   ['Are you sure you want to cancel this hop?', '确定要取消这次跳跃吗？'],
   ['Really hailstorm near your ice beast and hoarfrost cannons?', '确定要在你的冰兽和白霜炮附近施放冰雹风暴吗？'],
   ['Confirm with . or Enter, or press ? or * to list all spells.', '按 . 或 Enter 确认；按 ? 或 * 列出所有法术。'],
+  ['Cast which spell? (? or * to list)', '要施放哪个法术？（按 ? 或 * 列出法术）'],
+  ['You are unable to access your magic!', '你无法调用自己的魔力！'],
+  ['Something interferes with your magic!', '有东西干扰了你的魔力！'],
+  ['You lose access to your magic!', '你失去了施展魔法的能力！'],
+  ['Sorry, this spell works on others only.', '这个法术只能对其他生物施放。'],
+  ['You stop channelling waves of flame.', '你停止引导火焰波。'],
+  ['You stop channelling your searing ray.', '你停止引导灼热射线。'],
+  ['The insufficient charge dissipates harmlessly.', '蓄积的能量不足，随后自行消散了。'],
+  ['You stop assembling your clockwork bee.', '你停止组装发条蜂。'],
+  ["You can't see any susceptible monsters within range!", '射程内看不到可受影响的怪物！'],
   ['Press: ? - help, Shift-Dir - straight line', '按键：? - 帮助，Shift + 方向键 - 直线瞄准'],
   ['Press: ? - help, Dir - look around, f - activate', '按键：? - 帮助，方向键 - 环顾，f - 激活'],
   ['Press: ? - help, Dir - move target', '按键：? - 帮助，方向键 - 移动准星'],
@@ -125,6 +136,8 @@ export function promptText(text: string): string {
   }
   const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text)
   if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
+  const reason = spellReason(text, t)
+  if (reason) return reason
   const purchase = /^Purchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?$/.exec(text)
   if (purchase) return `花费 ${purchase[2]} 金币购买${purchase[1] ? '购物清单中的' : '所选'}物品吗？${purchase[3] ? '这将使用购物券。' : ''}`
   const travel = /^Travel to: (.+)\nYou cannot afford this item; travel there anyway\?$/.exec(text)
@@ -133,6 +146,8 @@ export function promptText(text: string): string {
   if (memorise) return `要记忆${t(memorise[1])}吗？将消耗 ${memorise[2]} 个法术等级，剩余 ${memorise[3]} 个。`
   const forget = /^Forget (.+?), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/.exec(text)
   if (forget) return `要遗忘${t(forget[1])}吗？将腾出 ${forget[2]} 个法术等级，届时共有 ${forget[3]} 个。${forget[4] ? '你的法术库里没有这个法术！' : ''}`
+  const added = /^You add the spells? (.+) to your library\.$/.exec(text)
+  if (added) return `你将${added[1].split(/,\s*(?:and )?| and /).map(t).join('、')}加入了法术库。`
   const abyss = /^If you enter this portal you could be pulled as deep as Abyss:(\d+) and might not be able to return immediately\. Continue\?$/.exec(text)
   if (abyss) return `进入这扇传送门后，你可能被拉到深渊第 ${abyss[1]} 层，也可能无法立即返回。继续吗？`
   const conversion = /^This (Armataur|Lava Orc|Vampire) save game cannot be loaded as-is\. If you load it now,\s*your character will be converted to a (Gale Centaur|Mountain Dwarf|Human)\. Continue\?$/.exec(text)

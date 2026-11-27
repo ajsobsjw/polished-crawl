@@ -12,6 +12,21 @@ import { promptText } from '../src/i18n/prompts'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes live spell library messages without changing prompt keys or channels', async () => {
+    const addition = '<lightgreen>You add the spells Magic Dart and Blink to your library.</lightgreen>'
+    const casting = 'Cast which spell? (? or * to list) '
+    const unavailable = 'You cannot currently memorise any of the available spells because you cannot use those schools of magic.'
+    await setLang('zh')
+    expect(gameMessageText(addition, 0)).toBe('<lightgreen>你将魔法飞弹、闪烁加入了法术库。</lightgreen>')
+    expect(gameMessageText(casting, 0)).toBe('要施放哪个法术？（按 ? 或 * 列出法术） ')
+    expect(gameMessageText(unavailable, 0)).toBe(promptText(unavailable))
+    expect(promptText(unavailable)).toContain('无法记忆')
+    expect(gameMessageText(addition, 32)).toBe(addition)
+    await setLang('en')
+    expect(gameMessageText(addition, 0)).toBe(addition)
+    expect(gameMessageText(casting, 0)).toBe(casting)
+  })
+
   it('localizes monster spell details without dropping the live monster data or colors', async () => {
     await setLang('zh')
     const raw = 'First source paragraph.\n\nAnother English paragraph.\nRange : @---->\nDefences : AC (x3)\n\n<magenta>This spell cannot be performed via Aphotic Marionette.</magenta>\nChance to defeat your Will: 37%'
