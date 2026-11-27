@@ -92,6 +92,24 @@ describe('Chinese preview', () => {
     expect(spell).toContain('抗性：寒抗 (50%), 电抗')
     expect(spell).toContain('命中：<yellow>+++</yellow>')
   })
+  it('keeps boots and gloves enchantments and qualifiers in the inventory and the detail popup', async () => {
+    const boots = 'g - a +1 pair of boots.'
+    const gloves = 'h - a +2 pair of gloves of dexterity (worn).'
+    const unidentified = 'i - a pair of embroidered boots.'
+    const artefact = 'o - the cursed +0 pair of gloves of the Revealing Sun (worn) {Elem, Bglg}'
+    await setLang('zh')
+    expect(describeDisplay('describe-item', boots, '').title).toContain('g - 一双+1靴子')
+    expect(describeDisplay('describe-item', gloves, '').title).toContain('h - 一双敏捷的+2手套（已穿戴）')
+    const row = menuLabel('<lightgrey>g - a +1 pair of boots</lightgrey>', '', 'inventory')
+    expect(row).toBe('<lightgrey>g - 一双+1靴子</lightgrey>')
+    expect(describeDisplay('describe-item', unidentified, '').title).toMatch(/^i - 一双绣花的靴子[.]?$/)
+    const artefactTitle = describeDisplay('describe-item', artefact, '').title
+    expect(artefactTitle).toContain('被诅咒的一双+0手套「the Revealing Sun」（已穿戴）')
+    expect(artefactTitle).toMatch(/\{[^{}]+\}$/)
+    await setLang('en')
+    expect(describeDisplay('describe-item', boots, '').title).toBe(boots)
+  })
+
   it('localizes a quiver menu without changing keys, counts or colour markup', async () => {
     await setLang('zh')
     expect(menuTitle('Quiver which action? ([<w>-</w>] to clear)', 'actions')).toBe('要预备哪个动作？ ([<w>-</w>] 清除)')

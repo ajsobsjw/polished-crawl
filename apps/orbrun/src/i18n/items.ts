@@ -94,6 +94,7 @@ const SUFFIXES: Record<string, string> = {
   'of strength': '力量',
   'of intelligence': '智力',
   'of dexterity': '敏捷',
+  'of flying': '飞行', 'of stealth': '潜行', 'of rampaging': '横冲直撞',
   'of flaming': '烈焰',
   'of electrocution': '电击',
   'of draining': '汲取',
@@ -432,12 +433,10 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     propNote = ` {${tokens.join('')}}`
   }
 
-  // "a pair of glowing boots" — the pair framing, not an ego suffix.
-  const pair = /^(?:a |an )?pair of (.+)$/i.exec(body)
-  if (pair) {
-    const inner = translateItem(m, pair[1])
-    if (inner) return prefix + parts.hotkey + `一双${inner}`
-  }
+  // DCSS puts the enchantment before "pair of". Keep it and the outer
+  // qualifiers on the same path as the base name, ego, and artefact properties.
+  const pair = /^(?:(cursed)\s+(?:([+-]\d+)\s+)?)?pair of (.+)$/i.exec(body)
+  if (pair) body = pair[3]
 
   // "dagger of venom", "ring of protection and evasion"
   // The generated scroll label is opaque. Keep it out of the name grammar,
@@ -495,8 +494,10 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   if (!baseZh) return null
 
   // "+0" is noise in Chinese names (and every starting weapon has it).
-  const plus = parts.plus && parts.plus !== '+0' ? parts.plus : ''
-  let out = suffixZh ? `${suffixZh}的${plus}${baseZh}` : `${plus}${baseZh}`
+  const enchantment = pair?.[2] ?? parts.plus
+  const plus = pair || enchantment !== '+0' ? enchantment : ''
+  const framing = pair ? `${pair[1] ? '被诅咒的' : ''}一双` : ''
+  let out = framing + (suffixZh ? `${suffixZh}的${plus}${baseZh}` : `${plus}${baseZh}`)
   if (scroll) out += `（标签 ${scroll[1]}）`
   if (quothName || artefactName) out += `「${quothName || artefactName}」`
   if (!suffixZh && suffixNote) out += `（${suffixNote}）`

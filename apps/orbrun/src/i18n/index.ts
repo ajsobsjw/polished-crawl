@@ -1310,7 +1310,8 @@ export function tItem(text: string): string {
   }
   // A row with a hotkey prefix ("g - a potion") must go through the grammar,
   // which re-attaches the prefix; the plain lookup would drop it.
-  if (!out && /^\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+/.test(plainText)) {
+  if (!out && (/^\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+/.test(plainText) ||
+    /^(?:(?:an?|the|cursed|[+-]\d+)\s+)*pair of\s/i.test(plainText))) {
     out = translateItem(matcher, plainText, { loose: true })
   }
   if (!out) {
