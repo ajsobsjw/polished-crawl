@@ -1,4 +1,4 @@
-import { MAX_PACK_BYTES, OSP_DEMO_PATH, OSP_URL } from './osp-source'
+import { MAX_PACK_BYTES, OSP_URL } from './osp-source'
 
 export interface StoredPack { hash: string; name: string; source: 'osp' | 'file'; blob: Blob }
 
@@ -47,17 +47,86 @@ export async function packHash(blob: Blob): Promise<string> {
 
 const DOWNLOAD_IDLE_MS = 30_000
 const DOWNLOAD_MAX_MS = 60 * 60_000
+const PART_BYTES = 1024 * 1024
+const PART_WORKERS = 6
+const fetchOSP = (signal: AbortSignal, headers?: HeadersInit) => fetch(OSP_URL, { signal, headers, credentials: 'omit', redirect: 'error' })
+
+async function downloadParts(signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
+  const cancel = new AbortController()
+  const shared = AbortSignal.any([signal, cancel.signal, AbortSignal.timeout(DOWNLOAD_MAX_MS)])
+  try {
+    // The full response exposes the size and Last-Modified over CORS even
+    // when the origin does not expose Content-Range or ETag.
+    const initial = await fetchOSP(AbortSignal.any([shared, AbortSignal.timeout(DOWNLOAD_IDLE_MS)]))
+    void initial.body?.cancel().catch(() => {})
+    const size = Number(initial.headers.get('content-length'))
+    const version = initial.headers.get('last-modified')
+    if (initial.status !== 200 || !version || !Number.isSafeInteger(size) || size <= PART_BYTES || size > MAX_PACK_BYTES) throw new Error('OSP ranges unavailable')
+    const parts: Blob[] = Array.from({ length: Math.ceil(size / PART_BYTES) })
+    let next = 0, downloaded = 0
+    const readPart = async (part: number) => {
+      const start = part * PART_BYTES, end = Math.min(size, start + PART_BYTES) - 1
+      const attempt = new AbortController()
+      const request = AbortSignal.any([shared, attempt.signal])
+      let timer = setTimeout(() => attempt.abort(), DOWNLOAD_IDLE_MS)
+      try {
+        const range = await fetchOSP(request, { Range: `bytes=${start}-${end}` })
+        const offset = range.headers.get('content-range')
+        if (range.status !== 206 || range.headers.get('last-modified') !== version ||
+            Number(range.headers.get('content-length')) !== end - start + 1 ||
+            (offset && offset !== `bytes ${start}-${end}/${size}`) || !range.body) {
+          void range.body?.cancel().catch(() => {})
+          throw new Error('OSP range unavailable or archive changed')
+        }
+        const reader = range.body.getReader()
+        const data = new Uint8Array(end - start + 1)
+        let count = 0
+        try {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (!value.byteLength) continue
+            clearTimeout(timer)
+            timer = setTimeout(() => attempt.abort(), DOWNLOAD_IDLE_MS)
+            data.set(value, count)
+            count += value.byteLength
+          }
+        } finally { void reader.cancel().catch(() => {}); reader.releaseLock() }
+        if (count !== data.length) throw new Error('Incomplete OSP range')
+        return new Blob([data])
+      } finally { clearTimeout(timer) }
+    }
+    // Prove range support first. A server that ignores Range gets only one
+    // probe, not several simultaneous full downloads.
+    parts[0] = await readPart(next++)
+    progress(downloaded = parts[0].size)
+    const worker = async () => {
+      while (next < parts.length) {
+        const part = next++
+        try { parts[part] = await readPart(part) }
+        catch (error) {
+          shared.throwIfAborted()
+          if (error instanceof Error && error.message === 'OSP range unavailable or archive changed') throw error
+          parts[part] = await readPart(part)
+        }
+        progress(downloaded += parts[part].size)
+      }
+    }
+    await Promise.all(Array.from({ length: PART_WORKERS }, worker))
+    return new Blob(parts, { type: 'application/zip' })
+  } finally { cancel.abort() }
+}
 
 /** No credentials or redirects; enforce limits even without Content-Length. */
 export async function downloadOSP(signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
   if (import.meta.env.VITE_ZH_DEMO_OSP === '1') {
-    try { return await readDownload(OSP_DEMO_PATH, signal, progress) }
+    try { return await downloadParts(signal, progress) }
     catch { signal.throwIfAborted(); progress(0) }
   }
-  return readDownload(OSP_URL, signal, progress)
+  return readDownload(signal, progress)
 }
 
-async function readDownload(url: string, signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
+async function readDownload(signal: AbortSignal, progress: (bytes: number) => void): Promise<Blob> {
   const idle = new AbortController()
   const requestSignal = AbortSignal.any([signal, idle.signal])
   let timer: ReturnType<typeof setTimeout>
@@ -65,7 +134,7 @@ async function readDownload(url: string, signal: AbortSignal, progress: (bytes: 
   timer = setTimeout(() => idle.abort(), DOWNLOAD_IDLE_MS)
   const deadline = setTimeout(() => idle.abort(), DOWNLOAD_MAX_MS)
   try {
-    const response = await fetch(url, { signal: requestSignal, credentials: 'omit', redirect: 'error' })
+    const response = await fetchOSP(requestSignal)
     if (response.status !== 200 || !response.body || !/^(application\/(zip|x-zip-compressed|octet-stream))(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
       void response.body?.cancel().catch(() => {})
       throw new Error(`OSP download failed (${response.status})`)

@@ -1,18 +1,47 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { downloadOSP } from '../src/audio/store'
-import { MAX_PACK_BYTES, OSP_DEMO_PATH, OSP_URL } from '../src/audio/osp-source'
-import { serveOSP } from '../worker/zh-demo'
+import { OSP_URL } from '../src/audio/osp-source'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
-it('falls back to CNC when the demo relay is unavailable', async () => {
+const partSize = 1024 * 1024
+const version = 'Thu, 26 Nov 2026 21:53:45 GMT'
+const headers = (length: number, modified = version) => ({
+  'content-type': 'application/zip', 'content-length': String(length), 'last-modified': modified,
+})
+
+it('combines verified ranges in archive order, not completion order', async () => {
   vi.stubEnv('VITE_ZH_DEMO_OSP', '1')
-  const fetcher = vi.fn().mockResolvedValueOnce(new Response('Unavailable', { status: 502 }))
-    .mockResolvedValueOnce(new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'application/zip' } }))
+  const size = partSize * 2 + 1
+  let finishMiddle!: (response: Response) => void
+  const fetcher = vi.fn<typeof fetch>(async (_url, options) => {
+    const range = new Headers(options?.headers).get('Range')
+    if (!range) return new Response(new Uint8Array([0]), { headers: headers(size) })
+    if (range === `bytes=0-${partSize - 1}`) return new Response(new Uint8Array(partSize).fill(1), { status: 206, headers: headers(partSize) })
+    if (range === `bytes=${partSize}-${partSize * 2 - 1}`) return new Promise(resolve => { finishMiddle = resolve })
+    expect(range).toBe(`bytes=${partSize * 2}-${size - 1}`)
+    return new Response(new Uint8Array([3]), { status: 206, headers: headers(1) })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  const complete = downloadOSP(new AbortController().signal, bytes => {
+    if (bytes === partSize + 1) finishMiddle(new Response(new Uint8Array(partSize).fill(2), { status: 206, headers: headers(partSize) }))
+  })
+  const result = new Uint8Array(await (await complete).arrayBuffer())
+  expect(result.length).toBe(size)
+  expect([result[0], result[partSize], result[partSize * 2]]).toEqual([1, 2, 3])
+  expect(fetcher.mock.calls.every(([url]) => url === OSP_URL)).toBe(true)
+})
+
+it.each([200, 206])('falls back to a full download if a range is ignored or the archive changes (%i)', async status => {
+  vi.stubEnv('VITE_ZH_DEMO_OSP', '1')
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(new Uint8Array([0]), { headers: headers(partSize + 1) }))
+    .mockResolvedValueOnce(new Response(new Uint8Array([0]), { status, headers: headers(partSize, 'Fri, 27 Nov 2026 21:53:45 GMT') }))
+    .mockResolvedValueOnce(new Response(new Uint8Array([1, 2]), { headers: headers(2) }))
   vi.stubGlobal('fetch', fetcher)
   const pack = await downloadOSP(new AbortController().signal, () => {})
-  expect(pack.size).toBe(2)
-  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([OSP_DEMO_PATH, OSP_URL])
+  expect(new Uint8Array(await pack.arrayBuffer())).toEqual(new Uint8Array([1, 2]))
+  expect(fetcher.mock.calls.map(([, options]) => new Headers(options?.headers).has('Range'))).toEqual([false, true, false])
 })
 
 it('allows a slow transfer to exceed two minutes as long as bytes still arrive', async () => {
@@ -39,16 +68,4 @@ it('aborts a stalled request and reports a download timeout', async () => {
   const check = expect(downloadOSP(new AbortController().signal, () => {})).rejects.toThrow('download timed out')
   await vi.advanceTimersByTimeAsync(30_000)
   await check
-})
-
-it('relays only the fixed ZIP and rejects oversized or incomplete upstream bodies', async () => {
-  const req = new Request(`https://demo.test${OSP_DEMO_PATH}?url=https://other.test`, { headers: { Authorization: 'private' } })
-  const zipped = (size: number) => new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'application/zip', 'content-length': String(size) } })
-  const upstream = vi.fn<typeof fetch>().mockResolvedValueOnce(zipped(2)).mockResolvedValueOnce(zipped(MAX_PACK_BYTES + 1)).mockResolvedValueOnce(zipped(3))
-  const response = await serveOSP(req, upstream)
-  expect(await response.arrayBuffer()).toEqual(new Uint8Array([1, 2]).buffer)
-  expect(upstream).toHaveBeenCalledWith(OSP_URL, expect.objectContaining({ redirect: 'error' }))
-  expect(upstream.mock.calls[0][1]?.headers).toEqual({ 'Accept-Encoding': 'identity' })
-  expect((await serveOSP(req, upstream)).status).toBe(502)
-  await expect((await serveOSP(req, upstream)).arrayBuffer()).rejects.toThrow('Incomplete')
 })
