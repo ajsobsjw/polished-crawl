@@ -7,7 +7,7 @@ const heads = new Map([['Skill', '技能'], ['Level', '等级'], ['Train', '训�
 const switches = new Map([
   ['Help', '帮助'], ['set a skill target', '设定技能目标'], ['set skill target', '设定技能目标'], ['clear selected target', '清除选中目标'], ['clear all targets', '清除所有目标'],
   ['Skill descriptions', '技能说明'], ['skill descriptions', '技能说明'], ['Return to skill selection', '返回技能选择'],
-  ['auto', '自动'], ['manual', '手动'], ['mode', '模式'], ['useful', '有用'], ['all', '全部'], ['skills', '技能'],
+  ['auto', '自动'], ['manual', '手动'], ['mode', '模式'], ['useful', '实用'], ['all', '全'], ['skills', '技能'],
   ['training', '训练'], ['cost', '消耗'], ['targets', '目标'], ['progress', '进度'], ['points', '点数'], ['new level', '新等级'], ['base', '基础'], ['modified', '修正'],
 ])
 const help = new Map([

@@ -38,6 +38,8 @@ import type { InputDevice } from './game'
 import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
 import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/monster-detail'
 import { translateCharOverview } from './i18n/char-overview'
+import { skillLine } from './i18n/skills'
+import { controlText } from './i18n/controls'
 import { spellSchools } from './i18n/titles'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateMessageHistory } from './i18n/messages'
@@ -2419,7 +2421,8 @@ export class Overlays {
    * (`crtLayout`).
    */
   private crtBody(state: GameState, tag: string, top: boolean): HTMLElement {
-    const pre = h('div', { class: 'crt' })
+    const localized = tag === 'skills' && isZh()
+    const pre = h('div', { class: localized ? 'crt localized-skills' : 'crt' })
     let lines: string[] = []
     const areas = [state.crt.lines, ...Array.from(state.crt.areas.entries()).filter(([k]) => k !== 'crt').map(([, v]) => v)]
     for (const area of areas) {
@@ -2433,12 +2436,17 @@ export class Overlays {
       if (layout.font) pre.style.fontSize = layout.font + 'px'
     }
     const hotkeys = scrapeCrt(tag, lines)
-    if (tag === 'skills') {
-      const rows: CrtHotkey[][] = []
-      for (const hk of hotkeys) if (hk.kind === 'row') (rows[hk.line] ??= []).push(hk)
-      lines = lines.map((line, i) => styleSkillTraining(line, rows[i] ?? []))
-    }
-    const els = lines.map((l, i) => h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: l || ' ' }))
+    const keysByLine: CrtHotkey[][] = []
+    for (const hk of hotkeys) (keysByLine[hk.line] ??= []).push(hk)
+    const els = lines.map((line, i) => {
+      const keys = keysByLine[i] ?? []
+      const styled = tag === 'skills' ? styleSkillTraining(line, keys.filter(key => key.kind === 'row')) : line
+      let html = localized ? skillLine(styled, keys) : styled
+      if (localized && (keys.length || /\bSkill\s{2,}Level\b/.test(crtPlainText(line)))) {
+        html = html.split(/(<[^>]+>)/).map((run, index) => index % 2 ? run : run.replace(/\p{Script=Han}/gu, '<span class="crt-wide-cell">$&</span>')).join('')
+      }
+      return h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: html || ' ' })
+    })
     pre.append(...els)
     if (!top) return pre
     this.crtFooter = hotkeys.filter((hk) => hk.kind === 'footer' && els[hk.line]).map((hk) => ({ sw: printedSwitch(hk.key, hk.label), root: els[hk.line], start: hk.col, end: hk.col + hk.len }))
@@ -2452,7 +2460,8 @@ export class Overlays {
     for (const hk of hotkeys) {
       const line = els[hk.line]
       if (!line) continue
-      const marker = h('span', { class: 'crt-hot ' + hk.kind, style: { left: hk.col + 'ch', width: hk.len + 'ch' }, title: hk.label })
+      const title = localized ? (hk.kind === 'row' ? t(hk.label) : controlText(hk.label)) : hk.label
+      const marker = h('span', { class: 'crt-hot ' + hk.kind, style: { left: hk.col + 'ch', width: hk.len + 'ch' }, title })
       const send = () => this.hooks.send(cm.input(hk.key))
       line.append(marker)
       // rows sit in the screen's columns; footer switches get columns of their own so a

@@ -29,6 +29,7 @@ import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type M
 import type { Spell } from './spell-bar'
 import { paneRows } from './grid/messages'
 import { isZh, t, tLabel } from './i18n'
+import { controlText } from './i18n/controls'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
 import { PORTRAIT_ROWS, statsRows, type BarMemory } from './grid/stats'
@@ -2054,11 +2055,13 @@ export class Hud {
 
   /** One prompt: the button's glyph, the label, and the hold's label under it when there is one. Inert to a press: the view answers, not the prompt. */
   private chip(l: BindingLabel, key: string, padKind: PadKind): HTMLElement {
+    const caption = controlText(l.label)
+    const hold = l.hold && controlText(l.hold)
     const chip = h(
       'span',
-      { class: 'chip ' + l.button + (l.hold ? ' has-hold' : '') + (l.teaching ? ' teaching' : '') + (l.fresh ? ' fresh' : ''), title: glyphName(l.button, padKind) + (l.hold ? ': ' + formattedStringToText(l.label) + ', hold for ' + formattedStringToText(l.hold) : ''), onclick: l.teaching ? undefined : () => this.hooks.onBarAction(l.action) },
+      { class: 'chip ' + l.button + (l.hold ? ' has-hold' : '') + (l.teaching ? ' teaching' : '') + (l.fresh ? ' fresh' : ''), title: glyphName(l.button, padKind) + (hold ? ': ' + formattedStringToText(caption) + (isZh() ? '，长按以' : ', hold for ') + formattedStringToText(hold) : ''), onclick: l.teaching ? undefined : () => this.hooks.onBarAction(l.action) },
       h('span', { class: 'key' }, glyph(l.button, padKind)),
-      h('span', { class: 'text' }, label(l.label), l.hold ? h('span', { class: 'hold' }, glyph('HOLD', padKind), h('span', { html: formattedStringToHtml(l.hold) })) : null),
+      h('span', { class: 'text' }, label(caption), hold ? h('span', { class: 'hold' }, glyph('HOLD', padKind), h('span', { html: formattedStringToHtml(hold) })) : null),
     )
     chip.dataset.k = key
     return chip
@@ -2229,12 +2232,14 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const localizeTouchPart = (part: string) => {
     const ui = tLabel(part)
     if (ui !== part) return ui
+    const control = controlText(part)
+    if (control !== part) return control
     const lower = part.toLowerCase()
     const translated = t(lower)
     return translated === lower ? part : translated
   }
   const caption = isZh() ? rawCaption.split('|').map(localizeTouchPart).join('|') : rawCaption
-  const hold = isZh() && l.hold ? t(l.hold) : l.hold
+  const hold = isZh() && l.hold ? localizeTouchPart(l.hold) : l.hold
   const words = hold && !split ? caption + ' [' + hold + ']' : caption
   const text = formattedStringToText(words)
   // Contextual labels may use the icon's space for a second line. Assigned
@@ -2290,8 +2295,9 @@ function fillIdleTouchButton(el: HTMLElement, cell: TouchCell, idle: TouchIcon &
   const icon = arrow !== undefined ? touchArrow(arrow) : keyed ? h('span', { class: 'keycap' }, idle.keycap!) : touchPicture(gd, idle)
   el.className = 'tb idle at-' + cell + (icon ? ' has-icon' : '') + (keyed ? ' has-keycap' : '')
   el.removeAttribute('aria-description')
-  replace(el, icon, arrow !== undefined ? null : label(idle.label))
-  el.style.setProperty('--chars', String(idle.label.length))
+  const caption = controlText(idle.label)
+  replace(el, icon, arrow !== undefined ? null : label(caption))
+  el.style.setProperty('--chars', String(caption.length))
 }
 
 /**

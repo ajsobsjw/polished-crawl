@@ -13,7 +13,9 @@ import { dungeonOptions } from '../src/dungeon-options'
 import type { Session, SessionEvent } from '../src/session'
 import { antechamberScene } from '../src/room/scene'
 import { loadRoomTiles } from '../src/room/tiles'
+import { initI18n } from '../src/i18n'
 
+await initI18n()
 const query = new URLSearchParams(location.search)
 const withNearby = query.has('nearby-monsters')
 const withActionPanel = query.has('action-panel')
@@ -79,10 +81,10 @@ if (mobileHud) {
     },
   })
   if (!quietHud) reduce(state, { msg: 'msgs', messages: [
-    { text: 'You climb downwards.' },
-    { text: '<lightred>You encounter a goblin.</lightred>', turn: 380 },
-    { text: 'The goblin shouts!', turn: 381 },
-    { text: '<lightred>A bat comes into view.</lightred>', turn: 381 },
+    { text: 'You climb downwards.', channel: 0 },
+    { text: '<lightred>You encounter a goblin.</lightred>', channel: 0, turn: 380 },
+    { text: 'The goblin shouts!', channel: 0, turn: 381 },
+    { text: '<lightred>A bat comes into view.</lightred>', channel: 0, turn: 381 },
   ] })
   if (withSpells) reduce(state, {
     msg: 'player', title: 'the Magician', species: 'Human', mp: 5, mp_max: 8, ac: 2, int: 18,

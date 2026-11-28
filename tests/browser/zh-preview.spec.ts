@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { cm, MouseMode } from '../../packages/webtiles/src/protocol'
 import { smoke, test } from './fixtures'
+import skills from '../../apps/orbrun/test/fixtures/skills-crt.json' with { type: 'json' }
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'Chinese portrait' : 'Chinese desktop', () => {
@@ -20,6 +21,35 @@ for (const touch of [false, true]) {
       await home.getByRole('button', { name: '设置' }).click()
       await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
       await expect(page.getByRole('navigation', { name: '设置' }).getByText('界面', { exact: true })).toBeVisible()
+    })
+
+    test('localizes the skill cost screen while preserving skill and switch keys', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(([menu, text]) => {
+        window.__orbrunMapLifecycle.receive(menu)
+        window.__orbrunMapLifecycle.receive(text)
+      }, [skills[0], skills[1]])
+      const panel = page.locator('.menu_skills .crt')
+      await expect(panel).toContainText(/技能\s+等级\s+消耗\s+资质/)
+      await expect(panel).toContainText(/a - 格斗/)
+      await expect(panel).toContainText('提高各项技能的相对消耗以青色显示。')
+      await expect(panel).toContainText('设定技能目标')
+      await expect(panel).not.toContainText(/\b(?:Fighting|Spellcasting|Help|manual|training|targets)\b/)
+      await expect(panel.locator('.fg3').filter({ hasText: '4.2' })).toHaveCSS('color', 'rgb(6, 152, 154)')
+      if (touch) {
+        await expect(page.getByRole('button', { name: '目标模式', exact: true })).toBeVisible()
+        await expect(page.getByRole('button', { name: '切换视图', exact: true })).toBeVisible()
+      }
+      await page.screenshot({ path: test.info().outputPath('skill-cost.png') })
+      for (const [label, key] of [['格斗', 'a'], ['训练|消耗|目标', '!']]) {
+        const control = panel.getByTitle(label, { exact: true })
+        if (touch) await control.tap()
+        else await control.click()
+        expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input(key))
+      }
+      await page.evaluate(text => window.__orbrunMapLifecycle.receive(text), skills[3])
+      await expect(panel).toContainText(/技能\s+等级\s+目标\s+资质/)
     })
 
     test('localizes a shop and confirmation without changing its answer key', smoke, async ({ page }) => {
