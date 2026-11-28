@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang, tMore } from '../src/i18n'
-import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle } from '../src/i18n/game-display'
+import { choiceLabel, describeDisplay, displayProse, menuLabel, menuTitle, newgameTitle } from '../src/i18n/game-display'
 import { consoleHtml } from '../src/console-text'
 import { audioStatusText, gameChoice, offlineState, shellText } from '../src/i18n/shell'
 import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
@@ -33,6 +33,15 @@ describe('Chinese preview', () => {
     expect(page.title).toBe('束缚仪式')
     expect(page.body).toContain('以一丝艾申札利的知识为代价')
     expect(page.body).not.toContain('Binds a chosen')
+  })
+
+  it('translates new-game species prose and combined background labels', async () => {
+    await setLang('zh')
+    expect(displayProse('Large, robust, and extremely fond of drinking, Oni make capable brawlers and spellcasters and gain extra benefits from healing potions.'))
+      .toContain('鬼体形高大强健')
+    expect(choiceLabel('Tab - Deep Elf Conjurer')).toBe('Tab - 精灵咒法师')
+    await setLang('en')
+    expect(choiceLabel('Tab - Deep Elf Conjurer')).toBe('Tab - Deep Elf Conjurer')
   })
 
   it('localizes live spell library messages without changing prompt keys or channels', async () => {

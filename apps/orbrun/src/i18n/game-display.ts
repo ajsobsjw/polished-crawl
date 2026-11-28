@@ -118,6 +118,8 @@ export function choiceLabel(text: string): string {
 
 export function displayProse(text: string): string {
   if (!isZh()) return text
+  const whole = lookupProse(text)
+  if (whole) return whole
   return text.split(/(\n[ \t]*\n)/).map(part => formattedLabel(part, plain => lookupProse(plain) ?? t(plain))).join('')
 }
 

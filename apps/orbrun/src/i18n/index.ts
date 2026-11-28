@@ -1564,6 +1564,15 @@ export function tTitle(text: string): string {
     if (role !== youAre[1]) return `你是一名${role}。`
   }
   if (NEWGAME_PROMPTS_ZH[plain]) return NEWGAME_PROMPTS_ZH[plain]
+  // New-game subchoices use the combined role name as their tab label
+  // ("Deep Elf Conjurer"), while the dictionary stores species and background
+  // separately. Translate both halves without changing the original key.
+  const roleParts = plain.match(/^(.+?)\s+(Berserker|Conjurer|Fighter|Gladiator|Hunter|Monk|Reaver|Warper|Wizard|Fire Elementalist|Ice Elementalist|Air Elementalist|Earth Elementalist|Venom Mage|Summoner|Necromancer|Enchanter|Hedge Wizard)$/)
+  if (roleParts) {
+    const species = t(roleParts[1])
+    const background = t(roleParts[2])
+    if (species !== roleParts[1] || background !== roleParts[2]) return `${species}${background}`
+  }
   const out = matchTitle(plain)
   if (out) return out
   // Menu-style title with the hotkey baked in: "a - a +0 robe (worn)."
