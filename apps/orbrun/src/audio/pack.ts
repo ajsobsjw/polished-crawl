@@ -1,7 +1,8 @@
 import { strFromU8, unzipSync } from 'fflate'
 import type { FreshMessage } from '../message-occurrences'
 
-import { MAX_PACK_BYTES } from './osp-source'
+export const OSP_URL = 'https://osp.nemelex.cards/build/latest.zip'
+export const MAX_PACK_BYTES = 64 * 1024 * 1024
 const MAX_EXPANDED = 192 * 1024 * 1024
 const MAX_FILE = 8 * 1024 * 1024
 export interface PackInfo { name: string; rules: number; sounds: number; warnings: number; details: string[] }

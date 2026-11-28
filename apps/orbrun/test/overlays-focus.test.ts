@@ -1286,7 +1286,7 @@ describe('scroller popups with unprinted keys', () => {
       const { st, frame, host } = setup()
       reduce(st, { msg: 'ui-push', type: 'formatted-scroller', start_at_end: true, text: ' <red>You feel a surge of power!<lightgrey>' })
       frame()
-      expect(host.querySelector('.type-formatted-scroller .header')?.textContent).toContain('消息历史')
+      expect(host.querySelector('.type-formatted-scroller .header')).toBeNull()
       expect(host.querySelector('.type-formatted-scroller .body .fg4')?.textContent).toMatch(/\p{Script=Han}/u)
       reduce(st, { msg: 'ui-state', text: '_<cyan>Press: ? - help, Dir - move target<lightgrey>' })
       frame()
@@ -1361,7 +1361,7 @@ describe('the travel depth prompt', () => {
     expect(host.querySelector('.osk')).toBeNull()
     const input = host.querySelector<HTMLInputElement>('.popup input.text')!
     expect(input.value).toBe('0')
-    expect(host.querySelector('.popup .header .what')?.textContent).toBe(variant ? 'Base skill target' : 'Skill target')
+    expect(host.querySelector('.popup .header')?.textContent).toContain(variant ? 'Enter a base skill target for Armour:' : 'Skill target')
     // the pad speaks: the keyboard comes up over the same field, no rebuild needed
     frame('pad')
     expect(host.querySelectorAll('.osk').length).toBe(1)

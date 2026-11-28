@@ -88,32 +88,26 @@ export class AudioController {
 
   async download() {
     await this.load(async signal => {
-      this.publish({ busy: true, message: 'Downloading OSP… 0.0 MB' })
       const blob = await downloadOSP(signal, bytes => { if (!signal.aborted) this.publish({ busy: true, message: `Downloading OSP… ${(bytes / 1_000_000).toFixed(1)} MB` }) })
       return { blob, source: 'osp', name: 'CNC Open Sound Pack', hash: await packHash(blob) }
-    }, true, true)
+    }, true)
   }
 
   async importZip(file: File) {
     await this.load(async () => ({ blob: file, source: 'file', name: file.name, hash: await packHash(file) }), true)
   }
 
-  private async load(obtain: (signal: AbortSignal) => Promise<StoredPack | undefined>, persist: boolean, downloading = false) {
+  private async load(obtain: (signal: AbortSignal) => Promise<StoredPack | undefined>, persist: boolean) {
     this.cancel()
     this.restored = true
     const generation = this.generation
     const operation = this.operation = new AbortController()
     const current = () => generation === this.generation && !operation.signal.aborted
-    const timeout = () => { if (current()) { this.cancel(); this.error(new Error('Sound loading timed out; try again')) } }
-    let timer = downloading ? undefined : setTimeout(timeout, 120_000)
+    const timer = setTimeout(() => { if (current()) { this.cancel(); this.error(new Error('Sound loading timed out; try again')) } }, 120_000)
     this.publish({ busy: true, message: 'Loading sound pack…' })
     try {
       const pack = await obtain(operation.signal)
       if (!current()) return
-      if (downloading) {
-        timer = setTimeout(timeout, 120_000)
-        this.publish({ busy: true, message: 'Loading sound pack…' })
-      }
       if (!pack) { this.publish({ busy: false, message: 'Download CNC Open Sound Pack or import an OSP ZIP.' }); return }
       const worker = this.worker = this.makeWorker()
       const info = await worker.load(await pack.blob.arrayBuffer())

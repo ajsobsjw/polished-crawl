@@ -35,10 +35,12 @@ import { ACTION_TABS, actionNeighbour, actionTabOf, type ActionTabId } from './a
 import type { Button, PadKind } from './gamepad'
 import { DEFAULT_YESNO, isFocusMode, promptLead, type Context, type Mode, type ParsedPrompt, type Switch } from './context'
 import type { InputDevice } from './game'
-import { describeDisplay, menuLabel, menuTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
+import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
 import { monsterDetailLine, monsterStatusPane } from './i18n/monster-detail'
 import { spellSchools } from './i18n/titles'
-import { isZh, t, tTitle } from './i18n'
+import { isZh, t, tMore, tTitle } from './i18n'
+import { translateMessageHistory } from './i18n/messages'
+import { promptText } from './i18n/prompts'
 import {
   cycleHeadersTarget,
   itemSelectable,
@@ -1400,6 +1402,12 @@ export class Overlays {
     more.innerHTML = formattedStringToHtml(shown)
     more.classList.toggle('hidden', shown.length === 0)
     if (menu === this.menuTop) this.markMoreSwitches(more, menu)
+    if (isZh()) {
+      const walker = more.ownerDocument.createTreeWalker(more, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        node.textContent = tMore(node.textContent ?? '', menu.tag)
+      }
+    }
   }
 
   /**
@@ -2013,7 +2021,8 @@ export class Overlays {
         header(str('title'))
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
-        el.append(h('div', { class: 'body', html: str('tag') === 'resists' ? consoleHtml(text) : formattedStringToHtml(text) }))
+        const history = /^(messages|message_history)$/.test(str('tag')) || (!str('tag') && !!d.start_at_end && !str('title'))
+        el.append(h('div', { class: 'body', html: str('tag') === 'resists' ? consoleHtml(text) : formattedStringToHtml(history ? translateMessageHistory(text) : text) }))
         if (str('more')) el.append(h('div', { class: 'more', html: formattedStringToHtml(str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
@@ -2023,7 +2032,7 @@ export class Overlays {
       case 'describe-spell': {
         // official: desc.desc is the text; the template's action shows when can_mem
         header(str('title'), d.tile as TileRef | undefined)
-        el.append(h('div', { class: 'body', html: spellDescHtml(str('desc') || str('body')) }))
+        el.append(h('div', { class: 'body', html: spellDescHtml(describeDisplay(p.type, str('title'), str('desc') || str('body')).body) }))
         if (d.can_mem) actions('(M)emorise this spell.')
         break
       }
@@ -2283,7 +2292,7 @@ export class Overlays {
     const gd = this.hooks.gamedata()
     const hd = h('div', { class: 'header' })
     if (Array.isArray(d.doll)) hd.append(tileCanvas(gd, (d.doll as [number, number][]).map((x) => ({ t: x[0], tex: 3, ymax: x[1] })), 2))
-    hd.append(h('span', { html: formattedStringToHtml(String(d.title || '')) }))
+    hd.append(h('span', { html: formattedStringToHtml(newgameTitle(String(d.title || ''))) }))
     el.append(hd)
     if (d.prompt) el.append(h('div', { class: 'header', html: formattedStringToHtml(String(d.prompt)) }))
     const descriptions: string[] = []
@@ -2309,7 +2318,7 @@ export class Overlays {
         const btn = h('div', { class: 'button hlc-' + (b.highlight_colour ?? 0) })
         if (Array.isArray(b.tile) && (b.tile as TileRef[]).length) btn.append(tileCanvas(gd, b.tile as TileRef[], 1, icon))
         const labels = (b.labels as string[]) || [String(b.label || '')]
-        for (const l of labels) btn.append(h('span', { html: formattedStringToHtml(l) }))
+        for (const l of labels) btn.append(h('span', { html: formattedStringToHtml(choiceLabel(l)) }))
         markHotkeyPrefix(btn)
         const x = Number(b.x) + 1
         const y = Number(b.y) + 1
@@ -2374,7 +2383,7 @@ export class Overlays {
     const body = h('div', { class: 'body', style: { padding: '0' } }, main)
     el.append(body, sub)
     const sel = items.findIndex((f) => f.el.classList.contains('selected'))
-    for (const text of descriptions) descEl.append(h('span', { class: 'pane', html: formattedStringToHtml(text) }))
+    for (const text of descriptions) descEl.append(h('span', { class: 'pane', html: formattedStringToHtml(displayProse(text)) }))
     showDescription(sel)
     el.append(descEl)
     if (sel >= 0) {
@@ -2598,13 +2607,13 @@ export class Overlays {
     const padKind = this.hooks.padKind?.() ?? 'xbox'
     const pad = device === 'pad'
     const el = h('div', { class: 'prompt-card' + (pad ? '' : ' kbd'), 'data-client': '1' })
-    if (text && lead === null) el.append(h('div', { class: 'text' }, text))
+    if (text && lead === null) el.append(h('div', { class: 'text' }, promptText(text)))
     if (letters) {
       this.letterGrid(el, letters, chips)
     } else {
       this.promptFocusOpts = { wrap: true, linear: true }
       const rowEl = h('div', { class: 'chips' })
-      if (lead) rowEl.append(h('span', { class: 'lead' }, lead))
+      if (lead) rowEl.append(h('span', { class: 'lead' }, promptText(lead)))
       chips.forEach((c, i) => {
         const b = buttons.get(c.hotkey)
         const keyName = c.hotkey === '\t' ? 'Tab' : c.hotkey === '\r' ? 'Enter' : c.hotkey
@@ -2614,7 +2623,7 @@ export class Overlays {
         // the keyboard's Enter is crawl's default answer: the chip it takes says so
         if (!pad && c.hotkey === dflt) caps.push(h('kbd', { class: 'default' }, 'Enter'))
         const title = pad ? (b ? glyphName(b, padKind) : c.label) : 'Press ' + keyName + (c.hotkey === dflt ? ' or Enter' : '')
-        const chip = h('span', { class: 'chip' + (b ? ' ' + b : '') + (c.hotkey === dflt ? ' default' : ''), title }, ...caps, h('span', { class: 'label' }, c.label))
+        const chip = h('span', { class: 'chip' + (b ? ' ' + b : '') + (c.hotkey === dflt ? ' default' : ''), title }, ...caps, h('span', { class: 'label' }, promptText(c.label)))
         chip.addEventListener('click', c.send)
         rowEl.append(chip)
         // a yes/no's answers are on A and B, not under a cursor
@@ -2896,9 +2905,10 @@ export class Overlays {
     }
     // skill-menu.cc read_skill_target asks "Enter a skill target for Fighting: ": the skill stands out, the colon goes
     const skill = ti.tag === 'skill_target' ? /^Enter a skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
+    const baseSkill = isZh() && ti.tag === 'skill_target' ? /^Enter a base skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
     const header = skill
-      ? h('div', { class: 'header' }, h('span', { class: 'what' }, 'Skill target'), h('span', { class: 'skill' }, skill[1]))
-      : h('div', { class: 'header', html: formattedStringToHtml(ti.prompt || 'Input here (ESC to cancel): ') })
+      ? h('div', { class: 'header' }, h('span', { class: 'what' }, isZh() ? '技能目标' : 'Skill target'), h('span', { class: 'skill' }, t(skill[1])))
+      : h('div', { class: 'header', html: formattedStringToHtml(baseSkill ? `请输入${t(baseSkill[1])}的基础技能目标：` : ti.prompt || 'Input here (ESC to cancel): ') })
     el.append(header, h('div', { class: 'body' }, input))
     // the keys, for a keyboard: the pad's keyboard brings its own line, and stands this one down (styles.css)
     if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), ' set'), h('span', null, h('b', null, '-'), ' clear'), h('span', null, h('b', null, 'Esc'), ' cancel')))
