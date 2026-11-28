@@ -5,7 +5,7 @@ import { Overlays, monsterTiles } from '../src/overlays'
 import { setLang } from '../src/i18n'
 import { translateBody } from '../src/i18n/body'
 import { describeDisplay } from '../src/i18n/game-display'
-import { monsterQuotePane, monsterStatusPane } from '../src/i18n/monster-detail'
+import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from '../src/i18n/monster-detail'
 import monsterDescribes from './fixtures/monster-describes.json'
 
 /**
@@ -53,6 +53,18 @@ beforeEach(() => {
 afterEach(() => setLang('en'))
 
 describe('describe popup', () => {
+  it.each([
+    ['It possesses the following magical abilities, which are affected by antimagic (but not silence):', '魔法能力（受反魔法影响，但不受沉默影响）'],
+    ['It possesses the following divine abilities, which are affected by silence:', '神圣能力（受沉默影响）'],
+    ['They possess the following natural abilities, which are affected by silence:', '天生能力（受沉默影响）'],
+    ['It possesses the following wand spells:', '魔杖法术'],
+    ['It possesses the following natural abilities:', '天生能力'],
+  ])('localizes monster ability heading %s', async (raw, expected) => {
+    await setLang('zh')
+    expect(monsterDetailLine(raw)).toContain(expected)
+    await setLang('en')
+    expect(describeDisplay('describe-monster', 'clockroach', raw).body).toBe(raw)
+  })
   it.each(monsterDescribes)('localizes $id from the $channel engine', async ({ fields }) => {
     await setLang('zh')
     const { ov, st, host } = setup(gd)

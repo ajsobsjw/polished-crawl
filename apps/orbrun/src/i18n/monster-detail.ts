@@ -236,8 +236,12 @@ export function monsterDetailLine(raw: string): string | null {
     const detail = subject[2].replace(/^(?:is|are) /, '')
     if (/^(?:has|have) mastered the following spells, which are affected by silence and antimagic:$/.test(detail))
       return `${who}已掌握以下法术（受沉默与反魔法影响）：`
-    const ability = /^possess(?:es)? the following (natural|magical|wand) (abilities|spells):$/.exec(detail)
-    if (ability) return `${who}拥有以下${ability[1] === 'natural' ? '天生' : ability[1] === 'wand' ? '魔杖' : '魔法'}${ability[2] === 'spells' ? '法术' : '能力'}：`
+    const ability = /^possess(?:es)? the following (natural|magical|divine|wand) (abilities|spells)(?:, which are affected by (silence and antimagic|silence|antimagic \(but not silence\)))?:$/.exec(detail)
+    if (ability) {
+      const kinds: Record<string, string> = { natural: '天生', magical: '魔法', divine: '神圣', wand: '魔杖' }
+      const effects: Record<string, string> = { silence: '受沉默影响', 'silence and antimagic': '受沉默与反魔法影响', 'antimagic (but not silence)': '受反魔法影响，但不受沉默影响' }
+      return `${who}拥有以下${kinds[ability[1]]}${ability[2] === 'spells' ? '法术' : '能力'}${ability[3] ? `（${effects[ability[3]]}）` : ''}：`
+    }
     const accuracy = /^(?:has|have) about (\d+)% to hit you\.$/.exec(detail)
     if (accuracy) return `${who}命中你的概率约为 ${accuracy[1]}%。`
     const notice = /^(?:has|have) a (\d+)% chance to notice you each turn\.$/.exec(detail)
