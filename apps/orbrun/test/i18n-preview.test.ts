@@ -22,6 +22,19 @@ describe('Chinese preview', () => {
     expect(audioStatusText(ready)).toBe(ready)
   })
 
+  it('translates identified potion labels and Ashenzari binding ability details', async () => {
+    await setLang('zh')
+    expect(menuLabel('e - a potion (enlightenment) ×2', '', 'inventory'))
+      .toBe('e - 药水（启明）×2')
+    expect(menuLabel('o - a potion (moonshine) ×3', '', 'inventory'))
+      .toBe('o - 药水（月光）×3')
+    const raw = 'Binds a chosen equipped item to the wearer in exchange for a sliver of Ashenzari\'s knowledge. Items bound in this way can no longer be enchanted or modified by most means, and cannot be removed without shattering them.'
+    const page = describeDisplay('describe-ability', 'Ritual of Binding ability', raw)
+    expect(page.title).toBe('束缚仪式')
+    expect(page.body).toContain('以一丝艾申札利的知识为代价')
+    expect(page.body).not.toContain('Binds a chosen')
+  })
+
   it('localizes live spell library messages without changing prompt keys or channels', async () => {
     const addition = '<lightgreen>You add the spells Magic Dart and Blink to your library.</lightgreen>'
     const casting = 'Cast which spell? (? or * to list) '

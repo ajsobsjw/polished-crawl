@@ -1,7 +1,7 @@
 import { stripDcss } from '../game/dcss-colors'
 import { isZh, t, tItem, tTitle, translatePlaceValue } from './index'
 import { translateBody } from './body'
-import { lookupProse, translateGodSection, zhDescribe } from './describe'
+import { abilityName, lookupProse, translateGodSection, zhDescribe } from './describe'
 import { isMutationMenu, localizeMutationDetail, translateMutationRow } from './mutations'
 import { godDisplayName, godKey, grantedPower } from './gods'
 import { monsterAttackTable, monsterDetailLine, monsterTitle } from './monster-detail'
@@ -235,7 +235,7 @@ export function describeDisplay(type: string, title: string, body: string) {
     return { title: formattedLabel(title, monsterTitle), body: prose.split('SPELLSET_PLACEHOLDER')
       .map(part => translateBody(monsterAttackTable(part), false, monsterDetailLine)).join('SPELLSET_PLACEHOLDER') }
   }
-  const zh = type === 'describe-item' ? visibleItemName(plain) : tTitle(plain)
+  const zh = type === 'describe-item' ? visibleItemName(plain) : abilityName(plain) ?? tTitle(plain)
   return { title: formattedLabel(title, () => zh, plain),
     body: translateBody(zhDescribe(plain, body, type) ?? body, type === 'describe-spell') }
 }

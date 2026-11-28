@@ -1514,6 +1514,13 @@ function translateNewgamePrompt(plain: string): string {
 export function tTitle(text: string): string {
   if (lang !== 'zh') return text
   const plain = text.replace(/<[^>]*>/g, '').trim()
+  const ability = plain.match(/^(.+?) ability$/i)
+  if (ability) {
+    const known: Record<string, string> = {
+      'Ritual of Binding': '束缚仪式', 'Shatter The Chains': '粉碎锁链',
+    }
+    if (known[ability[1]]) return known[ability[1]]
+  }
   const spellHeader = /^(Your )?Spells \((cast|memorise|describe|hide|show|imbue|adjust)\)((?: {2,}(?:Type|Failure|Level|Power|Damage|Range|Noise))*)$/i.exec(plain)
   if (spellHeader) {
     const columns = spellHeader[3].replace(/\w+/g, key => SPELL_HEAD_ZH[key] ?? key)

@@ -210,6 +210,12 @@ const PARENS: Record<string, string> = {  worn: '已穿戴',
   protection: '防护',
   evasion: '闪避',
   might: '力量',
+  enlightenment: '启明', moonshine: '月光', magic: '魔法',
+  curing: '治愈', 'heal wounds': '疗伤', haste: '加速', brilliance: '才智',
+  agility: '敏捷', mutation: '变异', cancellation: '解除', ambrosia: '神馔',
+  attraction: '吸引', 'berserk rage': '狂怒', invisibility: '隐身',
+  lignification: '木化', resistance: '抗性', degeneration: '退化',
+  experience: '经验', flight: '飞行', stabbing: '背刺',
 }
 
 function singular(w: string): string {
@@ -300,6 +306,12 @@ export function splitItem(raw: string): ItemParts {
   const hotkey = HOTKEY_PREFIX.exec(rest)?.[1] ?? ''
   if (hotkey) rest = rest.slice(hotkey.length)
   let paren = ''
+  let displayQty = 0
+  const multiplier = /\s*[×x]\s*(\d+)$/i.exec(rest)
+  if (multiplier) {
+    displayQty = Number(multiplier[1])
+    rest = rest.slice(0, multiplier.index).trimEnd()
+  }
   const properties = /\s*\{[^{}]+\}$/.exec(rest)
   const beforeProperties = properties ? rest.slice(0, properties.index) : rest
   const p = TRAILING_PAREN.exec(beforeProperties)
@@ -320,7 +332,7 @@ export function splitItem(raw: string): ItemParts {
     plus = pl[1]
     rest = rest.slice(pl[0].length)
   }
-  return { hotkey, plus, qty, body: rest.trim().replace(/[.。]$/, ''), paren }
+  return { hotkey, plus, qty: qty || displayQty, body: rest.trim().replace(/[.。]$/, ''), paren }
 }
 
 /**
@@ -508,6 +520,9 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   if (scroll) out += `（标签 ${scroll[1]}）`
   if (quothName || artefactName) out += `「${quothName || artefactName}」`
   if (!suffixZh && suffixNote) out += `（${suffixNote}）`
+  const parenKnown = PARENS[parts.paren.toLowerCase()]
+  const parenIdentity = !!parenKnown && !/^(已穿戴|未知|已束缚|被诅咒|已装备|已取下|已持握|在背包中)$/.test(parenKnown)
+  if (parenIdentity) out += `（${parenKnown}）`
   if (parts.qty > 1) out += `×${parts.qty}`
   if (parts.paren) {
     const known = PARENS[parts.paren.toLowerCase()]
@@ -527,7 +542,7 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
       const qual = { worn: '已穿戴', curse: '被诅咒', bound: '已束缚' }[nested[2].toLowerCase()] ?? nested[2]
       inner = `${translateItem(m, nested[1]) ?? nested[1]}（${qual}）`
     }
-    if (inner) out += `（${inner}）`
+    if (inner && !parenIdentity) out += `（${inner}）`
     else if (!known) return null
   }
   if (unknown) out += '（未知）'

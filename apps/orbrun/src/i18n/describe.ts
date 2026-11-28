@@ -25,6 +25,17 @@ const missingReferences: ReadonlyMap<string, string> = new Map([
   ['Berserk ability', '使施法者陷入狂暴状态。狂暴会暂时提升生命值、行动速度和近战伤害；狂暴结束后，施法者会感到疲惫。'],
 ])
 
+const ASHENZARI_ABILITIES: Record<string, string> = {
+  'Ritual of Binding ability': '束缚仪式',
+  'Shatter The Chains ability': '粉碎锁链',
+}
+const ASHENZARI_ABILITY_PROSE: Record<string, string> = {
+  'Binds a chosen equipped item to the wearer in exchange for a sliver of Ashenzari\'s knowledge. Items bound in this way can no longer be enchanted or modified by most means, and cannot be removed without shattering them.':
+    '以一丝艾申札利的知识为代价，将选定的已装备物品束缚在穿戴者身上。以此方式束缚的物品不再能通过大多数方式附魔或修改，且只有将其粉碎才能取下。',
+  'Destroys a chosen bound item, relieving the wearer of its weight, but lessening their favour in Ashenzari\'s eyes.':
+    '摧毁选定的已束缚物品，使穿戴者摆脱其重量，但会降低其在艾申札利眼中的宠爱。',
+}
+
 // The exported database contains engine-side Lua. Use neutral Chinese prose
 // for the eel's species-dependent anatomy and fall back to rendered server
 // prose for templates that do not yet have a client-safe translation.
@@ -61,7 +72,8 @@ export function loadDescript(): Promise<void> {
         map.set(norm(en.replace(/<[^>]*>/g, '')), zh)
       }
       // Hand-written prose for content newer than the 0.34.1 Chinese database.
-      for (const [en, zh] of Object.entries(MANUAL_PROSE)) map.set(norm(en), zh)
+       for (const [en, zh] of Object.entries(MANUAL_PROSE)) map.set(norm(en), zh)
+       for (const [en, zh] of Object.entries(ASHENZARI_ABILITY_PROSE)) map.set(norm(en), zh)
       for (const [en, zh] of Object.entries(EGO_PROSE)) map.set(norm(en), zh)
       for (const [en, zh] of Object.entries(MONSTER_PROSE_PAIRS)) map.set(norm(en), zh)
       proseMap = map
@@ -76,6 +88,11 @@ export function lookupProse(text: string): string | null {
   if (!proseMap || !text) return null
   const plain = norm(text.replace(/<[^>]*>/g, ''))
   return plain ? proseMap.get(plain) ?? null : null
+}
+
+export function abilityName(text: string): string | null {
+  if (getLang() !== 'zh') return null
+  return ASHENZARI_ABILITIES[text.trim()] ?? null
 }
 
 /** The localized "Tag: body" description from dat/descript/zh/monstatus.txt. */
@@ -193,6 +210,11 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   let changed = false
   const kinds = TYPE_KINDS[type ?? '']
   const name = describeName(title)
+  const ability = abilityName(name)
+  if (ability) {
+    const translated = lookupProse(plainOf(paras[idx]))
+    if (translated) return [...paras.slice(0, idx), translated, ...paras.slice(idx + 1)].join('\n\n')
+  }
   if (type === 'describe-monster') {
     // Match whole catalogue entries before individual paragraphs. The engine
     // may use an epithet as the title, or append another paragraph of live data.
