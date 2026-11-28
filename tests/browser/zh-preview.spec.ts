@@ -40,6 +40,10 @@ for (const touch of [false, true]) {
       if (touch) {
         await expect(page.getByRole('button', { name: '目标模式', exact: true })).toBeVisible()
         await expect(page.getByRole('button', { name: '切换视图', exact: true })).toBeVisible()
+        const visibility = page.locator('.tb').filter({ hasText: /实用|有用/ })
+        await expect(visibility.locator('.label')).toHaveText(/(?:实用|有用)\|全部/)
+        await expect(visibility.locator('wbr')).toHaveCount(1)
+        await expect(page.getByText(/投掷[:：]\s*投网×3/)).toBeVisible()
       }
       await page.screenshot({ path: test.info().outputPath('skill-cost.png') })
       for (const [label, key] of [['格斗', 'a'], ['训练|消耗|目标', '!']]) {

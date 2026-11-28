@@ -2252,11 +2252,12 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   if (l.holdShortcut) btn.dataset.holdShortcut = l.holdShortcut
   else delete btn.dataset.holdShortcut
   const shownHtml = isZh() && l.labelHtml ? l.labelHtml.split('|').map(part => {
-    const rendered = formattedStringToText(part)
+    const wordBreak = part.startsWith('<wbr>') ? '<wbr>' : ''
+    const rendered = formattedStringToText(part.slice(wordBreak.length))
     const localized = localizeTouchPart(rendered)
     if (localized === rendered) return part
     const colour = /class="([^"]+)"/.exec(part)?.[1]
-    return colour ? `<span class="${colour}">${escapeHtml(localized)}</span>` : escapeHtml(localized)
+    return wordBreak + (colour ? `<span class="${colour}">${escapeHtml(localized)}</span>` : escapeHtml(localized))
   }).join('|') : l.labelHtml
   const parts: (Element | null)[] = [icon, l.count !== undefined ? h('span', { class: 'count' }, String(l.count)) : null, arrow !== undefined ? null : shownHtml ? h('span', { class: 'label', html: shownHtml }) : label(words)]
   if (split && l.hold) {

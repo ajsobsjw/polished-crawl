@@ -482,12 +482,17 @@ function localizeQuiver(row: Row): void {
     if (prefix && verb) {
       const [, confused, key, slot, tail] = prefix
       action = /^(?:Cast|Continue|Abil)$/i.test(key) ? 'name' : 'item'
-      span.text = `${confused ? '混乱中' : ''}${verb}：${slot ?? ''}${action === 'item' ? tItem(tail) : localizeActionName(tail)}`
+      span.text = `${confused ? '混乱中' : ''}${verb}：${slot ?? ''}${action === 'item' ? localizeQuiverItem(tail) : localizeActionName(tail)}`
     } else if (action && /[A-Za-z]/.test(span.text)) {
       const text = span.text.trim()
-      span.text = span.text.replace(text, () => action === 'item' ? tItem(text) : localizeActionName(text))
+      span.text = span.text.replace(text, () => action === 'item' ? localizeQuiverItem(text) : localizeActionName(text))
     }
   }
+}
+
+function localizeQuiverItem(text: string): string {
+  const nets = /^(\d+) throwing nets$/.exec(text)
+  return nets ? `投网×${nets[1]}` : tItem(text)
 }
 
 function localizeActionName(text: string): string {
