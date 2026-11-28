@@ -33,7 +33,7 @@ describe('a console table menu', () => {
       const text = SPELLS.rows[2]
       reduce(st, { msg: 'menu', tag: 'spell', flags: 0, title: { text: SPELLS.title }, items: [{ text, level: 2, hotkeys: [98] }], total_items: 1, more: '', alt_more: '' } as never)
       ov.update(st)
-      const row = host.querySelector<HTMLElement>('.localized-columns li')!
+      const row = host.querySelector<HTMLElement>('.popup.menu li.level2')!
       expect(row.querySelector('.col:first-child')?.textContent).toMatch(/b \+ .*\p{Script=Han}/u)
       expect(row.querySelector('.col:nth-child(2) .fg7')?.textContent?.trim()).toBe('诅咒系／召唤系')
       expect(row.querySelector('.col:nth-child(3) .fg14')?.textContent).toBe('8%')

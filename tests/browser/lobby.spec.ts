@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test'
+import { expect, type WebSocketRoute } from '@playwright/test'
 import type { ServerMessage } from '../../packages/webtiles/src/protocol'
 import { smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
@@ -33,10 +33,19 @@ for (const touch of [false, true]) {
         localStorage.setItem('orbrun.tokens', JSON.stringify({ 'cdi/rc-test': 'test-token' }))
       })
       await page.goto('/')
+      await page.getByRole('button', { name: 'Play', exact: true }).click()
+      await expect(page).toHaveURL(/\/play$/)
       const edit = page.locator('[data-focus="rc:dcss-web-0.34"]')
       await expect(edit).toBeVisible()
-      const bounds = await edit.boundingBox()
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+      const contained = await edit.evaluate(button => {
+        const row = button.closest('.command-line')!
+        const bounds = row.getBoundingClientRect()
+        return [...row.querySelectorAll('button')].every(action => {
+          const box = action.getBoundingClientRect()
+          return box.top >= bounds.top && box.bottom <= bounds.bottom && box.left >= bounds.left && box.right <= bounds.right
+        })
+      })
+      expect(contained).toBe(true)
       await edit.click()
       const text = page.getByRole('textbox', { name: 'rc file', exact: true })
       await expect(text).toHaveValue('# server rc\n')
@@ -187,7 +196,8 @@ test('returns to the last successful login after browsing another server, reauth
   await page.reload()
   await expect(picker).toHaveValue('cbrg')
   await expect(page.getByRole('textbox', { name: 'Username', exact: true })).toHaveValue(username)
-  await expect(page.locator('.auth-status')).toContainText('Log in again')
+  await expect(logIn).toBeEnabled()
+  await expect(page.locator('.auth-status')).toBeEmpty()
   await page.getByLabel('Password', { exact: true }).fill('fixture-password')
   await logIn.click()
   await logOut.click()
@@ -259,13 +269,17 @@ test('shares saved sign-in between tabs through an interrupted connection and lo
 test('continues the requested game after a reconnect and a rejected saved sign-in', async ({ page }) => {
   const games: string[] = []
   const sockets: import('@playwright/test').WebSocketRoute[] = []
+  await page.route('**/gamedata-proxy/crawl.dcss.io/**', async route => {
+    const url = route.request().url().replace('/gamedata-proxy/crawl.dcss.io/', '/menu/')
+    await route.fulfill({ response: await route.fetch({ url }) })
+  })
   await page.routeWebSocket('wss://crawl.dcss.io/socket', socket => {
     const index = sockets.push(socket) - 1
     socket.onMessage(raw => {
       const msg = JSON.parse(String(raw))
       if (msg.msg === 'token_login') {
         if (index === 0) void socket.close({ code: 1012 })
-        else socket.send(JSON.stringify({ msg: 'login_fail' }))
+        else socket.send(JSON.stringify({ msg: 'login_fail', reason: 'Expired token.' }))
       }
       if (msg.msg === 'login' && msg.username === 'continue-test' && msg.password === 'fixture-password') {
         socket.send(JSON.stringify({ msg: 'login_success', username: msg.username }))
@@ -273,7 +287,10 @@ test('continues the requested game after a reconnect and a rejected saved sign-i
       if (msg.msg === 'set_login_cookie') socket.send(JSON.stringify({ msg: 'login_cookie', cookie: 'replacement', expires: 7 }))
       if (msg.msg === 'play') {
         games.push(msg.game_id)
-        socket.send(JSON.stringify({ msg: 'game_started' }))
+        socket.send(JSON.stringify({ msgs: [
+          { msg: 'game_started' },
+          { msg: 'game_client', version: '0703b2fa62e821390161d95cf52f9da1183761d4' },
+        ] }))
       }
     })
   })
@@ -285,16 +302,132 @@ test('continues the requested game after a reconnect and a rejected saved sign-i
   })
   await page.goto('/play/cdi/continue-test/dcss-0.34')
   const fallback = page.locator('.login-form')
-  await expect(fallback).toContainText('Log in again')
+  await expect(fallback).toBeVisible()
+  await expect(fallback.getByRole('status')).toBeEmpty()
   await expect(fallback.locator('input[name=username]')).toHaveValue('continue-test')
   await fallback.locator('input[name=password]').fill('fixture-password')
   await fallback.locator('button[data-focus=login]').click()
   await expect.poll(() => games).toEqual(['dcss-0.34'])
-  await expect(page.locator('.screen.game')).toBeVisible()
+  await expect(page.locator('.screen.game').getByText('Waiting for the dungeon…')).toBeVisible()
   sockets[1].send(JSON.stringify({ msg: 'go_lobby' }))
-  await expect(page.getByRole('button', { name: 'continue-test', exact: true })).toBeVisible()
+  await expect(page.locator('.signed-in').getByText('continue-test', { exact: true })).toBeVisible()
   expect(sockets).toHaveLength(2)
 })
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'game startup on a phone' : 'game startup on desktop', () => {
+    test.use({ viewport: touch ? { width: 320, height: 640 } : { width: 1280, height: 720 }, hasTouch: touch })
+
+    test('shows rotating art and WebTiles session recovery until the game can draw', smoke, async ({ page }, testInfo) => {
+      const username = 'startup-test'
+      const gameId = 'dcss-web-0.34'
+      const version = '0703b2fa62e821390161d95cf52f9da1183761d4'
+      let gameSocket: WebSocketRoute | undefined
+      const replies: object[] = []
+      const starts: string[] = []
+      const send = (...msgs: ServerMessage[]) => gameSocket!.send(JSON.stringify({ msgs }))
+      await page.addInitScript(username => {
+        const account = { serverId: 'cdi', username }
+        localStorage.setItem('orbrun.accounts', JSON.stringify([account]))
+        localStorage.setItem('orbrun.account', JSON.stringify(account))
+        localStorage.setItem('orbrun.tokens', JSON.stringify({ ['cdi/' + username]: 'fixture-session' }))
+      }, username)
+      await page.route('**/morgue-proxy/**', route => route.fulfill({ status: 404 }))
+      await page.route('**/gamedata-proxy/crawl.dcss.io/**', async route => {
+        const url = route.request().url().replace('/gamedata-proxy/crawl.dcss.io/', '/menu/')
+        await route.fulfill({ response: await route.fetch({ url }) })
+      })
+      await page.routeWebSocket('wss://crawl.dcss.io/socket', socket => {
+        socket.onMessage(raw => {
+          const m = JSON.parse(String(raw))
+          if (m.msg === 'token_login') socket.send(JSON.stringify({ msgs: [
+            { msg: 'login_success', username },
+            { msg: 'set_game_links', content: `<span><br><a href="#play-${gameId}">DCSS 0.34</a></span>` },
+            { msg: 'lobby_complete' },
+          ] }))
+          if (m.msg === 'play') {
+            gameSocket = socket
+            starts.push(m.game_id)
+          }
+          if (m.msg === 'stop_stale_process_purge' || m.msg === 'force_terminate') replies.push(m)
+        })
+      })
+      if (touch) await page.goto(`/play/cdi/${username}/${gameId}`)
+      else await page.goto('/play')
+      const play = page.getByRole('button', { name: 'Play DCSS 0.34', exact: true })
+      if (!touch) await play.click()
+      await expect.poll(() => starts).toEqual([gameId])
+
+      const loading = page.locator('.loading.illustrated')
+      const status = loading.getByRole('status')
+      const art = loading.locator('img')
+      const keep = loading.getByRole('button', { name: 'Keep previous session' })
+      const force = loading.getByRole('button', { name: 'Force close' })
+      const stale: ServerMessage = { msg: 'stale_processes', game: 'DCSS 0.34', timeout: 10 }
+      await expect(status).toHaveText('Waiting for the game server…')
+      await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+      await expect(loading).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+      await expect(loading).toHaveCSS('background-image', 'none')
+      await expect(art).toBeInViewport({ ratio: 1 })
+      const captionBox = (await status.boundingBox())!
+      const artBox = (await art.boundingBox())!
+      expect(captionBox.y + captionBox.height).toBeLessThanOrEqual(artBox.y)
+      if (!touch) expect(artBox.width).toBe(await art.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      await page.screenshot({ path: testInfo.outputPath('loading.png') })
+      const firstArt = await art.getAttribute('src')
+      send(stale, { msg: 'game_started' })
+      await expect(status).toContainText('try to close it in 10 seconds.')
+      await expect(keep).toBeInViewport()
+      expect((await status.boundingBox())!.y).toBeLessThan(artBox.y)
+      await page.screenshot({ path: testInfo.outputPath('waiting-for-previous-session.png') })
+      if (!touch) await page.keyboard.press('Tab')
+      expect(replies).toEqual([])
+      await keep.click()
+      await expect.poll(() => replies).toEqual([{ msg: 'stop_stale_process_purge' }])
+      send({ msg: 'go_lobby' })
+      await expect(play).toBeVisible()
+      await expect(loading).toHaveCount(0)
+
+      await play.click()
+      await expect.poll(() => starts).toEqual([gameId, gameId])
+      await expect(art).not.toHaveAttribute('src', firstArt!)
+      send(stale, { msg: 'game_started' }, { msg: 'force_terminate?' })
+      await expect(status).toContainText('Force it to close?')
+      await expect(force).toBeInViewport()
+      await page.screenshot({ path: testInfo.outputPath('force-close.png') })
+      if (touch) await keep.tap()
+      else {
+        await page.keyboard.press('Tab')
+        await expect(keep).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(force).toBeFocused()
+        await page.keyboard.press('Enter')
+      }
+      await expect.poll(() => replies).toEqual([
+        { msg: 'stop_stale_process_purge' },
+        { msg: 'force_terminate', answer: !touch },
+      ])
+      if (touch) {
+        send({ msg: 'go_lobby' })
+        await expect(play).toBeVisible()
+        await play.click()
+        await expect.poll(() => starts).toEqual([gameId, gameId, gameId])
+        send({ msg: 'game_started' })
+      } else {
+        send({ msg: 'hide_dialog' })
+        await expect(status).toHaveText('Waiting for the game server…')
+      }
+
+      const entryArt = await art.getAttribute('src')
+      send({ msg: 'game_client', version })
+      await expect(status).toHaveText('Waiting for the dungeon…')
+      await expect(art).toHaveAttribute('src', entryArt!)
+      send({ msg: 'show_dialog', html: 'Ready to enter the dungeon?' })
+      await expect(page.getByText('Ready to enter the dungeon?', { exact: true })).toBeVisible()
+      await expect(loading).toBeHidden()
+    })
+  })
+}
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'Polished menu touch' : 'Polished menu desktop', () => {
@@ -309,8 +442,9 @@ for (const touch of [false, true]) {
         send(socket, [{ msg: 'lobby_complete' }])
         socket.onMessage(raw => {
           const m = JSON.parse(String(raw)); sent.push(m)
-          if (m.msg === 'login' && m.password === 'fixture-password') send(socket, [
-            { msg: 'login_success', username: m.username },
+          if (m.msg === 'set_login_cookie') send(socket, [{ msg: 'login_cookie', cookie: 'fixture-session', expires: 7 }])
+          if (m.msg === 'token_login' || (m.msg === 'login' && m.password === 'fixture-password')) send(socket, [
+            { msg: 'login_success', username: m.username ?? 'menu-test' },
             { msg: 'set_game_links', content: '<span><a href="#play-dcss-0.34">DCSS 0.34</a><a class="edit_rc_link" data-game_id="stable-rc">(edit rc)</a></span><span><a href="#play-dcss-web-trunk">DCSS trunk</a><a class="edit_rc_link" data-game_id="trunk-rc">(edit rc)</a></span><span><a href="#play-descent-web-trunk">Descent</a></span>' },
             { msg: 'lobby_complete' },
           ])
@@ -325,16 +459,28 @@ for (const touch of [false, true]) {
       const user = page.getByRole('textbox', { name: 'Username', exact: true }), pass = page.getByLabel('Password', { exact: true })
       const server = page.getByRole('combobox', { name: 'Server', exact: true })
       const login = page.getByRole('button', { name: 'Log in', exact: true })
-      const firstCommand = page.getByRole('navigation', { name: 'Main menu' }).getByRole('button').first()
-      await expect(firstCommand).not.toBeFocused()
-      await expect(firstCommand).toHaveCSS('outline-style', 'none')
-      await page.getByRole('button', { name: 'Accounts', exact: true }).focus()
+      const commands = page.getByRole('navigation', { name: 'Main menu' }).getByRole('button')
+      const firstCommand = commands.first()
+      const cursor = (command: typeof firstCommand) => command.locator('.command-marker').evaluate(marker => ({
+        glyph: getComputedStyle(marker, '::after').content,
+        visible: getComputedStyle(marker, '::after').opacity,
+        inactiveGlyph: getComputedStyle(marker, '::before').opacity,
+      }))
+      await expect(firstCommand).toBeFocused()
+      await expect.poll(() => cursor(firstCommand)).toEqual({ glyph: '"@"', visible: '1', inactiveGlyph: '0' })
+      await page.keyboard.press('ArrowDown')
+      await expect(commands.nth(1)).toBeFocused()
+      await expect.poll(() => cursor(commands.nth(1))).toEqual({ glyph: '"@"', visible: '1', inactiveGlyph: '0' })
+      await expect.poll(() => cursor(firstCommand)).toMatchObject({ visible: '0', inactiveGlyph: '1' })
+      await page.getByRole('link', { name: 'Forgot password', exact: true }).focus()
       await page.keyboard.press('Tab')
       await expect(firstCommand).toBeFocused()
-      await expect(firstCommand).toHaveCSS('outline-style', 'solid')
-      await page.locator('.polished-subtitle').click()
-      await expect(firstCommand).not.toBeFocused()
-      await expect(firstCommand).toHaveCSS('outline-style', 'none')
+      const unused = await firstCommand.evaluate(button => {
+        const box = button.getBoundingClientRect()
+        return { x: box.right + 4, y: box.y + box.height / 2 }
+      })
+      await page.mouse.click(unused.x, unused.y)
+      await expect(page).toHaveURL(/\/$/)
       // Cover both a remembered account and a server where this device has never logged in.
       if (touch) {
         await server.selectOption('cao')
@@ -342,6 +488,11 @@ for (const touch of [false, true]) {
         for (const field of fields) expect(field!.y + field!.height / 2).toBeCloseTo(picker!.y + picker!.height / 2)
         await expect(login).toBeInViewport({ ratio: 1 })
       }
+      await expect(login).toBeEnabled()
+      await expect(firstCommand.getByText('Log in to play', { exact: true })).toBeVisible()
+      await firstCommand.click()
+      await expect(page).toHaveURL(/\/$/)
+      await expect(touch ? user : pass).toBeFocused()
       await user.fill('menu-test'); await pass.fill('fixture-password')
       const handle = await pass.elementHandle()
       send(sockets.at(-1)!, [{ msg: 'lobby_entry', id: 1, username: 'viewer', game_id: 'dcss-0.34' }, { msg: 'lobby_complete' }])
@@ -360,7 +511,7 @@ for (const touch of [false, true]) {
         await expect(trigger).toBeFocused()
         await expect(pass).toHaveValue('fixture-password')
       }
-      expect(await page.evaluate(() => localStorage.getItem('orbrun.newsSeen'))).toBeTruthy()
+      await expect(page.locator('[data-focus="news"]')).not.toHaveClass(/\bunread\b/)
       await pass.fill('rejected-password')
       await login.click()
       await expect(login).toBeDisabled()
@@ -372,8 +523,24 @@ for (const touch of [false, true]) {
       await expect(pass).toHaveValue('fixture-password')
       await expect(login).toBeEnabled()
       await pass.press('Enter')
-      await expect(page.locator('[data-focus="play:dcss-0.34"]')).toBeVisible()
       await expect(page.locator('.signed-in')).toContainText('menu-test')
+      const rootMenu = page.getByRole('navigation', { name: 'Main menu' })
+      const rootPlay = rootMenu.locator('[data-focus="play"]')
+      const rootOffline = rootMenu.getByRole('button', { name: 'Play Offline', exact: true })
+      await expect(rootMenu.locator('.label')).toHaveText(['Play', 'Play Offline', 'Watch', 'Settings'])
+      await expect(rootMenu.getByText('Log in to play', { exact: true })).toHaveCount(0)
+      const title = page.getByRole('heading', { name: 'Polished Crawl', exact: true })
+      await page.evaluate(() => document.fonts.ready)
+      const position = await title.boundingBox()
+      await rootPlay.click()
+      await expect(page).toHaveURL(/\/play$/)
+      expect(await title.boundingBox()).toEqual(position)
+      const playMenu = page.getByRole('navigation', { name: 'Play', exact: true })
+      await expect(playMenu.getByRole('button', { name: 'Morgues', exact: true })).toBeVisible()
+      await expect(playMenu.getByRole('button', { name: 'More versions & modes', exact: true })).toBeVisible()
+      await expect(playMenu.getByRole('button').first()).toHaveAccessibleName('Back')
+      const stable = page.locator('[data-focus="play:dcss-0.34"]')
+      await expect(stable).toBeFocused()
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('orbrun.account')!))).toEqual({ serverId: touch ? 'cao' : 'cdi', username: 'menu-test' })
       await expect(page.locator('.polished-commands')).not.toContainText('Descent')
       expect(sent.filter(m => m.msg === 'login')).toEqual([
@@ -391,13 +558,37 @@ for (const touch of [false, true]) {
       await page.goBack()
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(page.locator('.polished-home')).not.toHaveAttribute('inert', '')
-      await page.getByRole('button', { name: 'menu-test', exact: true }).click()
-      const switchAccount = page.getByRole('button', { name: 'Switch to other-test on CDI' })
-      await expect(switchAccount).toBeInViewport({ ratio: 1 })
-      await switchAccount.click()
-      await expect(server).toHaveValue('cdi')
-      await expect(user).toHaveValue('other-test')
+      await expect(page.getByRole('button', { name: 'Accounts', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'menu-test', exact: true })).toHaveCount(0)
+      await playMenu.getByRole('button', { name: 'Back', exact: true }).click()
+      await expect(rootPlay).toBeFocused()
+      await expect(rootPlay).toContainText('Continue DCSS trunk · XL11 TrFi')
+      await rootPlay.click()
+      await expect(stable).toBeFocused()
+      await playMenu.getByRole('button', { name: 'Back', exact: true }).click()
+      await rootOffline.click()
+      await expect(page).toHaveURL(/\/offline$/)
+      const offlineMenu = page.getByRole('navigation', { name: 'Play Offline', exact: true })
+      expect(await title.boundingBox()).toEqual(position)
+      await expect(offlineMenu.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
+      const offlineBack = offlineMenu.getByRole('button').first()
+      await expect(offlineBack).toHaveAccessibleName('Back')
+      await expect(offlineMenu.getByRole('button').nth(1)).toBeFocused()
+      await page.keyboard.press('ArrowUp')
+      await expect(offlineBack).toBeFocused()
+      await offlineBack.click()
+      await expect(rootOffline).toBeFocused()
+      await rootPlay.click()
+      await expect(stable).toBeFocused()
+      await page.getByRole('button', { name: 'Log out', exact: true }).click()
+      await expect(page).toHaveURL(/\/$/)
+      await expect(user).toHaveValue('')
       await expect(login).toBeEnabled()
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('orbrun.account')!))).toBeNull()
+      await expect(firstCommand.getByText('Log in to play', { exact: true })).toBeVisible()
+      await firstCommand.press('Enter')
+      await expect(page).toHaveURL(/\/$/)
+      await expect(user).toBeFocused()
     })
   })
 }

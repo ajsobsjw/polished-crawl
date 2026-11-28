@@ -14,10 +14,10 @@ for (const touch of [false, true]) {
       expect(await page.evaluate(() => screen.width)).toBe(390)
       const canvas = page.locator('canvas.view')
       const backingScale = () => canvas.evaluate(el => (el as HTMLCanvasElement).width / el.getBoundingClientRect().width)
-      const dungeonScale = touch ? 1.5 : 1
-      await expect(canvas).toHaveCSS('image-rendering', touch ? 'auto' : 'pixelated')
+      const nativeScale = 3
+      await expect(canvas).toHaveCSS('image-rendering', 'pixelated')
       await expect(page.locator('canvas.portrait')).toHaveCSS('image-rendering', touch ? 'auto' : 'pixelated')
-      expect(await backingScale()).toBeCloseTo(dungeonScale)
+      expect(await backingScale()).toBeCloseTo(nativeScale)
       const layout = await page.locator('.stats').evaluate(el => {
         const rect = el.getBoundingClientRect()
         return { left: rect.left, right: rect.right, width: rect.width, viewport: innerWidth }
@@ -33,7 +33,7 @@ for (const touch of [false, true]) {
       await page.getByRole('button', { name: 'Open level map', exact: true }).click()
       await expect.poll(async () => (await result(page)).renderer).toBe('Render2d')
       await expect(canvas).toHaveCSS('image-rendering', 'pixelated')
-      expect(await backingScale()).toBeCloseTo(1)
+      expect(await backingScale()).toBeCloseTo(nativeScale)
       await expect.poll(async () => (await result(page)).cursor).toMatchObject({ x: 13, y: 7 })
       await page.getByRole('button', { name: 'Change tilt and zoom', exact: true }).click()
       expect((await result(page)).renderer).toBe('Render2d')
@@ -42,8 +42,8 @@ for (const touch of [false, true]) {
       expect((await result(page)).renderer).toBe('Render2d')
       await page.getByRole('button', { name: 'Close view', exact: true }).click()
       await expect.poll(async () => (await result(page)).renderer).toBe('Render25d')
-      expect(await result(page)).toMatchObject({ tilt: 65, zoom: 1.2, cursor: null, canvases: 1, appliedDungeonOptions: { tilt: 65, zoom: 1.2, filterCreatureScaling: touch } })
-      expect(await backingScale()).toBeCloseTo(dungeonScale)
+      expect(await result(page)).toMatchObject({ tilt: 65, zoom: 1.2, cursor: null, canvases: 1, appliedDungeonOptions: { tilt: 65, zoom: 1.2 } })
+      expect(await backingScale()).toBeCloseTo(nativeScale)
       await page.setViewportSize({ width: 640, height: 720 })
       await page.getByRole('button', { name: 'Open level map', exact: true }).click()
       await expect.poll(async () => (await result(page)).renderer).toBe('Render2d')
@@ -60,16 +60,35 @@ for (const touch of [false, true]) {
   })
 }
 
-test.describe('desktop browser zoom below 100%', () => {
-  test.use({ deviceScaleFactor: 0.75 })
-
-  test('the flat map uses the browser pixel ratio', async ({ page }) => {
-    await page.goto('/testbed/map-lifecycle.html')
-    await page.getByRole('button', { name: 'Open level map', exact: true }).click()
-    await expect.poll(async () => (await result(page)).renderer).toBe('Render2d')
-    const scale = await page.locator('canvas.view').evaluate(el => (el as HTMLCanvasElement).width / el.getBoundingClientRect().width)
-    expect(scale).toBeCloseTo(0.75)
-  })
+test('aligns the dungeon canvas with device pixels as browser density changes', smoke, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ depthPerspective: false, depthIdleIntensity: 0 })))
+  await page.goto('/testbed/map-lifecycle.html')
+  await expect.poll(async () => (await result(page)).renderer).toBe('Render25d')
+  const device = await page.context().newCDPSession(page)
+  const canvas = page.locator('canvas.view')
+  const check = async (ratio: number) => {
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const dpr = devicePixelRatio
+      return {
+        dpr,
+        // Layout coordinates are quantized by the browser before compositing.
+        aligned: [x * dpr - Math.round(x * dpr), y * dpr - Math.round(y * dpr),
+          width * dpr - el.width, height * dpr - el.height].every(error => Math.abs(error) < 0.05),
+      }
+    })).toEqual({ dpr: ratio, aligned: true })
+  }
+  for (const ratio of [1.25, 0.75, 2]) {
+    await device.send('Emulation.setDeviceMetricsOverride', {
+      width: Math.round(1280 / ratio), height: Math.round(920 / ratio), deviceScaleFactor: ratio, mobile: false,
+    })
+    await check(ratio)
+    const size = (await page.evaluate(() => window.__orbrunMapLifecycle.snapshot())).tileSize! * ratio
+    expect(size).toBeCloseTo(Math.round(size), 6)
+  }
+  await page.getByRole('button', { name: 'Open level map', exact: true }).click()
+  await expect.poll(async () => (await result(page)).renderer).toBe('Render2d')
+  await check(2)
 })
 
 test.describe('cog menu on a touch tablet', () => {
@@ -135,7 +154,7 @@ test.describe('cog menu on a touch tablet', () => {
     await expect(menu).toBeHidden()
     const compass = page.locator('.touchbar.split')
     await expect(compass.getByRole('button', { name: 'Northwest' })).toBeVisible()
-    await expect(compass.getByRole('button', { name: 'Fire', exact: true })).toBeVisible()
+    await expect(compass.getByRole('button', { name: 'Fight', exact: true })).toBeVisible()
   })
 })
 
@@ -260,8 +279,12 @@ test('desktop minimap shows the explored level, inspects locally and applies sav
 
   await button.click()
   await expect.poll(async () => (await result(page)).sent).toContainEqual({ msg: 'input', text: 'X' })
+  const monsters = page.locator('.monsters .group').first()
+  await expect(monsters).toBeVisible()
+  const monsterPosition = await monsters.boundingBox()
   await page.locator('#map').click()
   await expect(button).toBeHidden()
+  expect(await monsters.boundingBox()).toEqual(monsterPosition)
   await page.locator('#close').click()
   await expect(button).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -324,9 +347,61 @@ test('desktop minimap shows the explored level, inspects locally and applies sav
   await expect(outline).toBeVisible()
 })
 
+test.describe('touch minimap tip', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('stays next to the minimap as the phone rotates', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?preview-touch&quiet-hud')
+    const minimap = page.getByRole('button', { name: 'Dungeon minimap, open level map' })
+    const tip = page.getByText('Tap for the level map', { exact: true })
+    await expect(tip).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open system menu' })).toBeVisible()
+    await expect(page.locator('.touch-caption')).toHaveCount(1)
+    const positions = async () => ({ map: (await minimap.boundingBox())!, caption: (await tip.boundingBox())! })
+    await expect.poll(async () => {
+      const { map, caption } = await positions()
+      const gap = caption.y - (map.y + map.height)
+      return gap >= 0 && gap <= 12 && caption.x < map.x + map.width && caption.x + caption.width > map.x
+    }).toBe(true)
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect.poll(async () => {
+      const { map, caption } = await positions()
+      const gap = map.x - (caption.x + caption.width)
+      return gap >= 0 && gap <= 12 && caption.y < map.y + map.height && caption.y + caption.height > map.y
+    }).toBe(true)
+  })
+})
+
 for (const [orientation, width, height] of [['portrait', 390, 844], ['landscape', 844, 390]] as const) {
   test.describe(`phone minimap in ${orientation}`, () => {
     test.use({ viewport: { width, height }, screen: { width, height }, hasTouch: true, isMobile: true })
+
+    test('keeps the character, monsters, log and compass in place on the level map', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await page.evaluate(() => document.fonts.ready)
+      const hud = page.locator('.hud')
+      const panes = [hud.locator('.stats'), hud.locator('.monsters .group').first(), hud.locator('.messages'),
+        hud.locator('.touchbar.split').getByRole('button', { name: 'Northwest', exact: true })]
+      for (const pane of panes) await expect(pane).toBeVisible()
+      const positions = () => Promise.all(panes.map(async pane => {
+        const box = await pane.boundingBox()
+        return box && [box.x, box.y, box.width, box.height].map(Math.round)
+      }))
+      const dungeon = await positions()
+      await hud.getByRole('button', { name: 'Dungeon minimap, open level map' }).tap()
+      const showMap = (state: number) => page.evaluate(state => window.__orbrunMapLifecycle.receive({ msg: 'ui_state', state }), state)
+      await showMap(UiState.VIEW_MAP)
+      await expect(hud.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible()
+      expect(await positions()).toEqual(dungeon)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'options', options: { tile_level_map_hide_messages: true },
+      }))
+      await expect(hud.locator('.messages')).toBeHidden()
+      expect(await positions()).toEqual([dungeon[0], dungeon[1], null, dungeon[3]])
+      await showMap(UiState.NORMAL)
+      await expect.poll(positions).toEqual(dungeon)
+    })
 
     test('uses the orientation’s default placement and opens the map by touch', async ({ page }) => {
       const landscape = orientation === 'landscape'
@@ -364,7 +439,7 @@ for (const [orientation, width, height] of [['portrait', 390, 844], ['landscape'
           expect(controls.y).toBeGreaterThan(box.y + box.height)
         } else {
           const box = (await map.boundingBox())!
-          const panel = (await page.locator('.action-panel canvas').boundingBox())!
+          const panel = (await page.locator('.action-panel:not(.minimized)').boundingBox())!
           expect(box.x).toBe(insets.left + 8)
           expect(box.y).toBeGreaterThan(panel.y + panel.height)
           const portrait = (await page.locator('.monsters .group canvas.picture').first().boundingBox())!
@@ -483,7 +558,7 @@ for (const [layout, width, height, hasTouch] of [
       const measure = () => stats.evaluate(el => {
         const box = el.getBoundingClientRect()
         return {
-          width: box.width, right: box.right,
+          width: box.width, left: box.left, right: box.right,
           font: parseFloat(getComputedStyle(el).fontSize),
           row: el.querySelector('.line')!.getBoundingClientRect().height,
           portrait: el.querySelector('canvas')!.getBoundingClientRect().width,
@@ -516,7 +591,8 @@ for (const [layout, width, height, hasTouch] of [
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const after = await measure()
-      expect(after.right).toBeCloseTo(before.right, 0)
+      const anchor = hasTouch ? 'left' : 'right'
+      expect(after[anchor]).toBeCloseTo(before[anchor], 0)
       for (const dimension of ['width', 'font', 'row', 'portrait'] as const) {
         expect(after[dimension] / before[dimension], dimension).toBeCloseTo(0.8, 2)
       }

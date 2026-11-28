@@ -237,6 +237,7 @@ export function describeDisplay(type: string, title: string, body: string) {
     return { title: formattedLabel(title, monsterTitle), body: prose.split('SPELLSET_PLACEHOLDER')
       .map(part => translateBody(monsterAttackTable(part), false, monsterDetailLine)).join('SPELLSET_PLACEHOLDER') }
   }
+  if (type === 'describe-god') return { title: formattedLabel(title, value => godDisplayName(value, t), plain), body }
   const zh = type === 'describe-item' ? visibleItemName(plain) : abilityName(plain) ?? tTitle(plain)
   return { title: formattedLabel(title, () => zh, plain),
     body: translateBody(zhDescribe(plain, body, type) ?? body, type === 'describe-spell') }

@@ -1,11 +1,12 @@
 import {
-  cellKey, combatActorId, dirFromDelta, emptyScene, minibarRects, DungeonLife, liquidMaterial, livingPose, type DeathEffect, type HitEffect,
-  type Billboard, type CellKey, type LivingPose, type MapRenderer, type Minibars,
+  cellKey, combatActorId, dirFromDelta, drawWoundTile, emptyScene, minibarRects, woundBarRects, DungeonLife, liquidMaterial, livingPose, type DeathEffect, type HitEffect,
+  DEFAULT_MINIBAR_APPEARANCE, MINIBAR_CELL, MINIBAR_ROWS, type Billboard, type CellKey, type LivingPose, type MapRenderer,
+  type Minibars, type MinibarStyle, type MinibarPosition,
   type Scene, type SceneCell, type SceneCursor, type TileSource, type CombatBump, type Emitter, type SpellEffect,
 } from '@orbrun/scene'
 import { DUNGEON_ZOOM, DUNGEON_TILT, fittedScale, groundDepth, planeRect, project, unproject, type Projection } from './projection.js'
 import { drawTile, TileCache, type Context2d, type Layer, type SurfaceLighting } from './tiles.js'
-import { DungeonLighting, glowCenter } from './lighting.js'
+import { DungeonLighting, glowCenter, LIGHT_INTENSITY, overlaps } from './lighting.js'
 import { DungeonMovement, type MovementAppearance, type MovementEasing } from './movement.js'
 import { DungeonEffects, type SpellBurst } from './effects.js'
 import { drawSpellTrace, drawSpellBurst } from './effects-draw.js'
@@ -20,24 +21,30 @@ import { DungeonVisibility, MEMORY_DARKNESS, VISIBILITY_FADE_DURATION } from './
 
 export { fittedScale, project, unproject } from './projection.js'
 export { BUMP_STRENGTH, BURST_VARIATION, PARTICLE_AMOUNT, PARTICLE_SCALE } from './combat-options.js'
+export { LIGHT_INTENSITY } from './lighting.js'
 export { VISIBILITY_FADE_DURATION } from './visibility.js'
 export type { MovementEasing } from './movement.js'
 
 export interface Render25dOptions extends MovementAppearance {
-  /** Camera elevation above the ground, clamped to 20–90 degrees. */
-  tilt?: number
+  /** Camera elevation above the ground in degrees, or null for square top-down tiles. */
+  tilt?: number | null
   /** 0.5–2; higher values trade coverage for detail. */
   zoom?: number
   /** Lower foreground walls in narrow corridors. Defaults to enabled. */
   corridorCutaway?: boolean
-  /** Use a closer default framing for portrait phone screens. */
-  portraitFraming?: boolean
-  /** Reference width for zoom when HUD changes resize the canvas. */
+  /** Width available for fitting the default zoom. */
   fitWidth?: number | null
-  /** Reference height for zoom when HUD changes resize the canvas. */
+  /** Height available for fitting the default zoom. */
   fitHeight?: number | null
+  /** Ground tiles to fit across the available space. Null uses the default framing. */
+  fitSpan?: number | null
   /** Enable renderer animation. The menu pauses it while playback is suspended. */
   animate?: boolean
+  /** Draw light cast by visible sources and their decorative sparks. */
+  dynamicLighting?: boolean
+  lightIntensity?: number
+  /** Animate light flicker and sparks. Short-lived spell glows still fade. */
+  lightAnimation?: boolean
   /** Amplitude of player and monster idle poses, from 0 to 2. */
   idleIntensity?: number
   /** Amplitude of tree and plant idle sway, from 0 to 2. */
@@ -65,9 +72,9 @@ export interface Render25dOptions extends MovementAppearance {
   combatVfxVariation?: number
   center?: { x: number; y: number } | null
   minibars?: Minibars | null
+  minibarStyle?: MinibarStyle
+  minibarPosition?: MinibarPosition
   filterScaling?: boolean
-  /** Filter upright player and monster artwork independently of terrain. */
-  filterCreatureScaling?: boolean
 }
 
 interface Hit { key: CellKey; left: number; top: number; right: number; bottom: number }
@@ -88,6 +95,7 @@ export class Render25d implements MapRenderer {
   private movement = new DungeonMovement()
   private effects = new DungeonEffects()
   private deaths = new DungeonDeaths()
+  private deathFades: { actor: Billboard; from: number; until: number }[] = []
   private deathArt = new DeathArt()
   private impactArt = new ImpactArt()
   private claimedImpacts = new WeakSet<object>()
@@ -104,8 +112,10 @@ export class Render25d implements MapRenderer {
   private hits: Hit[] = []
   private active = false
   private opts: Required<Render25dOptions> = {
-    tilt: 50, zoom: 1, portraitFraming: false, fitWidth: null, fitHeight: null, animate: true, center: null, minibars: null, filterScaling: false, filterCreatureScaling: false,
+    tilt: 50, zoom: 1, fitWidth: null, fitHeight: null, fitSpan: null, animate: true, center: null, minibars: null, filterScaling: false,
+    ...DEFAULT_MINIBAR_APPEARANCE,
     corridorCutaway: true,
+    dynamicLighting: true, lightIntensity: LIGHT_INTENSITY.default, lightAnimation: true,
     visibilityFade: false,
     visibilityFadeDuration: VISIBILITY_FADE_DURATION.default,
     meleeBumpStrength: 1.75, meleeBumpSnap: 0.7,
@@ -118,10 +128,13 @@ export class Render25d implements MapRenderer {
   constructor(options: Render25dOptions = {}) { this.setOptions(options) }
 
   setOptions(options: Render25dOptions) {
-    const { visibilityFade } = this.opts
+    const { visibilityFade, dynamicLighting } = this.opts
     Object.assign(this.opts, options)
-    if (visibilityFade !== this.opts.visibilityFade) this.lighting.clear()
-    this.opts.tilt = Number.isFinite(this.opts.tilt) ? Math.max(DUNGEON_TILT.min, Math.min(DUNGEON_TILT.max, this.opts.tilt)) : 50
+    if (visibilityFade !== this.opts.visibilityFade || dynamicLighting !== this.opts.dynamicLighting) this.lighting.clear()
+    if (dynamicLighting !== this.opts.dynamicLighting) this.life.setLighting(this.opts.dynamicLighting)
+    if (this.opts.tilt !== null) {
+      this.opts.tilt = Number.isFinite(this.opts.tilt) ? Math.max(DUNGEON_TILT.min, Math.min(DUNGEON_TILT.max, this.opts.tilt)) : 50
+    }
     this.opts.zoom = Number.isFinite(this.opts.zoom) ? Math.max(DUNGEON_ZOOM.min, Math.min(DUNGEON_ZOOM.max, this.opts.zoom)) : 1
     this.opts.movementDuration = Number.isFinite(this.opts.movementDuration) ? Math.max(0.04, Math.min(0.25, this.opts.movementDuration)) : 0.1
     if (!['ease-out', 'smooth', 'linear'].includes(this.opts.movementEasing)) this.opts.movementEasing = 'ease-out'
@@ -132,6 +145,7 @@ export class Render25d implements MapRenderer {
       this.opts[key] = Number.isFinite(this.opts[key]) ? Math.max(0, Math.min(1, this.opts[key])) : fallback
     }
     for (const [key, { min, max }, fallback] of [
+      ['lightIntensity', LIGHT_INTENSITY, LIGHT_INTENSITY.default],
       ['visibilityFadeDuration', VISIBILITY_FADE_DURATION, VISIBILITY_FADE_DURATION.default],
       ['meleeBumpStrength', BUMP_STRENGTH, 1.75],
       ['combatVfxVariation', BURST_VARIATION, 0.25],
@@ -143,7 +157,7 @@ export class Render25d implements MapRenderer {
     if (this.opts.deathGore === 0) this.deaths.clear()
     if (!this.opts.animate || !this.opts.movement) this.movement.finish()
     if (!this.opts.animate || visibilityFade && !this.opts.visibilityFade) this.visibility.finish()
-    if (!this.opts.animate) { this.effects.clear(); this.deaths.clear() }
+    if (!this.opts.animate) { this.effects.clear(); this.deaths.clear(); this.deathFades = [] }
   }
 
   get animating() { return this.opts.animate && this.active }
@@ -164,6 +178,7 @@ export class Render25d implements MapRenderer {
 
   setScene(scene: Scene, now = performance.now() / 1000) {
     if (scene === this.scene && scene.revision === this.revision) return
+    if (scene.levelKey !== this.scene.levelKey || !scene.playerOnLevel) this.deathFades = []
     this.scene = scene
     this.revision = scene.revision
     this.visibility.observe(scene, now, this.opts.animate && this.opts.visibilityFade, this.opts.visibilityFadeDuration)
@@ -194,7 +209,8 @@ export class Render25d implements MapRenderer {
   resize(width: number, height: number, dpr: number) {
     this.width = Math.max(1, width)
     this.height = Math.max(1, height)
-    this.dpr = Math.max(1, Math.min(2, dpr))
+    this.dpr = dpr
+    this.tiles.pixelRatio = dpr
     if (this.canvas) {
       this.canvas.width = Math.round(this.width * this.dpr)
       this.canvas.height = Math.round(this.height * this.dpr)
@@ -212,14 +228,28 @@ export class Render25d implements MapRenderer {
   }
 
   private projection(): Projection {
-    const tilt = this.opts.tilt * Math.PI / 180
+    const tilt = this.opts.tilt === null ? null : this.opts.tilt * Math.PI / 180
     // Server view centre also follows a targeting cursor outside the player's LOS.
     const target = this.opts.center ?? this.scene.player
     const center = this.inspectCenter ?? this.movement.center(target, this.frameTime)
-    const span = this.opts.portraitFraming ? 11.5 : undefined
-    const scale = fittedScale(this.opts.fitWidth ?? this.width, this.opts.fitHeight ?? this.height, tilt, this.opts.zoom, span)
-    return { x: center.x, y: center.y, width: this.width, height: this.height, tilt, scale, corridorCutaway: this.opts.corridorCutaway }
+    const scale = fittedScale(this.opts.fitWidth ?? this.width, this.opts.fitHeight ?? this.height, tilt, this.opts.zoom, this.opts.fitSpan ?? undefined)
+    const p = { x: center.x, y: center.y, width: this.width, height: this.height, tilt, scale, corridorCutaway: this.opts.corridorCutaway }
+    if (tilt === null && !this.opts.filterScaling) {
+      const cellPixels = scale * this.dpr
+      const fitSight = this.opts.fitSpan !== null && this.opts.zoom <= 1
+      const round = fitSight ? Math.floor : Math.round
+      // Whole atlas-pixel multiples preserve every texel. A view smaller
+      // than the native resolution keeps its coverage with nearest-neighbour downsampling.
+      p.scale = (cellPixels >= 32 ? 32 * round(cellPixels / 32) : Math.min(32, Math.max(1, round(cellPixels)))) / this.dpr
+      // Snap the grid as one unit so artwork, terrain, and picking share its origin.
+      const origin = project(p, -0.5, -0.5)
+      p.x += (origin.x - this.snap(origin.x)) / p.scale
+      p.y += (origin.y - this.snap(origin.y)) / p.scale
+    }
+    return p
   }
+
+  private snap(value: number) { return Math.round(value * this.dpr) / this.dpr }
 
   private upright(cell: SceneCell) {
     return cell.featureTile !== undefined && (cell.stance === 'upright' || cell.freestanding || cell.feature?.type === 'door')
@@ -234,7 +264,7 @@ export class Render25d implements MapRenderer {
     return this.project(pos.x, pos.y, height)
   }
 
-  /** The top of the posed player sprite and its minibars in the last rendered frame. */
+  /** The top of the posed player sprite, including any overhead minibars. */
   get playerSpriteAnchor() { return this.playerAnchor }
 
   private actorPosition(b: Billboard, now: number) {
@@ -280,9 +310,9 @@ export class Render25d implements MapRenderer {
       rect)
   }
 
-  impact(x: number, y: number, strength: number, now: number) {
+  impact(x: number, y: number, strength: number, now: number, turn?: number) {
     if (!this.opts.animate || this.scene.cells.get(cellKey(x, y))?.visibility !== 'visible') return
-    this.effects.spell(this.scene, { x, y, kind: 'physical', intensity: strength < 0.45 ? 'light' : strength > 0.8 ? 'heavy' : 'solid' }, now, 'generic')
+    this.effects.spell(this.scene, { x, y, turn, kind: 'physical', intensity: strength < 0.45 ? 'light' : strength > 0.8 ? 'heavy' : 'solid' }, now, 'generic')
     this.active = true
   }
 
@@ -298,15 +328,21 @@ export class Render25d implements MapRenderer {
     if (this.opts.animate && this.effects.spell(this.scene, effect, now)) this.active = true
   }
 
-  death(effect: DeathEffect, now: number) {
+  death(effect: DeathEffect, now: number, fade?: { actor: Billboard; from: number }) {
     if (!this.opts.animate) return
+    const cell = this.scene.cells.get(cellKey(effect.x, effect.y))
+    if (fade && fade.from < now && this.scene.playerOnLevel && cell?.visibility === 'visible' && !cell.occluder) {
+      this.deathFades.push({ ...fade, until: now })
+      this.deathFades = this.deathFades.slice(-12)
+      this.active = true
+    }
     this.effects.death(this.scene, effect, now)
     if (this.opts.deathGore > 0 && this.deaths.spawn(this.scene, effect, now)) this.active = true
   }
 
   render(now = performance.now() / 1000) {
-    const ctx = this.ctx
-    if (!ctx) return
+    const { ctx, canvas } = this
+    if (!ctx || !canvas) return
     const time = this.opts.animate ? now : 0
     this.frameTime = now
     this.playerAnchor = null
@@ -334,6 +370,17 @@ export class Render25d implements MapRenderer {
     const projectiles = this.opts.animate ? this.effects.projectiles(now) : []
     const departures = this.opts.animate ? this.effects.spawns.departures(now) : []
     if (this.opts.animate) {
+      this.deathFades = this.deathFades.filter(({ actor, until }) => {
+        const cell = this.scene.cells.get(cellKey(actor.x, actor.y))
+        return now < until && cell?.visibility === 'visible' && !cell.occluder
+      })
+      for (const { actor, from, until } of this.deathFades) {
+        const { x, y } = actor
+        if (this.scene.billboards.some(b => (b.kind === 'monster' || b.kind === 'player') && b.x === x && b.y === y && !b.lying)) continue
+        const fade = 0.8 * (until - Math.max(now, from)) / (until - from)
+        standing.push({ cell: this.scene.cells.get(cellKey(x, y))!, billboard: actor, x, y, depth: y + 0.3, fade, retiring: true })
+        this.active = true
+      }
       for (const billboard of overlays) {
         const cell = this.scene.cells.get(cellKey(billboard.x, billboard.y))!
         standing.push({ cell, billboard, x: billboard.x, y: billboard.y, depth: billboard.y + 0.3 })
@@ -389,19 +436,25 @@ export class Render25d implements MapRenderer {
     }
     standing.sort((a, b) => a.depth - b.depth || a.x - b.x)
     this.life.tick(now)
-    const emitters = this.life.emitters(now)
-    for (const shot of [...projectiles, ...overlays]) {
-      for (const light of shot.life?.lights ?? []) emitters.push({ ...light, x: Math.round(shot.x), y: Math.round(shot.y) })
+    const { dynamicLighting, lightIntensity } = this.opts
+    const animateLights = this.opts.animate && this.opts.lightAnimation
+    const emitters = dynamicLighting ? this.life.emitters(now) : []
+    if (dynamicLighting) {
+      for (const shot of [...projectiles, ...overlays]) {
+        for (const light of shot.life?.lights ?? []) emitters.push({ ...light, x: Math.round(shot.x), y: Math.round(shot.y) })
+      }
+      if (lightIntensity !== LIGHT_INTENSITY.default) {
+        for (const [i, source] of emitters.entries()) emitters[i] = { ...source, power: source.power * lightIntensity }
+      }
+      this.lighting.build(this.scene, p, emitters, time, animateLights, this.tiles.source, b => this.actorPosition(b, now),
+        cell => cell.visibility === 'visible' || this.visibility.moving(cell, now))
     }
-    // Reachability is cached for the scene revision. Include newly visible
-    // receivers before their exposure starts rising on subsequent frames.
-    this.lighting.build(this.scene, p, emitters, time, this.opts.animate, this.tiles.source, b => this.actorPosition(b, now),
-      cell => cell.visibility === 'visible' || this.visibility.moving(cell, now))
     this.hits = []
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.imageSmoothingEnabled = this.opts.filterScaling
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, this.width, this.height)
     const cells = this.cells.filter(c => this.inFrame(p, c))
     if (this.opts.animate && cells.some(c => this.visibility.moving(c, now))) this.active = true
 
@@ -415,6 +468,9 @@ export class Render25d implements MapRenderer {
       if (material) {
         this.tiles.drawLiquidFloor(ctx, material, cell, rect, this.darkness(cell), time, this.dpr, this.opts.liquidMotion)
         if (this.opts.liquidMotion > 0) this.active = true
+      } else if (p.tilt === null && cell.occluder) {
+        layers.push({ tile: cell.wallTile ?? cell.featureTile ?? cell.floorTile })
+        layers.push(...(cell.wallOverlays ?? []).map(tile => ({ tile })))
       } else layers.push({ tile: cell.floorTile })
       layers.push(...(cell.underlays ?? []).map(tile => ({ tile })))
       const fadingFeature = this.opts.animate && cell.visibility === 'visible' && !cell.occluder && !this.upright(cell)
@@ -425,7 +481,7 @@ export class Render25d implements MapRenderer {
         ctx.save(); ctx.globalAlpha = this.effects.spawns.terrainOpacity(cell, now)
         this.plane(ctx, p, cell, [{ tile: cell.featureTile! }], 0, false); ctx.restore()
       } else if (!cell.occluder && !this.upright(cell) && cell.featureTile !== undefined) layers.push({ tile: cell.featureTile })
-      layers.push(...(cell.overlays ?? []).filter(tile => !cell.wallShadows?.includes(tile)).map(tile => ({ tile })))
+      layers.push(...(cell.overlays ?? []).filter(tile => p.tilt === null || !cell.wallShadows?.includes(tile)).map(tile => ({ tile })))
       if (layers.length) this.plane(ctx, p, cell, layers, 0, false)
       if (!this.tiles.source) {
         ctx.fillStyle = '#d7d5c8'
@@ -444,6 +500,10 @@ export class Render25d implements MapRenderer {
         ctx.fillStyle = `rgba(${f.r},${f.g},${f.b},${f.a / 255})`
         ctx.fillRect(q.x, q.y, s, s * sy)
       }
+      // WebTiles CURSOR3 marks the floor beneath the items and actors.
+      if (cell.flags.cursorKind === 'cursor3' && cell.cursorTile !== undefined) {
+        drawTile(ctx, this.tiles.source, { tile: cell.cursorTile }, rect.x, rect.y, rect.width, rect.height)
+      }
     }
 
     for (const fade of departures) if (fade.terrain && !this.upright(fade.terrain) && fade.terrain.featureTile !== undefined && this.inFrame(p, fade)) {
@@ -453,12 +513,14 @@ export class Render25d implements MapRenderer {
       this.plane(ctx, p, cell, [{ tile: fade.terrain.featureTile }], 0, false); ctx.restore()
     }
 
-    if (this.lighting.active) {
+    const lightArea = this.lighting.active ? this.lighting.groundArea(p) : undefined
+    if (lightArea) {
       ctx.save(); ctx.beginPath()
       for (const cell of cells) if (!cell.occluder && this.darkness(cell) === 0) {
-        const rect = planeRect(p, cell.x, cell.y, 0, this.dpr); ctx.rect(rect.x, rect.y, rect.width, rect.height)
+        const rect = planeRect(p, cell.x, cell.y, 0, this.dpr)
+        if (overlaps(rect, lightArea)) ctx.rect(rect.x, rect.y, rect.width, rect.height)
       }
-      ctx.clip(); this.lighting.draw(ctx, { x: 0, y: 0, width: this.width, height: this.height }); ctx.restore()
+      ctx.clip(); this.lighting.draw(ctx, lightArea); ctx.restore()
       for (const cell of cells) if (!cell.occluder) {
         const darkness = this.darkness(cell)
         if (darkness === 0 || darkness >= MEMORY_DARKNESS) continue
@@ -466,7 +528,7 @@ export class Render25d implements MapRenderer {
         this.surfaceLighting(cell)?.draw(ctx, rect)
       }
     }
-    if (this.lighting.active) this.active = true
+    if (this.lighting.active && (animateLights || emitters.some(source => source.transient))) this.active = true
     // Traces stay on the floor, underneath silhouettes, badges and targeting.
     if (this.opts.animate) for (const trace of this.effects.traces) {
       if (!this.inFrame(p, trace.source)) continue
@@ -483,7 +545,7 @@ export class Render25d implements MapRenderer {
     // Shadows lie on the ground; no sprite's shadow is painted over another sprite.
     for (const entry of standing) {
       if (!this.inFrame(p, entry)) continue
-      if (entry.death || entry.burst || entry.retiring || entry.cell.occluder) continue
+      if (p.tilt === null || entry.death || entry.burst || entry.retiring || entry.cell.occluder) continue
       const kind = entry.billboard?.kind
       if (kind === 'player' || kind === 'projectile' || kind === 'cloud') continue
       const q = project(p, entry.x, entry.y + 0.28)
@@ -526,7 +588,7 @@ export class Render25d implements MapRenderer {
       }
       else if (entry.billboard) {
         const { billboard, cell } = entry
-        if (cell.occluder && cell.visibility === 'visible' && billboard.kind === 'monster' && !billboard.scenery && !billboard.lying) {
+        if (p.tilt !== null && cell.occluder && cell.visibility === 'visible' && billboard.kind === 'monster' && !billboard.scenery && !billboard.lying) {
           wallMonsters.push({ ...entry, billboard, elevation: wallHeight(this.scene, cell, p.tilt, p.corridorCutaway) })
         } else this.actor(ctx, p, cell, billboard, time, entry)
       }
@@ -536,10 +598,15 @@ export class Render25d implements MapRenderer {
     // Keep confirmed monsters on their wall caps above the surrounding wall geometry.
     for (const entry of wallMonsters) this.actor(ctx, p, entry.cell, entry.billboard, time, entry)
 
-    // Keep the old faint stair/crystal motes even when they emit no light.
-    const ornaments: Emitter[] = cells.filter(c => c.visibility === 'visible' && ['crystal', 'up', 'down'].includes(c.life?.motion ?? '') && !c.life?.lights?.length)
-      .map(c => ({ x: c.x, y: c.y, colour: [198, 222, 255], radius: 1, power: 0 }))
-    this.emitterParticles(ctx, p, [...emitters, ...ornaments], time)
+    if (dynamicLighting) {
+      // Stairs and crystals can have decorative motes without casting light.
+      if (animateLights) for (const cell of cells) {
+        if (cell.visibility === 'visible' && !cell.life?.lights?.length && ['crystal', 'up', 'down'].includes(cell.life?.motion ?? '')) {
+          emitters.push({ x: cell.x, y: cell.y, colour: [198, 222, 255], radius: 1, power: 0 })
+        }
+      }
+      this.emitterParticles(ctx, p, emitters, time, animateLights)
+    }
     if (this.opts.animate && this.opts.meleeBumpStrength > 0 && this.effects.bumps.some(b =>
       this.inFrame(p, b.from) || this.inFrame(p, b.to))) this.active = true
     this.impactRipples(ctx, p, time)
@@ -556,12 +623,12 @@ export class Render25d implements MapRenderer {
         : key === trailTo && cell.trail?.from === trailDirection ? cell.trail?.fromTile : undefined
       for (const tile of cell.icons ?? []) {
         if (tile === hiddenTrail) continue
-        // Item cursors frame the upright atlas art. Travel/exclusion/stair
-        // badges retain their ground anchor, even when sharing an item cell.
-        const cursorItem = tile === cell.cursorTile && standing.find(entry => entry.cell === cell && entry.billboard?.kind === 'item' && !entry.billboard.lying)
+        const isCursor = tile === cell.cursorTile
+        if (isCursor && cell.flags.cursorKind === 'cursor3') continue
+        const cursorItem = isCursor && standing.find(entry => entry.cell === cell && entry.billboard?.kind === 'item' && !entry.billboard.lying)
         if (cursorItem) {
-          const item = project(p, cursorItem.x, cursorItem.y + 0.3)
-          drawTile(ctx, this.tiles.source, { tile }, item.x - s / 2, item.y - s, s)
+          const item = this.spriteRect(p, cursorItem.x, cursorItem.y)
+          drawTile(ctx, this.tiles.source, { tile }, item.x, item.y, item.size)
         } else drawTile(ctx, this.tiles.source, { tile }, q.x, q.y, s)
       }
       if (cell.flags.excluded) {
@@ -606,6 +673,7 @@ export class Render25d implements MapRenderer {
   }
 
   private wall(ctx: Context2d, p: Projection, cell: SceneCell, splats?: WallSplat[]) {
+    if (p.tilt === null) return
     const roof = wallRoof(this.scene, p, cell, this.dpr)
     const ground = planeRect(p, cell.x, cell.y, 0, this.dpr)
     const tile = cell.faceTiles?.s ?? cell.wallTile ?? cell.featureTile ?? cell.floorTile
@@ -622,10 +690,28 @@ export class Render25d implements MapRenderer {
     // Decorations belong to the cap, never the reflected material underneath.
     this.tiles.drawWallFace(ctx, [{ tile: cell.wallMaterialTile ?? tile }], face,
       this.light(), darkness, cell.flash, lighting)
-    if (splats) this.deathArt.drawWall(ctx, face, splats, p.tilt, this.lightExposure(cell), this.dpr)
+    if (splats) {
+      const exposure = this.lightExposure(cell)
+      // Joined roofs can extend into the next row. Keep cap marks within their own tile.
+      const cap = { ...roof, height: Math.min(roof.height, ground.height) }
+      this.deathArt.drawWall(ctx, cap, splats, 'cap', p.tilt, exposure, this.dpr)
+      this.deathArt.drawWall(ctx, face, splats, 'face', p.tilt, exposure, this.dpr)
+    }
     shadeWallFace(ctx, face)
     ctx.restore()
     this.hits.push({ key: cellKey(cell.x, cell.y), left: roof.x, right: roof.x + roof.width, top: roof.y, bottom: ground.y + ground.height })
+  }
+
+  private spriteFoot(p: Projection, x: number, y: number, elevation = 0) {
+    return project(p, x, y + (p.tilt === null ? 0.5 : 0.3), elevation)
+  }
+
+  private spriteRect(p: Projection, x: number, y: number, elevation = 0, subpixel = false, cloud = false) {
+    const foot = this.spriteFoot(p, x, y, elevation)
+    const nativePlacement = !this.opts.filterScaling && !cloud
+    const size = nativePlacement ? Math.max(1 / this.dpr, this.snap(p.scale)) : p.scale
+    const left = foot.x - size / 2, top = foot.y - size
+    return nativePlacement && !subpixel ? { x: this.snap(left), y: this.snap(top), size } : { x: left, y: top, size }
   }
 
   private actor(ctx: Context2d, p: Projection, cell: SceneCell, b: Billboard, time: number, position: { x: number; y: number; moving?: boolean; contactBlend?: number; fade?: number; retiring?: boolean; elevation?: number } = b) {
@@ -633,13 +719,13 @@ export class Render25d implements MapRenderer {
     if (b.kind === 'projectile') {
       if (!visible) return
       const plane = planeRect(p, position.x, position.y, 0.28, this.dpr)
-      const body = project(p, position.x, position.y + 0.3), blend = position.contactBlend ?? 0
+      const body = this.spriteFoot(p, position.x, position.y), blend = position.contactBlend ?? 0
       const rect = { x: plane.x + (body.x - s / 2 - plane.x) * blend,
         y: plane.y + (body.y - s - plane.y) * blend,
         width: plane.width + (s - plane.width) * blend, height: plane.height + (s - plane.height) * blend }
-      const thin = false
-      ctx.save(); ctx.imageSmoothingEnabled = thin || this.opts.filterScaling; ctx.globalAlpha = b.alpha ?? 0.95
-      this.tiles.drawPlane(ctx, b.layers ?? [{ tile: b.tile }], rect, 1, false, undefined, undefined, undefined, thin)
+      ctx.save(); ctx.imageSmoothingEnabled = this.opts.filterScaling; ctx.globalAlpha = b.alpha ?? 0.95
+      // Keep projectile strokes the width and thickness authored in the atlas.
+      this.tiles.drawPlane(ctx, b.layers ?? [{ tile: b.tile }], rect, 1, false, undefined, undefined, undefined, false)
       ctx.restore()
       return
     }
@@ -652,7 +738,7 @@ export class Render25d implements MapRenderer {
       && (!!life.motion || !!life.flying || !!life.weary || !!life.fleeing || !!life.wading)
     const animation = this.movement.animation(b, time)
     const pose = livingPose({ ...life, rate: 1 }, animation.x, animation.y, animation.time,
-      this.opts.animate && visible && idleIntensity > 0, { strength: (cloud ? 2 : 3) * idleIntensity, smooth: true })
+      animatedPose, { strength: (cloud ? 2 : 3) * idleIntensity, smooth: true })
     if (this.opts.animate && visible && !position.retiring) {
       const stride = this.movement.pose(b, time, this.opts)
       pose.x += stride.x; pose.y += stride.y
@@ -662,32 +748,34 @@ export class Render25d implements MapRenderer {
     // Wound flags drive a small guarded lean and uneven breathing. This also
     // works for bloodless creatures without painting red over identifying art.
     const wound = ['uninjured', 'lightly_damaged', 'moderately_damaged', 'heavily_damaged', 'severely_damaged', 'almost_dead'].indexOf(b.damage ?? 'uninjured')
-    if (creature && !b.lying && wound > 0 && visible && !life.held && life.motion !== 'still') {
-      const strain = wound / 5, phase = animation.x * 2.31 + animation.y * 1.73
+    if (creature && animatedPose && wound > 0) {
+      const strain = wound / 5 * idleIntensity, phase = animation.x * 2.31 + animation.y * 1.73
       pose.angle -= strain * 0.035
       pose.sy -= strain * 0.025
-      if (this.opts.animate && idleIntensity > 0) {
-        const effort = Math.sin(time * 1.8 + phase) * Math.sin(time * 0.9 + phase)
-        pose.sy += effort * strain * 0.012 * idleIntensity
-        pose.x += Math.sin(time * 0.85 + phase) * strain * 0.007 * idleIntensity
-      }
+      const effort = Math.sin(time * 1.8 + phase) * Math.sin(time * 0.9 + phase)
+      pose.sy += effort * strain * 0.012
+      pose.x += Math.sin(time * 0.85 + phase) * strain * 0.007
     }
     if (animatedPose) this.active = true
-    const q = project(p, position.x, position.y + 0.3, position.elevation)
+    const q = this.spriteFoot(p, position.x, position.y, position.elevation)
     // The atlas already encodes a rat's size relative to an ogre.
     // Preserve those authored proportions without scaling by billboard height.
-    const size = s
-    // Preserve subpixel hover and sway; rounding these offsets creates a visible
-    // staircase even when the movement and camera curves are continuous.
-    const x = q.x - size / 2 + pose.x * s
-    const foot = q.y - pose.y * s
+    const filter = this.opts.filterScaling
+    const transformed = pose.x !== 0 || pose.y !== 0 || pose.angle !== 0 || pose.sx !== 1 || pose.sy !== 1
+    const smoothMotion = transformed || position.moving || position.x !== b.x || position.y !== b.y || this.movement.cameraMoving(this.frameTime)
+    const rect = this.spriteRect(p, position.x, position.y, position.elevation, smoothMotion, cloud)
+    const size = rect.size
+    const x = rect.x + pose.x * s
+    const foot = rect.y + size - pose.y * s
     const y = foot - size - (cloud ? s * 0.15 : 0)
     ctx.save()
-    // Idle motion filters an integer-enlarged sprite, keeping solid pixel centres
-    // while easing row transitions. Explicit smooth scaling uses the atlas directly.
-    const filter = this.opts.filterScaling || (this.opts.filterCreatureScaling && creature && !b.lying)
-    const rasterScale = animatedPose && !cloud && !filter ? Math.max(2, Math.min(4, Math.ceil(size * this.dpr / 32))) : 1
-    ctx.imageSmoothingEnabled = cloud || filter || animatedPose
+    // Prefilter art smaller than its native size. At larger sizes filter
+    // the enlarged texel edges only while a sprite is moving.
+    const deviceSize = Math.max(1, Math.round(size * this.dpr))
+    let rasterScale = 1
+    if (deviceSize < 32) rasterScale = deviceSize / 32
+    else if (smoothMotion && !cloud && !filter) rasterScale = Math.max(2, Math.min(4, Math.ceil(deviceSize / 32)))
+    ctx.imageSmoothingEnabled = filter || (!b.lying && (cloud || smoothMotion))
     ctx.globalAlpha = (b.alpha ?? 1) * (cloud ? 0.58 : 1) * opacity
     const brightness = this.opts.animate && visible ? this.effects.hits.brightness(combatActorId(b), time) : 1
     if (brightness > 1) {
@@ -727,20 +815,50 @@ export class Render25d implements MapRenderer {
       ctx.stroke(); ctx.restore()
     }
     if (this.opts.animate && visible && b.kind === 'doll' && cell.feature?.type === 'fountain' && !/dry/.test(cell.feature.kind)) this.fountain(ctx, p, cell, time)
-    if (!cloud && !b.lying) this.hits.push({ key: cellKey(cell.x, cell.y), left: x + size * 0.12, right: x + size * 0.88, top: y, bottom: q.y })
+    if (p.tilt !== null && !cloud && !b.lying) this.hits.push({ key: cellKey(cell.x, cell.y), left: x + size * 0.12, right: x + size * 0.88, top: y, bottom: q.y })
     // Badges and bars stay upright and do not breathe, so tiny text never shimmers.
-    for (const icon of b.statusIcons ?? []) drawTile(ctx, this.tiles.source, icon, q.x - s / 2, q.y - s, s)
-    if (b.kind === 'player' && this.opts.minibars) {
-      const bars = minibarRects(this.opts.minibars)
-      const top = q.y - s - 5
-      if (bars.length && this.playerAnchor) this.playerAnchor.y = Math.min(this.playerAnchor.y, top)
-      for (const bar of bars) {
-        ctx.fillStyle = bar.colour
-        ctx.globalAlpha = bar.alpha
-        ctx.fillRect(q.x - s / 2 + bar.x * s / 32, top + bar.y * s / 32, bar.w * s / 32, bar.h * s / 32)
-      }
-      ctx.globalAlpha = 1
+    if (b.statusIcons?.length) {
+      const badge = this.spriteRect(p, position.x, position.y, position.elevation)
+      for (const icon of b.statusIcons) drawTile(ctx, this.tiles.source, icon, badge.x, badge.y, badge.size)
     }
+    if (visible) this.drawActorBars(ctx, p, b, position, q)
+  }
+
+  private drawActorBars(ctx: Context2d, p: Projection, b: Billboard, position: { x: number; y: number; elevation?: number }, foot: { x: number; y: number }) {
+    const player = b.kind === 'player'
+    if (!player && (b.kind !== 'monster' || !b.damage || b.damage === 'uninjured')) return
+    const style = this.opts.minibarStyle
+    const bars = player ? minibarRects(this.opts.minibars, style) : woundBarRects(b.damage)
+    const last = bars.at(-1)
+    if (!last) return
+
+    const overhead = this.opts.minibarPosition === 'top'
+    const upperEdge = foot.y - p.scale - (player ? 5 : 0)
+    const cell = planeRect(p, position.x, position.y, position.elevation ?? 0, this.dpr)
+    // In flat view, reuse the terrain's exact pixel boundaries. In 2.5D the
+    // bars stay upright and the bottom edge follows the front of the cell.
+    const bottom = cell.y + cell.height
+    const height = p.tilt === null ? cell.height : cell.width
+    const frame = { x: cell.x, y: overhead ? this.snap(upperEdge) : bottom - height, width: cell.width, height }
+    if (style === 'default' && b.damageTile !== undefined && drawWoundTile(ctx, this.tiles.source, b.damageTile, frame, this.dpr, this.opts.minibarPosition)) return
+
+    const flat = player && style === 'default'
+    const width = overhead && !flat ? p.scale : frame.width
+    const scale = width / MINIBAR_CELL
+    const pixelHeight = Math.round(height * this.dpr)
+    const minPixels = p.tilt === null ? 0 : 1
+    const row = flat ? Math.max(minPixels, Math.floor(pixelHeight / 16)) / (this.dpr * MINIBAR_ROWS)
+      : (overhead ? p.scale : height) / MINIBAR_CELL
+    const overheadTop = flat ? frame.y : upperEdge
+    const top = overhead ? overheadTop : bottom - (last.y + last.h) * row
+    const left = overhead && !flat ? foot.x - width / 2 : frame.x
+    if (overhead && player && this.playerAnchor && row > 0) this.playerAnchor.y = Math.min(this.playerAnchor.y, top)
+    for (const bar of bars) {
+      ctx.fillStyle = bar.colour
+      ctx.globalAlpha = bar.alpha
+      ctx.fillRect(left + bar.x * scale, top + bar.y * row, bar.w * scale, bar.h * row)
+    }
+    ctx.globalAlpha = 1
   }
 
   private playerSpriteTop(layers: Layer[], size: number, pose: LivingPose) {
@@ -761,7 +879,7 @@ export class Render25d implements MapRenderer {
 
   private fountain(ctx: Context2d, p: Projection, cell: SceneCell, time: number) {
     this.active = true
-    const q = project(p, cell.x, cell.y + 0.3), s = p.scale
+    const q = this.spriteFoot(p, cell.x, cell.y), s = p.scale
     const phase = cell.x * 1.31 + cell.y * 2.17
     ctx.save()
     ctx.fillStyle = '#b8edf4'
@@ -774,7 +892,7 @@ export class Render25d implements MapRenderer {
     ctx.restore()
   }
 
-  private emitterParticles(ctx: Context2d, p: Projection, sources: Emitter[], time: number) {
+  private emitterParticles(ctx: Context2d, p: Projection, sources: Emitter[], time: number, animate: boolean) {
     const s = p.scale
     let budget = 88
     for (const source of sources) {
@@ -786,18 +904,21 @@ export class Render25d implements MapRenderer {
       budget -= count
       ctx.save()
       // A compact core brightens the actual source instead of fogging the room.
-      const radius = s * (fire ? 0.18 : 0.13)
-      const core = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, radius)
-      core.addColorStop(0, `rgba(${source.colour.join(',')},${Math.min(0.22, source.power * 0.28)})`)
-      core.addColorStop(1, `rgba(${source.colour.join(',')},0)`)
-      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = core
-      ctx.fillRect(q.x - radius, q.y - radius, radius * 2, radius * 2)
-      if (this.opts.animate) {
+      ctx.globalCompositeOperation = 'screen'
+      if (source.power > 0) {
+        const radius = s * (fire ? 0.18 : 0.13)
+        const core = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, radius)
+        core.addColorStop(0, `rgba(${source.colour.join(',')},${Math.min(0.22, source.power * 0.28)})`)
+        core.addColorStop(1, `rgba(${source.colour.join(',')},0)`)
+        ctx.fillStyle = core
+        ctx.fillRect(q.x - radius, q.y - radius, radius * 2, radius * 2)
+      }
+      if (animate) {
         this.active = true
         ctx.fillStyle = fire ? '#ffdb91' : `rgb(${source.colour.join(',')})`
         for (let i = 0; i < count; i++) {
           const life = ((time * (fire ? 0.5 : 0.23) + i / count + phase) % 1 + 1) % 1
-          ctx.globalAlpha = Math.sin(life * Math.PI) ** 2 * (fire ? 0.62 : 0.42)
+          ctx.globalAlpha = Math.min(1, Math.sin(life * Math.PI) ** 2 * (fire ? 0.62 : 0.42) * this.opts.lightIntensity)
           const size = Math.max(0.7, s / (fire ? 56 : 70))
           const x = q.x + Math.sin(phase + i * 8 + life * 2.4) * s * (fire ? 0.13 : 0.22)
           const y = q.y - life * s * (fire ? 0.52 : 0.38)
@@ -835,6 +956,7 @@ export class Render25d implements MapRenderer {
     this.life.clear()
     this.effects.clear()
     this.deaths.clear()
+    this.deathFades = []
     this.deathArt.clear()
     this.impactArt.clear()
     this.claimedImpacts = new WeakSet()

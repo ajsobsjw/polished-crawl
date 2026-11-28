@@ -1,8 +1,159 @@
-import { expect } from '@playwright/test'
-import type { ServerMessage } from '../../packages/webtiles/src/protocol'
-import { androidUserAgent, result, smoke, test } from './fixtures'
+import { expect, type WebSocketRoute } from '@playwright/test'
+import { cm, Keys, MouseMode, UiState, type ClientMessage, type ServerMessage } from '../../packages/webtiles/src/protocol'
+import { androidUserAgent, openHudSettings, result, smoke, test } from './fixtures'
 import type {} from '../../apps/orbrun/testbed/map-lifecycle'
 import type {} from '../../apps/orbrun/testbed/live-animation'
+import skills from '../../apps/orbrun/test/fixtures/skills-crt.json' with { type: 'json' }
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'portrait gameplay popups' : 'desktop gameplay popups', () => {
+    test.use(touch ? { viewport: { width: 390, height: 735 }, isMobile: true, hasTouch: true } : {})
+    test.beforeEach(async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+    })
+
+    test('skills reflect confirmed training settings even when Crawl sends dark gray', smoke, async ({ page }) => {
+      const receive = (message: ServerMessage) => page.evaluate(message => window.__orbrunMapLifecycle.receive(message), message)
+      const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+      await receive(skills[0])
+      await receive(skills[1])
+      const row = page.locator('.crt-hot[title="Conjurations"]')
+      const name = page.locator('.crt-line span').filter({ hasText: /^j [-+*] Conjurations\s*$/ }).last()
+      await expect(name).toHaveCSS('color', 'rgb(85, 87, 83)')
+
+      for (const [i, sign, color] of [
+        [1, '+', 'rgb(238, 238, 236)'],
+        [2, '*', 'rgb(238, 238, 236)'],
+        [3, '-', 'rgb(85, 87, 83)'],
+      ] as const) {
+        if (touch) await row.tap()
+        else await row.click()
+        expect(await sent()).toEqual(Array.from({ length: i }, () => cm.input('j')))
+        // The sign can change while the server still reports zero XP allocation (fg8).
+        const line = skills[1].lines!['3'].replace('j - Conjurations', `j ${sign} Conjurations`)
+        await receive({ msg: 'txt', id: 'menu_txt', lines: { 3: line } })
+        await expect(name).toHaveText(`j ${sign} Conjurations`)
+        await expect(name).toHaveCSS('color', color)
+        await expect(page.locator('.crt-line .fg3').filter({ hasText: '4.2' })).toHaveCSS('color', 'rgb(6, 152, 154)')
+      }
+    })
+  })
+}
+
+test('the item search field stays transparent over the log when it opens', smoke, async ({ page }) => {
+  await page.goto('/testbed/map-lifecycle.html')
+  await expect(page.locator('.hud .stats')).toContainText('Map lifecycle')
+  await page.keyboard.press('Control+f')
+  const opacity = await page.evaluate(() => new Promise<string>(resolve => {
+    const stack = document.querySelector('.overlay-stack')!
+    const placed = new MutationObserver(() => {
+      const prompt = stack.querySelector('.text-input.in-log.placed')
+      if (!prompt) return
+      placed.disconnect()
+      for (const animation of prompt.getAnimations()) {
+        animation.pause()
+        animation.currentTime = 65
+      }
+      resolve(getComputedStyle(prompt).opacity)
+    })
+    placed.observe(stack, { childList: true, attributes: true, subtree: true })
+    const f = window.__orbrunMapLifecycle
+    f.receive({ msg: 'msgs', messages: [{ text: 'Search for what? ' }] })
+    f.receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', maxlen: 99 })
+  }))
+  expect(opacity).toBe('0')
+})
+
+for (const { tag, command, value, width, enter } of [
+  { tag: 'stash_search', command: ['Control+f'], value: 'potions', width: 1280, enter: 'Enter' },
+  { tag: 'travel_depth', command: ['G', 'D'], value: '3', width: 540, enter: 'NumpadEnter' },
+]) {
+  test(`${tag} submits the typed line after a server UI update`, smoke, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 })
+    await page.goto('/testbed/map-lifecycle.html')
+    await expect(page.locator('.hud .stats')).toContainText('Map lifecycle')
+    for (const key of command) await page.keyboard.press(key)
+    await page.evaluate(tag => {
+      const f = window.__orbrunMapLifecycle
+      f.receive({ msg: 'msgs', messages: [{ text: tag === 'stash_search' ? 'Search for what? ' : 'What level of Dungeon? ' }] })
+      f.receive({ msg: 'init_input', type: 'messages', tag, maxlen: 99 })
+    }, tag)
+    const field = page.locator(`.popup.tag-${tag} input`)
+    await expect(field).toBeFocused()
+    await page.keyboard.type(value)
+    await expect(field).toHaveValue(value)
+    await page.keyboard.press('Home')
+    await page.evaluate(async () => {
+      window.__orbrunMapLifecycle.receive({ msg: 'cursor', id: 0, loc: null })
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    })
+    await page.keyboard.press(enter)
+    const submitted = await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.slice(-3))
+    expect(submitted).toEqual([{ msg: 'key', keycode: 21 }, { msg: 'key', keycode: 11 }, { msg: 'text_input', text: value + '\r' }])
+    expect(await field.evaluate(input => (input as HTMLInputElement).selectionStart)).toBe(0)
+  })
+}
+
+test('held online commands keep their original repeat delivery during a late reply', smoke, async ({ page }) => {
+  const account = { serverId: 'cdi', username: 'pacing-test' }
+  await page.addInitScript(account => {
+    localStorage.setItem('orbrun.accounts', JSON.stringify([account]))
+    localStorage.setItem('orbrun.account', JSON.stringify(account))
+    localStorage.setItem('orbrun.tokens', JSON.stringify({ 'cdi/pacing-test': 'fixture-session' }))
+  }, account)
+  await page.route('**/gamedata-proxy/crawl.dcss.io/**', async route => {
+    const url = route.request().url().replace('/gamedata-proxy/crawl.dcss.io/', '/menu/')
+    await route.fulfill({ response: await route.fetch({ url }) })
+  })
+  const sent: ClientMessage[] = []
+  let gameSocket: WebSocketRoute | undefined
+  const deliver = (socket: WebSocketRoute, ...msgs: ServerMessage[]) => socket.send(JSON.stringify({ msgs }))
+  await page.routeWebSocket('wss://crawl.dcss.io/socket', socket => {
+    socket.onMessage(raw => {
+      const msg: ClientMessage = JSON.parse(String(raw))
+      if (msg.msg === 'token_login') deliver(socket, { msg: 'login_success', username: account.username })
+      else if (msg.msg === 'play') {
+        gameSocket = socket
+        deliver(socket,
+          { msg: 'game_started' },
+          { msg: 'game_client', version: '0703b2fa62e821390161d95cf52f9da1183761d4' },
+          { msg: 'player', name: 'Pacing test', hp: 20, hp_max: 20, pos: { x: 0, y: 0 } },
+          { msg: 'map', player_on_level: true, vgrdc: { x: 0, y: 0 },
+            cells: Array.from({ length: 6 }, (_, x) => ({ x, y: 0, g: '.', t: { bg: 2 } })) },
+          { msg: 'input_mode', mode: MouseMode.COMMAND },
+        )
+      } else if (msg.msg === 'key' || msg.msg === 'input') sent.push(msg)
+    })
+  })
+  await page.clock.install()
+  await page.goto('/play/cdi/pacing-test/dcss-0.34')
+  await expect(page.locator('.screen.game .stats')).toContainText('Pacing test')
+  await expect(page.locator('.screen.game .loading')).toBeHidden()
+
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.down('ArrowRight')
+    await page.clock.runFor(30)
+  }
+  await page.keyboard.up('ArrowRight')
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.down('Tab')
+    await page.clock.runFor(30)
+  }
+  await page.keyboard.up('Tab')
+  const step = cm.input('l')
+  const tab = cm.key(Keys.TAB)
+  const expected = [step, step, step, tab, tab, tab]
+  await expect.poll(() => sent.slice()).toEqual(expected)
+  deliver(gameSocket!, ...[1, 2, 3].flatMap(turn => [
+    { msg: 'input_mode', mode: MouseMode.NORMAL },
+    { msg: 'player', turn, pos: { x: turn, y: 0 } },
+    { msg: 'input_mode', mode: MouseMode.COMMAND },
+  ]))
+  await expect(page.locator('.hud .stats')).toContainText('Turn: 3')
+  await page.clock.runFor(100)
+  expect(sent).toEqual(expected)
+})
 
 test('tiles beneath the message log respond to the mouse and a pending pause still takes the click', smoke, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ messageLines: 16, depthZoom: 1.4 })))
@@ -48,6 +199,194 @@ test('tiles beneath the message log respond to the mouse and a pending pause sti
     await receive({ msg: 'msgs', more: false })
     await expect(log).not.toHaveClass(/\bmore\b/)
   }
+})
+
+test.describe('touch movement settings', () => {
+  const viewport = { width: 390, height: 844 }
+  test.use({ viewport, screen: viewport, hasTouch: true, isMobile: true, userAgent: androidUserAgent })
+
+  test('pinches the dungeon by default, saves the zoom, and honors the View toggle', smoke, async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('orbrun.settings')) {
+        localStorage.setItem('orbrun.settings', JSON.stringify({ swipeToMove: true }))
+      }
+    })
+    await page.goto('/testbed/map-lifecycle.html?preview-touch')
+    const canvas = page.locator('canvas.view')
+    await expect(page.locator('.hud .stats')).toContainText('Mara')
+    const device = await page.context().newCDPSession(page)
+    const snapshot = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot())
+    const scale = async () => (await snapshot()).tileSize!
+    const base = await scale()
+    const savedZoom = () => page.evaluate(() => JSON.parse(localStorage.getItem('orbrun.settings')!).depthZoom)
+    const pinch = async (endSpread: number) => {
+      const { x, y, width, height } = (await canvas.boundingBox())!
+      const center = { x: x + width / 2, y: y + height / 2 }
+      const contacts = (spread: number) => [
+        { x: center.x - spread, y: center.y, id: 1 },
+        { x: center.x + spread, y: center.y, id: 2 },
+      ]
+      await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: contacts(50) })
+      await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: contacts(endSpread) })
+    }
+    const end = (type: 'touchEnd' | 'touchCancel') => device.send('Input.dispatchTouchEvent', { type, touchPoints: [] })
+
+    await pinch(80)
+    await expect.poll(scale).toBeCloseTo(base * 1.6, 6)
+    expect(await savedZoom()).toBeUndefined()
+    await end('touchEnd')
+    await expect.poll(savedZoom).toBe(1.6)
+    expect((await snapshot()).sent).toEqual([])
+
+    await pinch(100)
+    await expect.poll(scale).toBeCloseTo(base * 2, 6)
+    await end('touchCancel')
+    await expect.poll(scale).toBeCloseTo(base * 1.6, 6)
+    expect(await savedZoom()).toBe(1.6)
+
+    await pinch(10)
+    await end('touchEnd')
+    await expect.poll(savedZoom).toBe(0.5)
+    expect((await snapshot()).sent).toEqual([])
+
+    await page.reload()
+    await expect(page.locator('.hud .stats')).toContainText('Mara')
+    await expect.poll(scale).toBeCloseTo(base * 0.5, 6)
+    await openHudSettings(page, 'View')
+    await expect(page.getByRole('slider', { name: 'Dungeon zoom', exact: true })).toHaveAttribute('aria-valuetext', '50%')
+    const toggle = page.getByRole('button', { name: 'Pinch to zoom: On. Advance value', exact: true })
+    await toggle.click()
+    await expect(page.getByRole('button', { name: 'Pinch to zoom: Off. Advance value', exact: true })).toBeVisible()
+
+    await page.reload()
+    await expect(page.locator('.hud .stats')).toContainText('Mara')
+    await pinch(100)
+    await end('touchEnd')
+    expect(await scale()).toBeCloseTo(base * 0.5, 6)
+    expect(await savedZoom()).toBe(0.5)
+    expect((await snapshot()).sent).toEqual([])
+
+    await page.evaluate(state => window.__orbrunMapLifecycle.receive({ msg: 'ui_state', state }), UiState.VIEW_MAP)
+    await expect.poll(async () => (await snapshot()).presentation).toBe('flat-map')
+    await pinch(60)
+    await end('touchEnd')
+    expect((await snapshot()).sent).toEqual([{ msg: 'input', text: '}' }])
+    expect(await savedZoom()).toBe(0.5)
+  })
+
+  test('swipes in eight directions and independently disables dungeon taps', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html?mobile-hud')
+    await expect(page.getByText('Loading game data…', { exact: true })).toBeVisible()
+    await page.evaluate(() => window.__orbrunMapLifecycle.ready())
+    const view = page.locator('canvas.view')
+    const swipeSetting = page.locator('[data-focus="setting:Swipe to move"]')
+    const tapSetting = page.locator('[data-focus="setting:Tap to move"]')
+    const closeSettings = async () => {
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.settings-groups')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('tab', { name: 'System', exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.overlay-stack > [data-client]')).toHaveCount(0)
+    }
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const receive = (msg: ServerMessage) => page.evaluate(message => window.__orbrunMapLifecycle.receive(message), msg)
+    const tile = { x: 10, y: 5 }
+    const tilePoint = () => view.evaluate((canvas, tile) => {
+      const { left, top } = canvas.getBoundingClientRect()
+      const point = window.__orbrunMapLifecycle.projectCell(tile.x, tile.y)!
+      return { x: left + point.x, y: top + point.y }
+    }, tile)
+    const device = await page.context().newCDPSession(page)
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', ...touchPoints: { x: number; y: number; id?: number }[]) =>
+      device.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const swipe = async ({ x, y }: { x: number; y: number }, dx: number, dy: number) => {
+      await finger('touchStart', { x, y })
+      await finger('touchMove', { x: x + dx / 2, y: y + dy / 2 })
+      await finger('touchMove', { x: x + dx, y: y + dy })
+      await finger('touchEnd')
+    }
+    const expectTarget = async (point: { x: number; y: number }, selector: string) => {
+      expect(await page.evaluate(({ x, y, selector }) => !!document.elementFromPoint(x, y)?.closest(selector), { ...point, selector })).toBe(true)
+    }
+    await expect(page.locator('.hud .stats')).toContainText('Mara')
+    let point = await tilePoint()
+    await expectTarget(point, 'canvas.view')
+    await swipe(point, 40, 0)
+    expect(await sent()).toEqual([])
+    await page.touchscreen.tap(point.x, point.y)
+    const click = expect.objectContaining({ msg: 'click_cell', button: 1 })
+    const expected: unknown[] = [click]
+    expect(await sent()).toEqual(expected)
+
+    await openHudSettings(page, 'Controls')
+    await expect(swipeSetting.locator('.val')).toHaveText('Off')
+    await expect(tapSetting.locator('.val')).toHaveText('On')
+    await swipeSetting.locator('.val').tap()
+    await expect(swipeSetting.locator('.val')).toHaveText('On')
+    await page.screenshot({ path: 'test-results/movement-controls-phone.png', animations: 'disabled' })
+    await closeSettings()
+    point = await tilePoint()
+    for (const [dx, dy, text] of [[0, -40, 'k'], [40, -40, 'u'], [40, 0, 'l'], [40, 40, 'n'], [0, 40, 'j'], [-40, 40, 'b'], [-40, 0, 'h'], [-40, -40, 'y']] as const) {
+      await swipe(point, dx, dy)
+      expected.push({ msg: 'input', text })
+    }
+    expect(await sent()).toEqual(expected)
+
+    const stats = (await page.locator('.hud .stats').boundingBox())!
+    const hudPoint = { x: stats.x + 16, y: stats.y + 12 }
+    await expectTarget(hudPoint, '.hud .stats')
+    await swipe(hudPoint, 48, 0)
+    expected.push({ msg: 'input', text: 'l' })
+    expect(await sent()).toEqual(expected)
+
+    await finger('touchStart', { ...point, id: 1 })
+    await finger('touchStart', { ...point, id: 1 }, { x: point.x + 25, y: point.y + 25, id: 2 })
+    await finger('touchMove', { x: point.x - 40, y: point.y, id: 1 }, { x: point.x + 45, y: point.y + 25, id: 2 })
+    await finger('touchEnd')
+    await finger('touchStart', point)
+    await finger('touchMove', { x: point.x + 40, y: point.y })
+    await finger('touchCancel')
+    expect(await sent()).toEqual(expected)
+
+    await openHudSettings(page, 'Controls')
+    await tapSetting.locator('.val').tap()
+    await expect(tapSetting.locator('.val')).toHaveText('Off')
+    await closeSettings()
+    point = await tilePoint()
+    await page.touchscreen.tap(point.x, point.y)
+    expect(await sent()).toEqual(expected)
+    await swipe(point, -40, 35)
+    expected.push({ msg: 'input', text: 'b' })
+    const touchBar = page.locator('.touchbar.split')
+    await expect(touchBar).toBeVisible()
+    point = await tilePoint()
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await expect(touchBar).toBeVisible()
+    await page.mouse.up()
+    expected.push({ msg: 'click_cell', ...tile, button: 1 })
+    expect(await sent()).toEqual(expected)
+    await expect(touchBar).toBeHidden()
+
+    point = await tilePoint()
+    await finger('touchStart', point)
+    await finger('touchMove', { x: point.x + 40, y: point.y })
+    await receive({ msg: 'input_mode', mode: MouseMode.TARGET })
+    await finger('touchEnd')
+    expect(await sent()).toEqual(expected)
+    point = await tilePoint()
+    await page.touchscreen.tap(point.x, point.y)
+    expected.push(click)
+    expect(await sent()).toEqual(expected)
+
+    await page.reload()
+    await expect(page.getByText('Loading game data…', { exact: true })).toBeVisible()
+    await openHudSettings(page, 'Controls')
+    await expect(swipeSetting.locator('.val')).toHaveText('On')
+    await expect(tapSetting.locator('.val')).toHaveText('Off')
+  })
 })
 
 for (const touch of [false, true]) {
@@ -287,7 +626,7 @@ test('each status light shows its server description without sending a game comm
 test('action panel opens and closes without a server reply', async ({ page }) => {
   await page.goto('/testbed/map-lifecycle.html?action-panel')
   const expand = page.getByTitle('Show the action panel')
-  const icons = page.locator('.action-panel canvas')
+  const icons = page.locator('.action-panel:not(.minimized)')
   for (const width of [1280, 800]) {
     await page.setViewportSize({ width, height: 720 })
     await expect(expand).toBeVisible()
@@ -438,7 +777,8 @@ test.describe('Android fullscreen', () => {
         expect(button).toMatchObject({ x: menu.x, y: menu.y + menu.height })
       }
     }
-    const before = (await result(page)).sent
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const before = await sent()
     const menu = await cog.boundingBox()
     await enter.press('Enter')
     await expect(fullscreenControl).toBeHidden()
@@ -451,7 +791,7 @@ test.describe('Android fullscreen', () => {
     await expect(fullscreenControl).toBeHidden()
     expect(await fullscreen()).toBe(true)
     await page.evaluate(() => document.exitFullscreen())
-    expect((await result(page)).sent).toEqual(before)
+    expect(await sent()).toEqual(before)
   })
 })
 

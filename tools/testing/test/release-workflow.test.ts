@@ -30,14 +30,14 @@ test('only the tested merge parent and identical tree qualify', ({ onTestFinishe
 })
 
 test('an HTML fallback for a missing entry asset fails the hosted probe', async () => {
-  const ref = 'v1.0.0'
+  const ref = 'polished-crawl-v1.0.0'
   const html = `<a href="https://github.com/vittis/polished-crawl/tree/${ref}"></a><script type="module" crossorigin src="/assets/main-123.js"></script>`
   const serve = (mime: string): typeof fetch => async url => String(url).includes('/assets/') ? new Response('body', { headers: { 'content-type': mime } }) : new Response(html)
   await checkHosted(ref, false, serve('application/javascript'))
   await assert.rejects(checkHosted(ref, false, serve('text/html')), /JavaScript/)
 })
 
-test('publication resumes after each external write and respects rollback', async ({ onTestFinished }) => {
+test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each external write and respects rollback', async (version, { onTestFinished }) => {
   const dir = mkdtempSync(join(tmpdir(), 'crawl-publish-'))
   const priorCwd = process.cwd()
   onTestFinished(() => { process.chdir(priorCwd); rmSync(dir, { recursive: true, force: true }) })
@@ -50,12 +50,22 @@ test('publication resumes after each external write and respects rollback', asyn
   git('config', 'user.name', 'Test')
   git('config', 'user.email', 'test@example.invalid')
   git('remote', 'add', 'origin', join(dir, 'remote.git'))
+  git('commit', '--allow-empty', '-m', 'inherited Orbrun release')
+  git('tag', '-a', 'v0.1.1', '-m', 'Orbrun 0.1.1')
+  const upstreamSha = git('rev-parse', 'HEAD')
+  git('push', 'origin', 'refs/tags/v0.1.1')
+  const hotfix = version !== '0.1.1'
+  const tag = 'polished-crawl-v' + version
+  if (hotfix) {
+    git('tag', '-a', 'polished-crawl-v0.1.1', '-m', 'Original Polished Crawl release')
+    git('push', 'origin', 'refs/tags/polished-crawl-v0.1.1')
+  }
   mkdirSync('apps/orbrun/dist', { recursive: true })
   writeFileSync('.gitignore', 'dist/\n')
-  writeFileSync('apps/orbrun/package.json', '{"version":"1.2.3"}')
-  writeFileSync('package-lock.json', '{"packages":{"apps/orbrun":{"version":"1.2.3"}}}')
-  writeFileSync('CHANGELOG.md', '## 1.2.3 — 2026-11-24\n\n- Test notes.\n')
-  writeFileSync('apps/orbrun/dist/index.html', '<a href="https://github.com/vittis/polished-crawl/tree/v1.2.3">Source</a>')
+  writeFileSync('apps/orbrun/package.json', JSON.stringify({ version: '0.1.1', ...(hotfix && { hotfixRelease: version }) }))
+  writeFileSync('package-lock.json', '{"packages":{"apps/orbrun":{"version":"0.1.1"}}}')
+  writeFileSync('CHANGELOG.md', `## ${version} — 2026-11-26\n\n- Test notes.\n`)
+  writeFileSync('apps/orbrun/dist/index.html', `<a href="https://github.com/vittis/polished-crawl/tree/${tag}">Source</a>`)
   git('add', '.')
   git('commit', '-m', 'release')
   git('push', 'origin', 'main')
@@ -68,7 +78,7 @@ test('publication resumes after each external write and respects rollback', asyn
   const previous = { id: '00000000-0000-0000-0000-000000000001', version: '00000000-0000-0000-0000-000000000002' }
   let active: typeof previous & { tag?: string, message?: string } = previous
   let deploys = 0, writes = 0
-  let release: { body: string } | undefined
+  let release: { body: string; name: string; tag_name: string; make_latest?: string } | undefined
   const services: NonNullable<Parameters<typeof publish>[0]> = {
     getDeployment: () => active,
     deploy(tag, source) {
@@ -85,7 +95,9 @@ test('publication resumes after each external write and respects rollback', asyn
     },
   }
   await assert.rejects(publish(services), /upload unavailable/)
-  assert.equal(git('rev-parse', 'refs/tags/v1.2.3^{commit}'), sha)
+  assert.equal(git('rev-parse', `refs/tags/${tag}^{commit}`), sha)
+  assert.equal(git('--git-dir', join(dir, 'remote.git'), 'rev-parse', 'refs/tags/v0.1.1^{commit}'), upstreamSha)
+  if (hotfix) assert.equal(git('rev-parse', 'refs/tags/polished-crawl-v0.1.1^{commit}'), upstreamSha)
   await assert.rejects(publish(services), /edge still stale/)
   const served = active
   active = { ...previous, id: 'rollback-deployment' }
@@ -101,4 +113,7 @@ test('publication resumes after each external write and respects rollback', asyn
   assert.equal(writes, 1)
   assert.equal(deploys, 2)
   assert.equal(release?.body, '- Test notes.')
+  assert.equal(release?.name, 'Polished Crawl ' + version)
+  assert.equal(release?.tag_name, tag)
+  assert.equal(release?.make_latest, hotfix ? 'true' : undefined)
 })

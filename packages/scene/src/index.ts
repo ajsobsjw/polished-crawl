@@ -192,9 +192,7 @@ export interface Billboard {
     oy: number
     /**
      * `'top'` pins the badge's opaque texels to the top edge of the frame
-     * instead of where the tile paints them. The damage bar is drawn on rows
-     * 30 and 31 of its icon (the sprite's feet); Orbrun lifts it over the
-     * head, where the player's own bars go (bars.ts).
+     * instead of where the tile paints them.
      */
     at?: 'top'
     /**
@@ -226,6 +224,8 @@ export interface Billboard {
   scenery?: boolean
   /** Wound level from the server's MDAM flags, in monster_list.js' class names (`uninjured` when unhurt). */
   damage?: WoundLevel
+  /** Native WebTiles wound icon for the server-reported damage level. */
+  damageTile?: TileId
   /** Opaque handle set by the builder (Orbrun stores the raw monster here). */
   ref?: unknown
 }
@@ -235,6 +235,8 @@ export interface Scene {
   projectileTime?: number
   /** Confirmed movement after an auto-explore command. Interval is in seconds between step receipts. */
   exploreStep?: { interval?: number; batched: boolean }
+  /** Adjacent player positions confirmed together since the previous scene. */
+  playerSteps?: readonly { x: number; y: number }[]
   /** Confirmed player turn, when the producer supplies one. */
   turn?: number
   /** Producer identity used to discard transient effects at level transitions. */
@@ -321,6 +323,8 @@ export type { HitEffect } from './hits.js'
 export type { DeathEffect, DeathKind, DeathParticle } from './death.js'
 
 export interface CombatBump {
+  /** Distinguishes confirmed actions when several turns arrived together. */
+  turn?: number
   /** Local presentation rate captured at receipt; never changes server timing. */
   speed?: number
   from: { x: number; y: number }
@@ -355,11 +359,11 @@ export interface MapRenderer {
   setScene(scene: Scene, now?: number): void
   setCursor(cursor: SceneCursor | null): void
   /** A confirmed visible impact, in cell coordinates and monotonic seconds. */
-  impact?(x: number, y: number, strength: number, now: number): void
+  impact?(x: number, y: number, strength: number, now: number, turn?: number): void
   hit?(effect: import('./hits.js').HitEffect, now: number): void
   bump?(attack: CombatBump, now: number): void
   spell?(effect: SpellEffect, now: number): void
-  death?(effect: import('./death.js').DeathEffect, now: number): void
+  death?(effect: import('./death.js').DeathEffect, now: number, fade?: { actor: Billboard; from: number }): void
   render(now?: number): void
   /** Cell centre at height (0 floor, 1 wall top), in CSS pixels; null when unavailable. */
   project?(x: number, y: number, height?: number): { x: number; y: number } | null

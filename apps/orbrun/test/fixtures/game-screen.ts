@@ -96,9 +96,9 @@ export function mountGame({ initialInput = 'pad', overrides, renderer }: {
   const settings = { ...defaultSettings, hints: 'off' as const, ...overrides }
   const gamepad = new GamepadInput()
   const renderers: { view: Parameters<NonNullable<GameHooks['renderer']>>[0]; renderer: ReturnType<typeof rendererSpy> }[] = []
-  const screen = new GameScreen(host, session, {
+  const screen: GameScreen = new GameScreen(host, session, {
     initialInput, gamepad, settings: () => settings, onSystem() {},
-    settingsPanel: (group, back, controls) => settingsPanel(group, { back, controls, onchange: () => screen.applySettings() }),
+    settingsPanel: (group, back, controls) => settingsPanel(group, { editTouchLayout: () => screen.openTouchLayoutSettings(), back, controls, onchange: () => screen.applySettings() }),
     renderer: renderer ?? (view => {
       const renderer = rendererSpy()
       renderers.push({ view, renderer })
@@ -145,7 +145,7 @@ export function mountGame({ initialInput = 'pad', overrides, renderer }: {
     gamepad.virtualUp(button, performance.now(), touch, cancelled)
   const tap = (button: VirtualButton, touch = false) => { press(button, touch); release(button, touch) }
   const pointer = (type: string, target: Element, init: PointerEventInit = {}) => {
-    const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1,
+    const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true,
       pointerType: 'mouse', clientX: 100, clientY: 100, ...init })
     Object.defineProperty(event, 'timeStamp', { value: performance.now() })
     target.dispatchEvent(event)
