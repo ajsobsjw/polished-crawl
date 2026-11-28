@@ -36,7 +36,8 @@ import type { Button, PadKind } from './gamepad'
 import { DEFAULT_YESNO, isFocusMode, promptLead, type Context, type Mode, type ParsedPrompt, type Switch } from './context'
 import type { InputDevice } from './game'
 import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
-import { monsterDetailLine, monsterStatusPane } from './i18n/monster-detail'
+import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/monster-detail'
+import { translateCharOverview } from './i18n/char-overview'
 import { spellSchools } from './i18n/titles'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateMessageHistory } from './i18n/messages'
@@ -2022,7 +2023,10 @@ export class Overlays {
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
         const history = /^(messages|message_history)$/.test(str('tag')) || (!str('tag') && !!d.start_at_end && !str('title'))
-        el.append(h('div', { class: 'body', html: str('tag') === 'resists' ? consoleHtml(text) : formattedStringToHtml(history ? translateMessageHistory(text) : text) }))
+        const body = str('tag') === 'resists'
+          ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text))
+          : formattedStringToHtml(history ? translateMessageHistory(text) : text)
+        el.append(h('div', { class: 'body', html: body }))
         if (str('more')) el.append(h('div', { class: 'more', html: formattedStringToHtml(str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
@@ -2073,7 +2077,7 @@ export class Overlays {
             names.push('Status')
           }
           if (str('quote')) {
-            panes.push(str('quote'))
+            panes.push(monsterQuotePane(str('quote')))
             names.push('Quote')
           }
         } else {

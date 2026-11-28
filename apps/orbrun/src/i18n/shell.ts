@@ -27,6 +27,12 @@ const copy = new Map(Object.entries({
   'Log in': '登录', 'Log out': '退出登录', Register: '注册', 'Forgot password': '忘记密码', Accounts: '账号',
   'About & credits': '关于与致谢', 'What’s new': '更新内容', Play: '开始游戏', Watch: '观战',
   'Play Offline': '离线游玩', 'Back to online play': '返回联机模式', Settings: '设置', Quit: '退出',
+  'Offline play': '离线游玩', 'More versions & modes': '更多版本与模式',
+  'Log in to play.': '请登录后游玩。', 'Logging in…': '正在登录…',
+  'Loading game versions…': '正在加载游戏版本…', 'No games offered by this server.': '此服务器未提供游戏。',
+  'They are kept on this device.': '设置保存在此设备上。', 'Back to where you were.': '返回上一页。',
+  'Back to the settings.': '返回设置。', 'Back to the front.': '返回首页。',
+  Repeat: '再次输入', Email: '邮箱', 'a new account': '新账号', 'new': '新内容',
   'Install Stable': '安装稳定版', 'Install Trunk': '安装开发版', 'Update Stable': '更新稳定版', 'Update Trunk': '更新开发版',
   'Repair Stable': '修复稳定版', 'Repair Trunk': '修复开发版', 'Ready offline': '离线已就绪',
   'Installation needs repair': '需要修复安装', 'Checking availability…': '正在检查版本…',
@@ -166,6 +172,10 @@ export function shellText(source: string): string {
   if (progress) return `正在下载 ${progress[1]}%`
   const count = /^(\d+) playing$/.exec(source)
   if (count) return `${count[1]} 人正在游玩`
+  const games = /^(\d+) games in progress$/.exec(source)
+  if (games) return `${games[1]} 局游戏进行中`
+  const rc = /^Edit rc for (.+)$/.exec(source)
+  if (rc) return `编辑 ${rc[1]} 的 RC 配置`
   const lines = /^Auto \((\d+) lines?\)$/.exec(source)
   if (lines) return `自动（${lines[1]} 行）`
   const spread = /^(\d+)% around$/.exec(source)

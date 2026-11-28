@@ -28,6 +28,7 @@ import { Osk, oskPrompts } from './osk'
 import { glyph, glyphName, type GlyphName } from './glyphs'
 import { canQuit, quit } from './quit'
 import { changelog, markNewsSeen, newsDoc, newsSeen, newsUnread } from './news'
+import { shellText as tr } from './i18n/shell'
 
 /** What to do once a fresh connection is up: rejoin a game or a spectate. */
 export type Intent = { kind: 'play'; gameId: string } | { kind: 'watch'; username: string }
@@ -837,7 +838,7 @@ export class FrontEnd {
 
   /** The heading and descriptive line for a secondary screen. */
   private head(title: string, lede: string | null): HTMLElement {
-    return h('div', { class: 'head' }, h('h1', { class: 'place' }, title), lede ? h('div', { class: 'lede' }, lede) : null)
+    return h('div', { class: 'head' }, h('h1', { class: 'place' }, tr(title)), lede ? h('div', { class: 'lede' }, tr(lede)) : null)
   }
 
   /** The message line: what the row under the cursor is, said the way the game says what is underfoot. */
@@ -851,7 +852,7 @@ export class FrontEnd {
     const same = (text ?? '') === this.said
     this.said = text ?? ''
     m.dataset.said = t
-    replace(m, text ?? '', ...(fine ? [h('span', { class: 'fine' }, fine)] : []))
+    replace(m, tr(text ?? ''), ...(fine ? [h('span', { class: 'fine' }, tr(fine))] : []))
     m.classList.remove('said')
     if (t && !same) {
       void m.offsetWidth
@@ -870,8 +871,8 @@ export class FrontEnd {
       'button',
       { type: 'button', class: 'item' + (r.main ? ' main' : '') + (r.off ? ' off' : '') + (r.gap && !r.chip ? ' gap' : '') + (r.chip ? ' chip' : ''), dataset: { focus: r.id, marker: r.marker ?? '' }, onclick: () => this.click(r) },
       h('span', { class: 'marker' }),
-      h('span', { class: 'label' }, r.label, r.dot ? h('span', { class: 'dot', role: 'img', 'aria-label': 'new' }) : null),
-      r.sub ? h('span', { class: 'sub' }, r.sub, r.late ?? null) : null,
+      h('span', { class: 'label' }, tr(r.label), r.dot ? h('span', { class: 'dot', role: 'img', 'aria-label': tr('new') }) : null),
+      r.sub ? h('span', { class: 'sub' }, tr(r.sub), r.late ?? null) : null,
     )
   }
 
@@ -892,7 +893,7 @@ export class FrontEnd {
   private list(opts: { cls: string; title: string; lede?: string | null; rows: Row[]; notices?: HTMLElement[]; below?: HTMLElement[]; extra?: Focusable[]; wrap?: (list: HTMLElement) => HTMLElement; focus?: string; over?: boolean }): HTMLElement {
     this.rows = opts.rows
     const items: Focusable[] = []
-    const list = h('nav', { class: 'menu menu-actions', 'aria-label': opts.title })
+    const list = h('nav', { class: 'menu menu-actions', 'aria-label': tr(opts.title) })
     /** the row of chips being filled, and the focus row they share */
     let chips: { el: HTMLElement; row: number; n: number } | null = null
     opts.rows.forEach((r, i) => {
@@ -910,13 +911,13 @@ export class FrontEnd {
       }
       chips = null
       if (r.text) {
-        const box = h('div', { class: 'item text-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id }, 'aria-label': r.label }, r.text)
+        const box = h('div', { class: 'item text-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id }, 'aria-label': tr(r.label) }, r.text)
         list.append(box)
         items.push({ id: r.id, label: r.label, el: box, row: i, activate: () => this.editText(r.text!), onFocus: () => this.onRow(r, box) })
         return
       }
       if (r.input) {
-        const field = h('label', { class: 'item field-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id } }, h('span', { class: 'marker' }), h('span', { class: 'label' }, r.label), r.input)
+        const field = h('label', { class: 'item field-item' + (r.gap ? ' gap' : ''), dataset: { focus: r.id } }, h('span', { class: 'marker' }), h('span', { class: 'label' }, tr(r.label)), r.input)
         r.input.dataset.focus = r.id
         list.append(field)
         items.push({ id: r.id, label: r.label, el: field, row: i, activate: () => this.openOsk(), onFocus: () => this.onRow(r, field) })
@@ -924,8 +925,8 @@ export class FrontEnd {
       }
       const el = this.item(r)
       const line = h('div', { class: 'line' }, el, ...(r.also ?? []).map((a) => a.href
-        ? h('a', { class: 'item beside', href: a.href, target: '_blank', rel: 'noopener noreferrer', title: a.title ?? '', dataset: { focus: a.id } }, h('span', { class: 'label' }, a.label))
-        : h('button', { type: 'button', class: 'item beside', title: a.title ?? '', 'aria-label': a.ariaLabel, dataset: { focus: a.id }, onclick: a.fn }, h('span', { class: 'label' }, a.label))))
+        ? h('a', { class: 'item beside', href: a.href, target: '_blank', rel: 'noopener noreferrer', title: tr(a.title ?? ''), dataset: { focus: a.id } }, h('span', { class: 'label' }, tr(a.label)))
+        : h('button', { type: 'button', class: 'item beside', title: tr(a.title ?? ''), 'aria-label': a.ariaLabel && tr(a.ariaLabel), dataset: { focus: a.id }, onclick: a.fn }, h('span', { class: 'label' }, tr(a.label)))))
       list.append(line)
       items.push({ id: r.id, label: r.label, el, row: i, col: 0, activate: () => r.fn?.(), onFocus: () => this.onRow(r, el) })
       r.also?.forEach((a, k) => {
@@ -937,7 +938,7 @@ export class FrontEnd {
     const error = this.error ? h('div', { class: 'error' }, this.error) : null
     this.error = null
     this.msg = h('div', { class: 'menu-msg', 'aria-live': 'polite' })
-    this.legend = h('div', { class: 'legend', 'aria-label': 'Menu controls' })
+    this.legend = h('div', { class: 'legend', 'aria-label': tr('Menu controls') })
     this.updateInputHints()
     const brand = h('div', { class: 'brand' }, this.head(opts.title, opts.lede ?? null), error, ...(opts.notices ?? []), body, ...(opts.below ?? []), this.msg, this.legend)
     const all = [...items, ...(opts.extra ?? [])]
@@ -1239,7 +1240,7 @@ export class FrontEnd {
       rows.unshift({ id: BACK, label: 'Back', marker: '<', fn: () => this.homeRoute(page) })
     }
     if (page === 'play' && !loggedIn && !restoring && !s?.loggingIn && open) {
-      notices.push(h('div', { class: 'hint' }, 'Log in to play.'))
+      notices.push(h('div', { class: 'hint' }, tr('Log in to play.')))
     }
     if (this.error) { notices.push(h('div', { class: 'error' }, this.error)); this.error = null }
     if (entering) {
@@ -2774,4 +2775,3 @@ function formatDuration(dur: LobbyEntry['dur']): string {
   const m = Math.floor((seconds % 3600) / 60)
   return hh ? `${hh}h ${m}m` : `${m}m`
 }
-
