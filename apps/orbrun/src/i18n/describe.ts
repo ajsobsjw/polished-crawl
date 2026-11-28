@@ -40,6 +40,34 @@ const ASHENZARI_ABILITY_PROSE: Record<string, string> = {
 // for the eel's species-dependent anatomy and fall back to rendered server
 // prose for templates that do not yet have a client-safe translation.
 const eelDescription = '一块奇异的海化石，装饰着鲍鱼壳和珍珠。佩戴后会化出一对扭动的电鳗。攻击敌人时，电鳗有时会释放电弧，击中相连的目标。佩戴者的生命值降至危险水平时，电鳗会放出更强的电击。'
+// Some item entries are rendered by engine-side Lua and cannot be imported as
+// static prose. Translate the rendered variant, keeping the species conditions.
+function renderedItemProse(name: string, paragraph: string): string | null {
+  if (name === 'jade talisman' && paragraph.startsWith('Each time the wearer casts a spell from one of those four schools,')) {
+    return '施放这四系中的法术时，相应晶体会充能并迸发伤害性魔力。四种晶体同时充能时，暂时提高抗性和坚韧。'
+  }
+  if (name === 'mist talisman' && paragraph.startsWith('However, the lack of typical mouth parts')) {
+    return '由于缺少正常的口部结构，念咒困难，施法显著变慢。'
+  }
+  if (name === 'vision talisman' && paragraph.startsWith('This third eye even allows one to see')) {
+    return paragraph.includes('already as long as possible')
+      ? '第三只眼能扩大视野，但你的视野已经达到上限。'
+      : '第三只眼能扩大视野，但你借它看见的生物也会察觉你。'
+  }
+  if (name === 'dragon-coil talisman' && paragraph.startsWith('An intricate carving, inlaid with dragon tooth and scale.')) {
+    return '一件镶有龙牙和龙鳞的精巧雕饰。' + (paragraph.includes('retains their innate colour')
+      ? '使佩戴者变成巨龙，保留天生的鳞色并获得毒素抗性，龙息的威力和充能速度大幅提高。'
+      : '使佩戴者变成金龙，获得火焰、寒冷和毒素抗性。龙息能同时造成这三种伤害，需要获得经验才能重新充能。')
+  }
+  if (name === 'riddle talisman' && paragraph.startsWith('An intricate puzzlebox containing an unknowable prize.')) {
+    const equipment = paragraph.includes('diminutive size') ? '这种形态本可穿戴斗篷和覆甲，但你的体型太小，无法穿戴。' : '这种形态可以穿戴斗篷和覆甲。'
+    return '一只精巧的谜盒，藏着无人知晓的奖赏。使佩戴者变成爱出谜题的斯芬克斯。' + equipment + '近战攻击会掀起强风，身旁空位越多，伤害越高。你更容易施放妖术，并能无视敌人的一部分意志。'
+  }
+  if (name === 'riddle talisman' && paragraph.startsWith('Alas, their love of riddles')) {
+    return '然而，斯芬克斯对谜题的痴迷难以克制。即使是身经百战的冒险者，也会忍不住向新遇到的敌人出谜题，哪怕这样做并不明智。'
+  }
+  return null
+}
 const bookDescriptions = new Map([
   ['book of the grave', '一本厚重的死灵法术书。触碰它的人往往会感到莫名不安，仿佛书页之间埋藏着什么不洁之物。'],
   ['book of spontaneous combustion', '一本厚重的巨著。书写用的墨水极易燃烧，连翻开书页都得小心；其中记载的咒语威力不容小觑。'],
@@ -210,6 +238,21 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   let changed = false
   const kinds = TYPE_KINDS[type ?? '']
   const name = describeName(title)
+  let matchedItem = false
+  if (type === 'describe-item') {
+    // Match the entire database entry first, so a multi-paragraph translation
+    // replaces exactly the paragraphs that it describes.
+    for (let end = Math.min(paras.length, idx + 8); end >= idx + 2; end--) {
+      const source = paras.slice(idx, end).join('\n\n')
+      if (/SPELLSET_PLACEHOLDER|(?:^|\n)\s*(?:<[^>]+>)*_{5,}/.test(source)) continue
+      const translated = lookupProse(source)
+      if (translated) {
+        out.splice(idx, end - idx, translated)
+        matchedItem = changed = true
+        break
+      }
+    }
+  }
   const ability = abilityName(name)
   if (ability) {
     const translated = lookupProse(plainOf(paras[idx]))
@@ -231,7 +274,16 @@ export function zhDescribe(title: string, body: string, type?: string): string |
       return [...paras.slice(0, idx), intro[2], ...paras.slice(end)].join('\n\n')
     }
   }
-  let prose = title ? findProse(name, kinds) : null
+  let prose = !matchedItem && title ? findProse(name, kinds) : null
+  if (type === 'describe-item' && !matchedItem) {
+    // A rule can follow the opening description without a blank line.
+    const rule = /\n(?=(?:<[^>]+>)*_{5,})/.exec(paras[idx])
+    const opening = rule ? paras[idx].slice(0, rule.index) : paras[idx]
+    const next = paras[idx + 1] ?? ''
+    const hasProseTail = /^[A-Za-z(]/.test(plainOf(next)) && !/^(?:[\w /-]+:|You |If you |It (?:can|cannot) be )/.test(plainOf(next))
+    prose = lookupProse(opening) ?? renderedItemProse(name.toLowerCase(), plainOf(opening)) ?? (hasProseTail ? prose?.split(/\n[ \t]*\n/)[0] : prose) ?? null
+    if (prose && rule) prose += paras[idx].slice(rule.index)
+  }
   if (type === 'describe-monster' && /(?:^|\n)\s*(?:<[^>]+>)*\s*(?:Max HP:|Attack\s+Max Damage|SPELLSET_PLACEHOLDER|You have about)/.test(paras[idx])) prose = null
   const book = type === 'describe-item' && bookDescriptions.get(name)
   if (book) prose = book + (bookDetails.find(([pattern]) => pattern.test(plainOf(paras[idx])))?.[1] ?? '')
@@ -259,18 +311,19 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   // monster/item page) also gets its localized twin.
   if (proseMap) {
     for (let i = 0; i < out.length; i++) {
-      if (i === idx && prose) continue
-      const plain = plainOf(out[i])
+      if (i === idx && (prose || matchedItem)) continue
+      const rule = type === 'describe-item' ? /\n(?=(?:<[^>]+>)*_{5,})/.exec(out[i]) : null
+      const plain = plainOf(rule ? out[i].slice(0, rule.index) : out[i])
       const scent = book && bookDetails.find(([pattern]) => pattern.test(plain))
       if (scent) {
         out[i] = scent[1] + (/(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(out[i])?.[0] ?? '')
         continue
       }
       if (plain.length < 20) continue
-      const pair = proseMap.get(plain)
+      const pair = proseMap.get(plain) ?? (type === 'describe-item' ? renderedItemProse(name.toLowerCase(), plain) : null)
       if (pair) {
         const slot = /(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(out[i])?.[0] ?? ''
-        out[i] = pair + slot
+        out[i] = pair + (rule ? out[i].slice(rule.index) : slot)
         changed = true
       }
     }

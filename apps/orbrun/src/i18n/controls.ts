@@ -27,6 +27,7 @@ const captions: Record<string, string> = {
   buy: '购买', 'sort (type)': '按类别排序', 'sort (price)': '按价格排序', 'sort (name)': '按名称排序', 'sort (default)': '默认排序',
   'set target': '设定目标', 'set a skill target': '设定技能目标', 'set skill target': '设定技能目标',
   'target mode': '目标模式', 'clear targets': '清除目标', 'cycle view': '切换视图', 'toggle description': '切换说明',
+  'buy marked': '购买已标记', 'buy listed': '购买清单物品', 'buy marked items': '购买已标记物品', 'buy shopping list': '购买清单物品',
   'clear all targets': '清除全部目标', 'clear selected target': '清除所选目标', 'skill descriptions': '技能说明',
   'return to skill selection': '返回技能选择', auto: '自动', manual: '手动', mode: '模式', all: '全部', useful: '有用',
   training: '训练', cost: '消耗', targets: '目标', progress: '进度', points: '点数', 'new level': '新等级',

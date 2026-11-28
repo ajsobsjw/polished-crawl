@@ -272,6 +272,7 @@ function reflowCells(pieces: string[]): string | null {
 const FORM_COLUMNS: Record<string, string> = {
   AC: '防御力', EV: '闪避', HP: '生命值', MP: '法力值',
   'Jolt damage': '电击伤害',
+  'Surge Dmg': '爆发伤害', 'Glimmer Dmg': '微光伤害',
 }
 
 const ITEM_MODIFIERS: Record<string, string> = {

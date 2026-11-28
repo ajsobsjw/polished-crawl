@@ -690,6 +690,7 @@ export const SUPP_ZH: Record<string, string> = {
   'Bat Swarm Recharge': '蝙蝠群充能',
   'Daze Power': '眩晕威力',
   'Crystal HP': '水晶生命',
+  'Surge Dmg': '爆发伤害', 'Glimmer Dmg': '微光伤害',
   'Charge heal': '充能治疗',
   'Elem skill': '元素技能',
   'Shed Tail HP': '断尾生命',

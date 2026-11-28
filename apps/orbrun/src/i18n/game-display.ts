@@ -15,6 +15,12 @@ const inventorySections = new Map([
   ['Gizmo', '小装置'], ['Baubles', '饰物'],
 ])
 
+const shopTitles: Record<string, string> = {
+  Weapon: '武器店', Armour: '护甲店', Jewellery: '首饰店', Book: '书店', Wand: '魔杖店',
+  Potion: '药水店', Scroll: '卷轴店', 'General Store': '杂货店', 'Antique Weapon': '古董武器店',
+  'Antique Armour': '古董护甲店', 'Assorted Antiques': '古董杂货店', Gadget: '道具店',
+}
+
 export function menuLabel(text: string, title: string, tag: string | undefined): string {
   if (!isZh()) return text
   if (isMutationMenu(title)) return translateMutationRow(text)
@@ -23,13 +29,13 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind)) return text
   const plain = stripDcss(text)
   if (kind === 'shop' || kind === 'shopping_list') {
-    const stock = /^\s*(?:\S\s+[-+$]\s+)?(?:\[([^\]\n]+)\]\s*)?(\d+ gold)\s+(.+?)\s*$/.exec(plain)
+    const stock = /^\s*(?:\S\s+[-+#$]\s+)?(?:\[([^\]\n]+)\]\s*)?(\d+) (gold)\s+(.+?)\s*$/.exec(plain)
     if (stock) {
-      const item = stock[3].replace(/(?: \(unknown\))?(?: \(owned: \d+\))$/, '')
-      let shown = formattedLabel(text, visibleItemName, item)
-      shown = formattedLabel(shown, p => p.replace(' gold', ' 金币'), stock[2])
+      const item = stock[4].replace(/(?: \(unknown\))?(?: \(owned: \d+\))$/, '')
+      let shown = formattedLabel(text, () => '金币', stock[3])
+      shown = formattedLabel(shown, visibleItemName, item)
       shown = formattedLabel(shown, () => '（未鉴定）', '(unknown)')
-      const owned = /\(owned: (\d+)\)$/.exec(stock[3])
+      const owned = /\(owned: (\d+)\)$/.exec(stock[4])
       if (owned) shown = formattedLabel(shown, () => `（已有 ${owned[1]} 件）`, owned[0])
       if (stock[1]) shown = formattedLabel(shown, () => `[${translatePlaceValue(stock[1])}]`, `[${stock[1]}]`)
       return shown
@@ -76,6 +82,21 @@ function quiverRow(text: string): string {
 }
 
 export function menuTitle(text: string, tag: string | undefined): string {
+  if (tag === 'shop' || tag === 'shopping_list') {
+    const plain = stripDcss(text).trim()
+    const full = formattedLabel(text)
+    if (full !== text) return full
+    const kind = plain.replace(/ shop$/i, '')
+    if (Object.hasOwn(shopTitles, kind)) return formattedLabel(text, () => shopTitles[kind], plain)
+    const welcome = /^Welcome to (.+?)([’']s) (.+?)!(?: (What would you like(?: to do)?\?))?$/.exec(plain)
+    if (welcome) {
+      let shown = formattedLabel(text, () => '欢迎光临', 'Welcome to ')
+      shown = formattedLabel(shown, () => '的', `${welcome[2]} `)
+      shown = formattedLabel(shown, name => shopTitles[name] ?? tTitle(name), welcome[3])
+      return welcome[4] ? formattedLabel(shown, () => '想买点什么？', welcome[4]) : shown
+    }
+    return full
+  }
   if (tag !== 'actions') return formattedLabel(text)
   const title = formattedLabel(text, () => '要预备哪个动作？', 'Quiver which action?')
   return formattedLabel(title, () => '清除', 'to clear')
@@ -220,6 +241,8 @@ export function godProse(name: string, section: 'description' | 'powers' | 'wrat
       if (wrath) return `${t(godKey(wrath[1]))}的神怒持续时间较${wrath[2] === 'long' ? '长' : '短'}。`
       const abandon = /^(.+?) does not appreciate abandonment, and will call down fearful punishments on disloyal followers!$/.exec(sentence)
       if (abandon) return `${t(godKey(abandon[1]))}厌恶背弃信仰的行为，会降下可怕的惩罚！`
+      const battle = /^Okawaru likes it when you kill living beings, you destroy the undead, you kill demons, you kill holy beings and you destroy nonliving beings\. Okawaru especially likes it when you kill challenging foes\.$/.test(sentence)
+      if (battle) return `${t('Okawaru')}喜欢你杀死活物、恶魔与神圣生物，以及消灭亡灵和非生物。祂尤其喜欢你击败难缠的敌人。`
       return displayProse(plain)
     })
   }).join('')

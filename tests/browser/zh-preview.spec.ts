@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { cm, MouseMode } from '../../packages/webtiles/src/protocol'
+import { cm, MenuFlag, MouseMode } from '../../packages/webtiles/src/protocol'
 import { smoke, test } from './fixtures'
 import skills from '../../apps/orbrun/test/fixtures/skills-crt.json' with { type: 'json' }
 
@@ -56,17 +56,39 @@ for (const touch of [false, true]) {
       await expect(panel).toContainText(/技能\s+等级\s+目标\s+资质/)
     })
 
+    test('localizes inventory tabs and keeps the equipment shortcut', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(flags => window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'inventory', flags, total_items: 2,
+        title: { text: 'Gear: 1/52 gear slots    (Left/Right/Tab to switch category)' },
+        items: [{ text: 'Hand Weapons       (go to first with <blue>)</blue>)', level: 1 },
+          { text: 'c - a jade talisman', hotkeys: [99], level: 2 }],
+      }), MenuFlag.PAGED_INVENTORY)
+      const tabs = page.getByRole('tablist', { name: '背包分类' })
+      await expect(tabs.getByRole('tab', { name: /装备 \(\d+\/52\)/ })).toHaveAttribute('aria-selected', 'true')
+      await expect(tabs.getByRole('tab', { name: '药水' })).toBeVisible()
+      await expect(tabs.getByRole('tab', { name: '卷轴' })).toBeVisible()
+      await expect(page.locator('.menu_inventory .body')).toContainText('按键跳至首项：')
+      await expect(page.locator('.menu_inventory .body .fg1')).toContainText(')')
+    })
+
     test('localizes a shop and confirmation without changing its answer key', smoke, async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
       await page.evaluate(() => {
         window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'shop', flags: 4, total_items: 1,
-          title: { text: "Welcome to Bob's General Store!" },
-          items: [{ text: 'a -   30 gold   a potion of curing', hotkeys: [97], level: 2 }],
+          title: { text: "Welcome to <white>Bob</white>'s General Store!" },
+          alt_more: '[!] buy|examine items    [/] sort (price)    [Enter] buy marked items',
+          items: [{ text: 'a -   <yellow>30</yellow> gold   a potion of curing', hotkeys: [97], level: 2 }],
         })
       })
       await expect(page.getByText('Bob的杂货店', { exact: false })).toBeVisible()
       await expect(page.locator('li').filter({ hasText: /a -\s*30 金币/ })).toBeVisible()
+      await expect(page.locator('.menu_shop .more')).toContainText('购买已标记物品')
+      const toggle = page.locator('.menu_shop .more-hot').filter({ hasText: '[!]' })
+      if (touch) await toggle.tap()
+      else await toggle.click()
+      expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('!'))
 
       await page.evaluate(mode => {
         const game = window.__orbrunMapLifecycle

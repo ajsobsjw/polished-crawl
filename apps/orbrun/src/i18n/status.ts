@@ -165,6 +165,7 @@ const STATUS_LIGHT_ZH: Record<string, string> = {
   Rime: '霜冻形态',
   Hive: '蜂巢形态',
   Statue: '雕像形态',
+  Vision: '视界',
 }
 
 /** Translate a single HUD status pill (`s.light`), preserving numbers/signs. */

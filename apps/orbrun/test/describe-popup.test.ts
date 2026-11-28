@@ -175,6 +175,8 @@ describe('describe popup', () => {
     expect(host.querySelector('.desc')?.textContent).toMatch(/\p{Script=Han}/u)
     expect(host.querySelector('.god-favour')?.textContent).toContain('对你感到满意')
     expect(host.querySelector('.god-powers .fg8')?.textContent).toContain('1 虔诚')
+    expect(host.querySelector('.god-powers')?.textContent).toContain('赐予的神力')
+    expect(host.querySelector('.pane-switch')?.textContent).toBe('概览 | 神力 | 神怒')
     host.querySelector<HTMLElement>('.pane-switch > span')?.click()
     expect(sent).toContainEqual(expect.objectContaining({ text: '!' }))
     for (const pane of [1, 2]) {
@@ -182,6 +184,31 @@ describe('describe popup', () => {
       ov.update(st)
       expect(host.querySelector('.popup .body')?.textContent).toMatch(/\p{Script=Han}/u)
     }
+  })
+
+  it.each([
+    ['c - jade talisman', 'Each time the wearer casts a spell from one of those four schools, it will empower the corresponding crystal.', 'Surge Dmg', '爆发伤害', '相应晶体'],
+    ['b - vision talisman (worn)', 'This third eye even allows one to see from further distances than would otherwise be possible, but be warned - creatures perceived this way will perceive you back.', 'Glimmer Dmg', '微光伤害', '也会察觉你'],
+    ['b - vision talisman (worn)', 'This third eye even allows one to see from further distances than would otherwise be possible (but your own vision is already as long as possible).', 'Glimmer Dmg', '微光伤害', '视野已经达到上限'],
+  ])('localizes %s prose, scaling and footer without changing keys', async (title, tail, heading, label, detail) => {
+    await setLang('zh')
+    const { ov, st, host, sent } = setup()
+    const body = `An opening description.\n\n${tail}\n____________________________________________________________\n\n     Skill    ${heading}\n--------------------------------\nMin    0      1d4\nMax    7      1d13\n<white>Cur    <red>3.3</red>    1d7</white>\n\nStash search prefixes: {inventory} {talisman}`
+    reduce(st, { msg: 'ui-push', type: 'describe-item', title, body, actions: '(p)ut on, (d)rop, (=)adjust, (s)kill target, or (i)nscribe.' })
+    ov.update(st)
+    const text = host.querySelector('.popup .body')!.textContent!
+    expect(text).toContain(detail)
+    expect(text.split(detail)).toHaveLength(2)
+    expect(text).toContain(label)
+    expect(text).toContain('1d7')
+    expect(text).toContain('{inventory} {talisman}')
+    expect(text).not.toContain(tail)
+    expect(text).not.toContain(heading)
+    const actions = host.querySelector('.popup .actions')!
+    expect(actions.textContent).toContain('设定技能目标 (s)')
+    expect(actions.textContent).not.toMatch(/drop|adjust|kill target|inscribe/)
+    actions.querySelector<HTMLElement>('[data-hotkey="="]')!.click()
+    expect(sent).toContainEqual(expect.objectContaining({ text: '=' }))
   })
 
   it('localizes a known weapon and spell list while preserving each letter and colour', async () => {

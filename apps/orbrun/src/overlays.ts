@@ -40,6 +40,7 @@ import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/m
 import { translateCharOverview } from './i18n/char-overview'
 import { skillLine } from './i18n/skills'
 import { controlText } from './i18n/controls'
+import { shellText } from './i18n/shell'
 import { spellSchools } from './i18n/titles'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateMessageHistory } from './i18n/messages'
@@ -62,6 +63,7 @@ import {
   scrollKeyIntent,
   snapHoverTarget,
   SCROLLER_POPUPS,
+  unbracket,
   type MenuNavKey,
   type NavKeyLike,
   type ScrollKey,
@@ -288,7 +290,7 @@ function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
     table.append(h('tr', null, h('td', null, isZh() ? t(label) : label), h('td', null, '-'), h('td', { class: 'fg' + colour, html: formattedStringToHtml(isZh() ? label === 'Title' ? godHeading(value) : godLine(value) : value) })))
   body.append(table)
   const powers = h('div', { class: 'god-powers' })
-  powers.append(h('div', { class: 'power' }, h('div', null, 'Granted powers'), h('div', null, '(Cost)')))
+  powers.append(h('div', { class: 'power' }, h('div', null, shellText('Granted powers')), h('div', null, shellText('(Cost)'))))
   // the server's list arrives as a block of lines; the official client drops its
   // heading and its trailing blank, then splits each line into the power and its cost
   for (const line of str('powers_list').split('\n').slice(3, -1)) {
@@ -492,8 +494,8 @@ function colouredSlice(root: HTMLElement, start: number, end: number): string {
 
 function actionCaption(text: string, key: string | null): string {
   if (!isZh() || !key) return text
-  const name = text.replace(/\((.)\)/, '$1').trim().toLowerCase()
-  const translated = t(name)
+  const name = unbracket(text, key).trim().toLowerCase()
+  const translated = shellText(name) !== name ? shellText(name) : controlText(name)
   return translated === name ? text : `${translated} (${key})`
 }
 
@@ -503,9 +505,9 @@ function clickifyActions(text: string): string {
     .map((w) => {
       const a = parseActionWord(w)
       const attr = a.key ? ` data-hotkey="${escapeHtml(a.key)}"` : ''
-      return a.prefix + `<span${attr}>${escapeHtml(actionCaption(a.text, a.key))}</span>` + a.suffix
+      return (isZh() && a.prefix ? '或 ' : a.prefix) + `<span${attr}>${escapeHtml(actionCaption(a.text, a.key))}</span>` + (isZh() && a.suffix ? '。' : a.suffix)
     })
-    .join(', ')
+    .join(isZh() ? '，' : ', ')
 }
 
 /**
@@ -1210,18 +1212,19 @@ export class Overlays {
    */
   private packTabs(strip: PackStrip): HTMLElement {
     const gd = this.hooks.gamedata()
-    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': 'Pages' })
+    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': isZh() ? shellText('Inventory categories') : 'Pages' })
     strip.tabs.forEach((t, i) => {
       const current = i === strip.current
       const id = commandTileId(gd, t.tile)
       // an empty page stands, dimmed and inert, so the player knows it is there
-      tabs.append(h('button', { type: 'button', role: 'tab', class: current ? 'current' : t.empty ? 'empty' : '', disabled: !!t.empty, 'aria-selected': String(current), 'aria-label': t.label, title: t.label, onclick: () => this.turnPack(strip, i) }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(t.label)))
+      const label = t.label.replace(/^[^ (]+/, shellText)
+      tabs.append(h('button', { type: 'button', role: 'tab', class: current ? 'current' : t.empty ? 'empty' : '', disabled: !!t.empty, 'aria-selected': String(current), 'aria-label': label, title: label, onclick: () => this.turnPack(strip, i) }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(label)))
     })
     fitTabs(tabs)
     // the rest of crawl's title, at the far end: the keys that turn the page
     // (whole or not at all: cut short, it only says less than the bar does)
     if (strip.hint) {
-      const hint = h('span', { class: 'pack-hint' }, strip.hint)
+      const hint = h('span', { class: 'pack-hint' }, shellText(strip.hint))
       tabs.append(hint)
       // measured once laid out (the menu may not be on the page yet) and again whenever the row resizes
       new ResizeObserver(() => {
@@ -1242,11 +1245,12 @@ export class Overlays {
   /** X's actions as tabs (action-tabs.ts), lit on `current`; a click turns to one as the bumpers do. */
   private actionStrip(current: ActionTabId): HTMLElement {
     const gd = this.hooks.gamedata()
-    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': 'Actions' })
+    const tabs = h('div', { class: 'pack-tabs', role: 'tablist', 'aria-label': shellText('Actions') })
     for (const t of ACTION_TABS) {
       const on = t.id === current
       const id = commandTileId(gd, t.tile)
-      tabs.append(h('button', { type: 'button', role: 'tab', class: on ? 'current' : '', 'aria-selected': String(on), 'aria-label': t.label, title: t.label, onclick: () => { if (!on) this.hooks.actionTab?.(t.id) } }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(t.label)))
+      const label = shellText(t.label)
+      tabs.append(h('button', { type: 'button', role: 'tab', class: on ? 'current' : '', 'aria-selected': String(on), 'aria-label': label, title: label, onclick: () => { if (!on) this.hooks.actionTab?.(t.id) } }, id === undefined ? null : tileCanvas(gd, [{ t: id }]), tabName(label)))
     }
     fitTabs(tabs)
     return tabs
@@ -2097,7 +2101,7 @@ export class Overlays {
         else describeBody(panes[cur] || '', cur === 0 ? spellsOf(d.spellset) : [])
         const prompt = typeof p.state.prompt === 'string' ? '<br>' + formattedStringToHtml(isZh() ? t(p.state.prompt as string) : p.state.prompt as string) : ''
         if (p.type === 'describe-god') {
-          const foot = this.godFooter(names.map(name => isZh() ? t(name) : name), cur, d.is_altar ? str('service_fee') : null, items, row++, prompt)
+          const foot = this.godFooter(names.map(shellText), cur, d.is_altar ? str('service_fee') : null, items, row++, prompt)
           el.append(foot.el)
           // at an altar, joining is what the screen is for
           if (foot.join >= 0) initial = foot.join
