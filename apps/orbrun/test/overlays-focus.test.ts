@@ -628,6 +628,7 @@ describe('prompt card', () => {
     ov.focusOp(st, ctx, 'select')
     expect(sent).toEqual([{ msg: 'input', text: 'r' }])
   })
+
   it('a digit range and a "k - label" on the prompt line (waypoints): a chip per digit, then the letter', () => {
     const { st, frame } = setup()
     // travel.cc add_waypoint
@@ -719,7 +720,7 @@ describe('prompt card', () => {
       reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
       const ctx = frame('keyboard')
       expect(ctx.prompt?.text).toBe(text)
-      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('要前往哪里？（Tab/Enter - D:3，? - 帮助）')
+      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('要前往哪里？\nTab/Enter：前往 D:3；?：帮助')
       expect(ctx.prompt?.options[0]).toMatchObject({ hotkey: '\t', label: 'D:3' })
       ov.focusOp(st, ctx, 'select')
       expect(sent).toEqual([{ msg: 'key', keycode: 9 }])

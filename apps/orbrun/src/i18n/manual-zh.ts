@@ -153,7 +153,7 @@ export const MANUAL_PROSE: Record<string, string> = {
   "You are rapidly regenerating health (at a rate dependent on your max HP) until you have healed the specified amount.": "你正在快速恢复生命（速率取决于最大生命），直到恢复指定数值。",
   "Your next several ranged attacks will cause you to fire a flurry of additional shots at other targets in sight.": "你接下来的数次远程攻击会向视野内其他目标额外齐射。",
   "Your next Rampage movement will be instant.": "你的下一次“暴走”移动将是瞬间的。",
-  "You have recently used Divine Exegesis and may repeat the same spell you can this way at a greatly reduced piety cost.": "你刚使用过神谕阐释，可以大幅降低虔诚消耗重复同一法术。",
+  "You have recently used Divine Exegesis and may repeat the same spell you can this way at a greatly reduced piety cost.": "你刚使用过神圣释经，可以大幅降低虔诚度消耗，再次施放同一法术。",
   "You have recently discharged a full-power jolt of electricity and cannot do this again until you fully heal.": "你刚释放过满功率电击，在完全恢复前无法再次使用。",
   "You have recently cast Sirocco and cannot cast it again until you spend several turns without moving.": "你刚施放过热风，在连续数回合不移动前无法再次施放。",
   "Your third eye is open, allowing you to see the magical energy left over from spellcasting and convert it into damaging projectiles.": "你的第三只眼睁开，能看见施法残留的魔力并转化为有伤害的投射物。",

@@ -9,6 +9,7 @@ import { menuHasSections, moreSwitchKeycode } from './menu-nav'
 import { SWAP_WEAPONS, SWAP_WEAPONS_KEY } from './pack-tabs'
 import type { TouchGlyph } from './touch-glyphs'
 import ACTION_TILES from '../data/action-tiles.json'
+import { isZh, t, tLabel } from './i18n'
 
 export type RelDir = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
@@ -1620,6 +1621,13 @@ function staticLabel(a: Action): string {
 const EMPTY_CTX = { mode: 'command', layer: 'micro', ahead: { kind: 'floor' }, under: { kind: 'floor' } } as unknown as Context
 
 export function actionLabel(a: Action, ctx: Context, button?: Button): string {
+  const label = actionLabelRaw(a, ctx, button)
+  if (!isZh()) return label
+  const translated = tLabel(label)
+  return translated !== label ? translated : t(label)
+}
+
+function actionLabelRaw(a: Action, ctx: Context, button?: Button): string {
   switch (a.kind) {
     case 'keys':
       // on a --more-- the chip under A reads as the pane's more row does: its text, in the pane's white
@@ -1671,17 +1679,17 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
         case 'select':
           // a prompt's answer under the cursor keeps the colour the log gave it (overlays.ts updatePrompt)
           if (f?.label && f.colour !== undefined) return colouredText(f.label, f.colour)
-          return f?.label ?? fb.label
+          return localizedAction(f?.label ?? fb.label)
         case 'cancel':
-          return f?.cancelLabel ?? fb.cancelLabel
+          return localizedAction(f?.cancelLabel ?? fb.cancelLabel)
         case 'altSelect':
-          return f?.altLabel ?? ''
+          return localizedAction(f?.altLabel ?? '')
         default:
           return { next: 'Next', prev: 'Previous', left: 'Left', right: 'Right', pageNext: 'Page down', pagePrev: 'Page up', first: 'First', last: 'Last' }[a.op]
       }
     }
     case 'ui':
-      if (a.op === 'popupAction') return ctx.popupActions?.[a.arg ?? 0]?.label || 'Action'
+      if (a.op === 'popupAction') return localizedAction(ctx.popupActions?.[a.arg ?? 0]?.label || 'Action')
       // the bumpers on X's actions name the tab they turn to
       if (a.op === 'actionTab') return ((a.arg ?? 1) < 0 ? ctx.menu?.actions?.prev : ctx.menu?.actions?.next) ?? 'Actions tab'
       // X and Y name the first tab of what they open (action-tabs.ts, pack-tabs.ts)
@@ -1695,6 +1703,12 @@ export function actionLabel(a: Action, ctx: Context, button?: Button): string {
   }
   void button
   return ''
+}
+
+function localizedAction(label: string): string {
+  if (!isZh()) return label
+  const translated = tLabel(label)
+  return translated !== label ? translated : t(label)
 }
 
 /** Whether A must ask which of two underfoot interactions the player intends. */

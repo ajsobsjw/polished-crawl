@@ -1,5 +1,5 @@
 import { cm } from '@orbrun/webtiles'
-import { initI18n } from './i18n'
+import { initI18n, tLabel } from './i18n'
 import { installAnalytics, trackPlayerEvent } from './analytics'
 import { count } from './count'
 import { h } from './dom'
@@ -562,10 +562,11 @@ function showBoot(text = 'Entering the dungeon…', illustrated = false) {
 
 function showPlayBoot(s: Session, text: string) {
   const { loading } = showBoot(text, true)
-  loading.setActions(['Cancel', () => {
+  loading.setActions([s.server.offline ? tLabel('Cancel') : 'Cancel', () => {
     if (session !== s) return
     cancelStartPurge(s)
     leaveFor(s)
+    if (s.server.offline) setRoute({ kind: 'menu', path: 'offline' })
   }])
 }
 
@@ -716,7 +717,7 @@ function startGame() {
   const loading = boot?.loading.illustrated ? boot.loading : undefined
   if (loading) {
     loading.text('Loading game data…')
-    loading.setActions()
+    if (!s.server.offline) loading.setActions()
   }
   void gameModule()
     .then(({ GameScreen }) => {

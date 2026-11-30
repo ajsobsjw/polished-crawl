@@ -255,12 +255,47 @@ function gridAt(rows: string[], i: number): number {
 const pushedRight = (row: string) => row.length === CONSOLE_COLS && (INDENT.exec(row)?.[0].length ?? 0) >= CONSOLE_COLS / 2
 
 /** a formatted string's lines as HTML for a white-space: pre-wrap box: its tables, hanging lines and the rest */
-export function consoleHtml(text: string): string {
+export function consoleHtml(text: string, localizedMonster = false, localizedDetails = false): string {
   const lines = linesOf(text)
   const rows = lines.map((l) => plain(l).trimEnd())
   const out: { html: string; block: boolean; empty: boolean }[] = []
   let run = { by: 0, end: -1 }
   for (let i = 0; i < lines.length; i++) {
+    if (localizedDetails) {
+      // These are independent labelled fields, not a sentence padded to fit
+      // the engine's English terminal. Wrap between fields where possible.
+      const field = /(?:^\s*| {2,})(等级|学派|失败率|基础命中|基础伤害|基础攻击延迟|基础护甲值|基础格挡值|负重等级|每回合最多格挡|闪避)：/g
+      const starts = Array.from(rows[i].matchAll(field), m => m.index! + m[0].length - m[1].length - 1)
+      if (starts.length > 1 && !rows[i].slice(0, starts[0]).trim()) {
+        const cells = starts.map((start, k) => {
+          const end = start + rows[i].slice(start, starts[k + 1]).trimEnd().length
+          return `<span>${spansHtml(slice(lines[i], start, end))}</span>`
+        }).join('')
+        out.push({ html: `<span class="describe-fields">${cells}</span>`, block: true, empty: false })
+        continue
+      }
+    }
+    if (localizedMonster) {
+      const fields = [...rows[i].matchAll(/(?:^| +)(最大生命|意志|护甲|闪避|格挡|火抗|寒抗|毒抗|负能抗性|电抗|威胁|类别|体型|智力|再生)：/g)]
+      if (fields[0]?.index === 0) {
+        const starts = fields.map(m => m.index! + m[0].length - m[0].trimStart().length)
+        const cells = starts.map((start, k) => {
+          const end = start + rows[i].slice(start, starts[k + 1]).trimEnd().length
+          return `<span>${spansHtml(slice(lines[i], start, end))}</span>`
+        }).join('')
+        out.push({ html: `<span class="monster-stats">${cells}</span>`, block: true, empty: false })
+        continue
+      }
+      if (/^攻击 {4}最大伤害(?: |$)/.test(rows[i])) {
+        const cells = (k: number, tag: 'td' | 'th') => [...rows[k].matchAll(/\S+(?: (?! )\S+)*/g)].map(m =>
+          `<${tag}>${spansHtml(slice(lines[k], m.index!, m.index! + m[0].length))}</${tag}>`).join('')
+        const header = cells(i, 'th')
+        const body: string[] = []
+        while (/^\S.* {4}\d/.test(rows[i + 1] ?? '')) body.push(`<tr>${cells(++i, 'td')}</tr>`)
+        out.push({ html: `<table class="monster-attacks"><thead><tr>${header}</tr></thead><tbody>${body.join('')}</tbody></table>`, block: true, empty: false })
+        continue
+      }
+    }
     const grid = gridAt(rows, i)
     if (grid) {
       if (grid === 5 && /^\s+技能\s{2,}/.test(rows[i]) && /^(最小|最大|当前)\s{2,}/.test(rows[i + 2])) {

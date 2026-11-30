@@ -42,9 +42,12 @@ import { audio } from './audio/controller'
 import { presentCombat } from './combat-presentation'
 import { NearDeath } from './near-death'
 import { LevelUp } from './level-up'
+import { tLabel } from './i18n'
+import { shellText } from './i18n/shell'
 
 /** at rest the frame loop sleeps, waking to run its body this often, so nothing that changed without waking it waits longer */
 const IDLE_TICK_MS = 250
+const OFFLINE_ENTRY_NOTICE_MS = 30_000
 /** how long crawl and we must have said nothing before the spell bar looks its list up (spell-bar.ts) */
 const SPELL_LOOK_STILL_MS = 500
 /** what the spell bar takes from the log's last row down, in css px: a spell's art (hud.ts SPELL_SLOT) and a gap under it */
@@ -229,6 +232,7 @@ export class GameScreen {
   private lastLevel = ''
   private loading: LoadingScreen
   private awaitingEntry: boolean
+  private offlineEntryTimer?: number
   private monsterDescriptions = new Map<number | Monster, {
     name: string; type?: number; baseType?: number; description: string
   }>()
@@ -329,7 +333,7 @@ export class GameScreen {
   /** A shortcut starts a cast. A tap on its active aim confirms the target. */
   private spellBar: SpellBar
   private fullscreenButton?: HTMLButtonElement
-  private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': 'Open system menu', title: 'System menu' }, settingsGlyph())
+  private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': shellText('Open system menu'), title: shellText('System menu') }, settingsGlyph())
   private systemMenuArt: Session['gamedata'] = null
   /** when the last message went to the server, and the last came from it, for the spell list's look to wait for a still moment */
   private lastSent = 0
@@ -611,6 +615,7 @@ export class GameScreen {
     this.hooks.gamepad.virtualRelease()
     cancelFrame(this.raf)
     clearTimeout(this.idleTimer)
+    clearTimeout(this.offlineEntryTimer)
     window.removeEventListener('keydown', this.onKeyDown, true)
     window.removeEventListener('resize', this.onResize)
     document.removeEventListener('pointerdown', this.onDocPointer, true)
@@ -866,11 +871,20 @@ export class GameScreen {
   }
   private hideLoading() {
     this.loading.root.style.display = 'none'
+    clearTimeout(this.offlineEntryTimer)
+    this.offlineEntryTimer = undefined
   }
 
   private finishLoadingData() {
-    if (this.awaitingEntry) this.showLoading('Waiting for the dungeon…')
-    else this.hideLoading()
+    if (!this.awaitingEntry) return this.hideLoading()
+    if (!this.session.server.offline) return this.showLoading('Waiting for the dungeon…')
+    if (this.offlineEntryTimer !== undefined) return
+    this.showLoading(tLabel('Waiting for the dungeon…'))
+    this.offlineEntryTimer = window.setTimeout(() => {
+      if (this.awaitingEntry && !this.session.loading) {
+        this.loading.text(tLabel('Offline startup is taking longer than expected.'))
+      }
+    }, OFFLINE_ENTRY_NOTICE_MS)
   }
 
   private onResize() {
@@ -1661,7 +1675,7 @@ export class GameScreen {
       return
     }
     const target = ev.target as HTMLElement | null
-    if (target?.closest?.('.fullscreen-control, .system-menu-button, .monster-inspect, .spellbar, .minimap-button') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
+    if (target?.closest?.('.fullscreen-control, .system-menu-button, .monster-inspect, .spellbar, .minimap-button, .loading-actions') && ['Enter', ' ', 'Tab'].includes(ev.key)) return
     if (this.overlays.sectionedSettingsOpen && (ev.key === 'Tab' || isSettingsSliderKey(ev) ||
         target?.matches?.('.setting-control button') && ['Enter', ' '].includes(ev.key))) return
     if (ev.key === 'Escape' && this.hud.dismissStatusTooltip()) {

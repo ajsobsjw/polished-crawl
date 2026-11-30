@@ -3,6 +3,13 @@
 // from supp-zh.ts (which holds phrases) so the two stay easy to audit.
 
 export const MONSTER_NAMES: Record<string, string> = {
+  sleepcap: '睡帽菇',
+  toadstool: '毒伞菌',
+  deathcap: '死亡帽菇',
+  burstshroom: '爆裂菇',
+  'wandering mushroom': '游荡蘑菇',
+  'shard shrike': '碎片伯劳',
+  'spark wasp': '电火花黄蜂',
   battlemage: '战斗法师',
   jiangshi: '僵尸',
   knight: '骑士',
@@ -224,6 +231,8 @@ export const ITEM_NAMES: Record<string, string> = {
   'staff of necromancy': '死灵法杖',
   'staff of earth': '大地法杖',
   'staff of fire': '火焰法杖',
+  'bardiche': '长柄斧',
+  'fire staff': '火焰法杖',
   'treatise on traps': '陷阱论',
   'the unrestrained analects': '无拘论语',
   'wand of charming': '魅惑魔杖',
@@ -291,7 +300,14 @@ export const ABILITY_NAMES: Record<string, string> = {
   'Vessel of Slaughter': '屠戮之器',
   'Channel Magic': '引导魔力',
   'Forget Spell': '遗忘法术',
-  'Divine Exegesis': '神谕阐释',
+  'Divine Exegesis': '神圣释经',
+  'Pacify': '安抚',
+  'Divine Alms': '神圣施济',
+  'Aura of Vigour': '活力光环',
+  'Purchase Blessing': '购买祝福',
+  'Ancestor Life: Elementalist': '先祖生涯：元素使',
+  'Chaos Eisegesis': '混沌释经',
+  'Ritual of Binding': '束缚仪式',
   "Trog's Hand": '特洛格之手',
   'Brothers in Arms': '同袍战友',
   'Heal Other': '治疗他人',
@@ -315,7 +331,7 @@ export const ABILITY_NAMES: Record<string, string> = {
   'Slouch': '瘫行',
   'Step From Time': '踏出时光',
   'Oozemancy': '软泥术',
-  'Shatter The Chains': '击碎锁链',
+  'Shatter The Chains': '粉碎锁链',
   'Aphotic Marionette': '暗影傀儡',
   'Primordial Nightfall': '原初夜幕',
   'Call Merchant': '召唤商人',
@@ -388,6 +404,30 @@ const DOC_ADJ: Record<string, string> = {
 }
 
 const FEATURE_ZH: Record<string, string> = {
+  Awoken: '已苏醒', 'A covering of ice': '冰层', 'A halo': '光环', 'An umbra': '暗影光环',
+  'Liquefied ground': '液化地面', 'Translocational energy': '空间移位能量',
+  'A dispersal trap (recharging)': '驱散陷阱（充能中）',
+  'A wall of crystal': '水晶墙', 'A wall of white crystal': '白色水晶墙', 'A wall of orange crystal': '橙色水晶墙',
+  'A carved rock wall': '雕刻岩墙', 'A crumbled stone wall': '崩裂石墙', 'A rune-carved clear stone wall': '符文透明石墙',
+  'A heavily etched crystal wall': '密布雕刻的水晶墙', 'An archival metal wall': '档案库金属墙',
+  'An unnaturally hard bloodstone wall': '异常坚硬的血石墙', 'A tempered metal wall': '淬火金属墙',
+  'A detected altar': '发现的祭坛', 'The endless lava': '无尽熔岩', 'A shop': '商店',
+  'A detected shop or portal': '发现的商店或传送门', 'A broken pillar': '断柱', 'A patch of mould': '霉菌地',
+  'A purified mutation catalyst': '纯化突变催化器', 'An empty mutation catalyst': '空的突变催化器',
+  'An earthen dragon vein': '大地龙脉', 'A fiery dragon vein': '火焰龙脉', 'An icy dragon vein': '寒冰龙脉', 'An airy dragon vein': '空气龙脉',
+  'A gate leading back out of this place': '离开此地的大门', 'An alarm trap': '警报陷阱', 'A patch of ice thorns': '冰刺地面',
+  'A flagged portal': '插旗的传送门', 'A flickering gateway to a bazaar': '闪烁的集市传送门', 'A gateway to a bazaar': '通往集市的传送门',
+  'A mutagenic drain': '诱变排水口', 'A collapsed entrance': '坍塌的入口', 'A large window': '大窗户',
+  'An ice choked empty arch of ancient stone': '冰封的古代石拱', 'A rock-blocked tunnel': '被岩石堵塞的隧道',
+  'An endless expanse of salt': '无尽盐原', 'A ruined idol': '毁坏的神像', 'A portal leading out of this place': '离开此地的传送门',
+  'An autumnal tree': '秋树', 'A strange rock wall': '奇异岩墙', 'Viscous fluid': '黏稠液体', 'A broken fleshy orifice': '破损的肉质孔洞',
+  "Zonguldrok's gravestone": '宗古尔德洛克的墓碑', "The dimension's edge": '位面边缘', 'The damp floor': '潮湿地面',
+  'A black wall': '黑墙', 'An iron statue': '铁雕像', 'Ashen ground': '灰烬地面', 'An ice-covered rock wall': '冰封岩墙',
+  'A golden statue': '金雕像', 'A silver statue': '银雕像', 'A scintillating statue': '闪耀雕像', 'An arcane conduit': '奥术导管',
+  'A bedevilled crystal wall': '受恶魔侵扰的水晶墙', 'An assortment of trash': '一堆垃圾', 'A silver wall': '银墙',
+  'A rune-carved stone wall': '符文石墙', 'A sarcophagus': '石棺', 'A heavily etched metal wall': '密布雕刻的金属墙',
+  "An adventurer's gravestone": '冒险者的墓碑', 'An elephant-shaped statue': '大象雕像', 'A weirdly glowing ball': '奇异发光球',
+  'A sealed sarcophagus': '封印石棺', 'A spawn point': '生成点', 'An exit from the tutorial': '教程出口',
   'The floor': '地板', 'The rough-hewn floor': '粗凿的地板', 'The pulsating floor': '搏动的地板',
   'Some deep water': '深水', 'Some shallow water': '浅水', 'Some lava': '熔岩',
   'Some mud': '泥浆', 'The open sea': '外海', 'A toxic bog': '有毒的沼泽',
@@ -464,6 +504,7 @@ export function featureName(plain: string): string | null {
     const name = featureName(plain.slice(0, -1))
     return name ? `${name}。` : null
   }
+  if (Object.hasOwn(FEATURE_ZH, plain)) return FEATURE_ZH[plain]
   const altar = /^(?:A|An|The)\s+.*?altar of (.+)$/i.exec(plain)
   if (altar) {
     const god = GOD_ZH[altar[1]] ?? GOD_ZH[altar[1].replace(/^an? /, '')]
@@ -504,5 +545,5 @@ export function featureName(plain: string): string | null {
     const zh = words.map((w) => ADJ_ZH[w.toLowerCase()] ?? w).join('')
     return `${zh}墙`
   }
-  return FEATURE_ZH[plain] ?? null
+  return null
 }

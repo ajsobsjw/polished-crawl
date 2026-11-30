@@ -6,7 +6,7 @@
 
 import { isZh, t } from './index'
 import { propLabel } from './items'
-import { EGO_LABELS, translateEgoProse } from './egos'
+import { egoHeading, translateEgoProse, WEAPON_EGO_LABELS } from './egos'
 import { matchTitle, spellField, spellSchools, spellTrainingSkill, translateNoiseRow, translateStatPreview } from './titles'
 import { sliceDcss } from '../game/dcss-colors'
 import { spellRestriction } from './spell-reasons'
@@ -26,7 +26,8 @@ function displayWidth(s: string): number {
 /** Translate a row label: property tokens first, then the dictionary. */
 function labelOf(raw: string): string {
   if (DESCRIBE_LABELS[raw]) return DESCRIBE_LABELS[raw]
-  if (EGO_LABELS[raw.toLowerCase()]) return EGO_LABELS[raw.toLowerCase()]
+  const ego = egoHeading(raw)
+  if (ego) return ego
   const prop = propLabel(raw)
   if (prop !== raw) return prop
   const lower = propLabel(raw.toLowerCase())
@@ -108,6 +109,20 @@ function translateList(raw: string, table: Record<string, string>): string | nul
 function translateComputedLine(line: string): string | null {
   const lead = line.slice(0, line.length - line.trimStart().length)
   const plain = line.replace(/<[^>]*>/g, '').trim()
+
+  const will = /^Enemy Willpower:\s+([+-]?\d+)(?:\s+\(max\s+([+-]?\d+)\))?$/i.exec(plain)
+  if (will) return `${lead}敌方意志：${will[1]}${will[2] ? `（最大 ${will[2]}）` : ''}`
+  const found = /^You found it on Dungeon (\d+)\.$/i.exec(plain)
+  if (found) return `${lead}你在地城第 ${found[1]} 层找到了它。`
+  const foundShort = /^Found it on Dungeon (\d+)\.?$/i.exec(plain)
+  if (foundShort) return `${lead}在地城第 ${foundShort[1]} 层找到。`
+
+  // Item details sometimes render the ego as a standalone title rather than
+  // as the suffix of the item name (for example, "Of repulsion").
+  if (/^(?:'Of .+'\s*:?|Of .+)$/i.test(plain)) {
+    const translated = egoHeading(plain.replace(/:$/, ''))
+    if (translated) return `${lead}${translated}`
+  }
 
   const melds = /^Melds: (.+)$/.exec(plain)
   if (melds) {
@@ -275,13 +290,6 @@ const FORM_COLUMNS: Record<string, string> = {
   'Surge Dmg': '爆发伤害', 'Glimmer Dmg': '微光伤害',
 }
 
-const ITEM_MODIFIERS: Record<string, string> = {
-  AC: '护甲', evasion: '闪避', SH: '格挡', shielding: '格挡', strength: '力量',
-  intelligence: '智力', dexterity: '敏捷', health: '生命值', 'magic capacity': '法力上限',
-  'accuracy & damage with ranged weapons and melee': '远程与近战命中和伤害',
-  'accuracy and damage with ranged weapons and melee': '远程与近战命中和伤害',
-}
-
 /** Widen a scaling table as a unit rather than shifting just its header. */
 function reflowFormTable(lines: string[]): string[] | null {
   const plain = lines.map(stripTags)
@@ -318,9 +326,13 @@ function reflowFormTable(lines: string[]): string[] | null {
 // A row label is a short Latin phrase at the start of the line ("Max HP",
 // "Base armour rating", "Attack"), optionally behind colour tags. Keep it
 // tight: a prose sentence rarely starts with 1–40 word characters and a colon.
-const LABEL_ROW = /^\s*(?:<[^>]+>)*[A-Za-z][\w .'+-]{0,38}?(?:<[^>]+>)*:\s+\S/
+const LABEL_ROW = /^\s*(?:<[^>]+>)*(?:[A-Za-z][\w .'+-]{0,38}?|'Of [^'\n]+')(?:<[^>]+>)*:\s+\S/i
 const DESCRIBE_LABELS: Record<string, string> = {
   School: '学派', Schools: '学派', Fail: '失败率', Failure: '失败率', Level: '等级', Power: '威力',
+  'Enemy Willpower': '敌方意志', 'Max HP': '最大生命', 'Max MP': '最大法力',
+  'Base armour rating': '基础护甲值', 'Base damage': '基础伤害', 'To-hit': '命中',
+  'Willpower': '意志', 'Magic resistance': '魔法抗性', 'Search terms': '搜索词',
+  'Stored search terms': '已保存搜索词',
   Damage: '伤害', Range: '射程', Noise: '噪音', Defences: '防御', Defence: '防御',
   Resists: '抗性', Resistances: '抗性', Misc: '其他', Status: '状态', Quote: '引言',
   Attack: '攻击', Speed: '速度', AC: '护甲', EV: '闪避', Will: '意志',
@@ -349,7 +361,9 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
         return outerColor ? `${outerColor[1]}${detail}${outerColor[3]}` : detail
       }
     }
-    const row = /^([^:]{1,40}):\s+([\s\S]+)$/.exec(plain)
+    // Single lines and coloured rows are handled below with their markup intact.
+    if (!plain.includes('\n') || /<[^>]+>/.test(block)) return block
+    const row = /^([^:\n]{1,40}):\s+([\s\S]+)$/.exec(plain)
     const explanation = translateEgoProse(row ? row[2] : plain)
     return explanation ? (row ? `${labelOf(row[1])}：` : '') + explanation : block
   }).join('')
@@ -403,16 +417,16 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
     if (override) return override.includes('<') ? override : keepColor(override)
     const shield = /^Base shield rating:\s*(\d+)\s+Encumbrance rating:\s*(\d+)\s+Max blocks\/turn:\s*(\d+)$/.exec(plain)
     if (shield) return keepColor(`基础格挡值：${shield[1]}  负重等级：${shield[2]}  每回合最多格挡：${shield[3]}`)
-    const modifier = /^It affects your (.+?) \(([+-]?\d+)\)\.$/.exec(plain)
-    if (modifier && Object.hasOwn(ITEM_MODIFIERS, modifier[1])) {
-      return keepColor(`${ITEM_MODIFIERS[modifier[1]]}修正（${modifier[2]}）。`)
-    }
     const noise = translateNoiseRow(plain)
     if (noise) return keepColor(noise)
     const preview = plain.startsWith('Your ') ? translateStatPreview(plain) : null
     if (preview) return keepColor(preview)
     const experience = /^(\s*)\((\d+) xp, (\d+) skp\)$/.exec(line)
     if (experience) return `${experience[1]}（${experience[2]} 经验，${experience[3]} 技能点）`
+    if (/^Base accuracy:\s*[+-]?\d+\s{2,}Base damage:\s*\d+\s{2,}Base attack delay:\s*\d+(?:\.\d+)?$/.test(plain)) {
+      return line.replace(/(Base accuracy|Base damage|Base attack delay):[ \t]*/g, (_, key: string) =>
+        `${{ 'Base accuracy': '基础命中', 'Base damage': '基础伤害', 'Base attack delay': '基础攻击延迟' }[key]}：`)
+    }
     const armour = /^Base armour rating:\s*(\d+)(?:\s{2,}(Encumbrance rating|Evasion):\s*([+-]?\d+))?$/.exec(plain)
     if (armour) {
       const second = armour[2] === 'Evasion' ? '闪避' : '负重等级'
@@ -454,9 +468,9 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
     if (structured) return keepColor(structured)
     const egoRow = /^([^:]{1,40}):\s+(.+)$/.exec(plain)
     if (egoRow) {
+      const original = egoRow[1]
       const explanation = translateEgoProse(egoRow[2])
       if (explanation) {
-        const original = egoRow[1]
         const label = labelOf(original)
         const valueStart = line.indexOf(egoRow[2])
         if (valueStart >= 0 && /<[^>]+>/.test(line)) {
@@ -467,11 +481,16 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
             return prefix.replace(':', '：') + explanation + line.slice(valueStart + egoRow[2].length)
           }
         }
-        return `${label}：${explanation}`
+        return keepColor(`${label}：${explanation}`)
       }
+      // Even when the effect text is unfamiliar, translate its known heading
+      // without losing the original effect or any inline colours.
+      const heading = /^'Of .+'$/i.test(original) ? egoHeading(original)
+        : Object.hasOwn(WEAPON_EGO_LABELS, original.toLowerCase()) ? WEAPON_EGO_LABELS[original.toLowerCase()] : undefined
+      if (heading) return line.replace(original, heading).replace(':', '：')
     }
     const ego = translateEgoProse(plain)
-    if (ego) return ego
+    if (ego) return keepColor(ego)
     const weapon = translateWeaponCategory(plain)
     if (weapon) return weapon
     const computed = translateComputedLine(line)
@@ -636,6 +655,13 @@ const STAFF_DAMAGE: Record<string, string> = {
 
 function translateItemDetail(line: string): string | null {
   const plain = stripTags(line).trim()
+  const minimumDelay = /^This (weapon|projectile)'s minimum attack delay \(([^)]+)\) is reached at skill level (\d+)\.$/.exec(plain)
+  if (minimumDelay) {
+    const subject = minimumDelay[1] === 'projectile' ? '投射物' : '武器'
+    return `技能等级达到 ${minimumDelay[3]} 时，这件${subject}的攻击延迟可降至最低（${minimumDelay[2]}）。`
+  }
+  const destruction = /^It has a (\d+)\/(\d+) chance to be destroyed on impact\.$/.exec(plain)
+  if (destruction) return `它命中后有 ${destruction[1]}/${destruction[2]} 的概率被毁坏。`
   const shield = /^It is cumbersome to wear, and (?:(slightly|greatly) )?impedes the evasion, spellcasting ability, and attack speed of the wearer\. These penalties are reduced by the wearer's Shields skill and Strength; mastering Shields eliminates penalties\.$/.exec(plain)
   if (shield) {
     const degree = shield[1] === 'slightly' ? '略微' : shield[1] === 'greatly' ? '大幅' : ''

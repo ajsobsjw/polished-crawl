@@ -7,6 +7,7 @@ import mutations from '../src/i18n/data/zh-mutations.json'
 import { setLang, tTitle } from '../src/i18n'
 import { describeDisplay, godHeading, godLine, godProse, menuLabel, visibleItemName } from '../src/i18n/game-display'
 import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
+import { defaultSettings } from '../src/settings'
 import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
 import { gameMessageText } from '../src/i18n/messages'
@@ -15,7 +16,92 @@ import { monsterQuotePane, monsterStatusPane, monsterTitle } from '../src/i18n/m
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
 
-it.skipIf(!process.env.I18N_ARMOUR_SOURCE_DIR)('preserves the pinned armour egos and enchantments in both display surfaces', async () => {
+it.skipIf(!process.env.I18N_ENGINE_DIST)('audits ability descriptions from the installed stable and trunk engines', async () => {
+  await setLang('zh')
+  const root = process.env.I18N_ENGINE_DIST!
+  const misses: string[] = []
+  for (const channel of ['stable', 'trunk']) {
+    const { files } = JSON.parse(readFileSync(join(root, channel, 'engine.json'), 'utf8')) as { files: [string][] }
+    const artifact = (extension: string) => join(root, files.find(([file]) => file.endsWith(`/crawl.${extension}`))![0])
+    const metadata = /filename:"\/dat\/descript\/ability\.txt",start:(\d+),end:(\d+)/.exec(readFileSync(artifact('js'), 'utf8'))
+    expect(metadata).not.toBeNull()
+    const source = readFileSync(artifact('data')).subarray(Number(metadata![1]), Number(metadata![2])).toString('utf8')
+    const entries = source.split(/^%%%%[^\S\n]*$/m).flatMap(block => {
+      const [key, ...lines] = block.replace(/^#.*$/gm, '').trim().split(/\r?\n/)
+      const body = lines.join('\n').trim()
+      return key.endsWith(' ability') && body ? [{ key, body }] : []
+    })
+    expect(entries.length).toBeGreaterThan(140)
+    for (const { key, body } of entries) {
+      if (body.includes('{{')) continue // Lua is rendered by the engine before sending the description.
+      const shown = describeDisplay('describe-generic', key.slice(0, -8), body)
+      if (!han.test(shown.body)) misses.push(`${channel}: ${key}`)
+    }
+    console.info(`${channel} engine: ${entries.length} ability entries`)
+  }
+  expect(misses).toEqual([])
+})
+
+it('localizes every bundled god name and prose section', async () => {
+  await setLang('zh')
+  const entries = Object.entries(data.gods)
+  const misses: string[] = []
+  for (const [key, body] of entries) {
+    const section = / (powers|wrath|extra)$/.exec(key)?.[1] as 'powers' | 'wrath' | 'extra' | undefined
+    const name = section ? key.slice(0, -section.length - 1) : key
+    const displayName = name === 'Wu Jian' ? 'The Wu Jian Council' : name
+    const shown = godProse(displayName, section ?? 'description', body)
+    if (!han.test(godHeading(displayName))) misses.push(`${key}: name`)
+    if (!han.test(shown)) misses.push(`${key}: prose`)
+  }
+  console.info(`Bundled god names and prose sections: ${entries.length - misses.length}/${entries.length}`)
+  expect(misses).toEqual([])
+})
+
+it('preserves species-dependent item prose and live properties', async () => {
+  await setLang('zh')
+  const show = (title: string, body: string) => describeDisplay('describe-item', title, body).body
+  for (const penetrating of ['', 'penetrating ']) {
+    const javelin = `A lightweight ${penetrating}spear, designed for throwing. It will pass through the targets it hits, potentially hitting all targets in its path until it reaches maximum range.`
+    expect(show('a javelin', javelin)).not.toContain('无法投掷')
+    expect(show('a javelin', `${javelin}\nUnfortunately, it is too long and awkward for you to use.`)).toContain('无法投掷')
+  }
+  expect(show('a large rock', 'A very large and very heavy stone.')).not.toContain('只有大型')
+  expect(show('a large rock', 'A very large and very heavy stone. Only large creatures are capable of throwing it.')).toContain('只有大型生物才能投掷它。')
+  const crystal = "A sphere of flawless crystal, shaped by countless mantras. When one focuses upon it, the boundaries between 'self' and 'other' sometimes seem to blur."
+  expect(show('the crystal ball of Wucad Mu', crystal)).not.toContain('灯神')
+  expect(show('the crystal ball of Wucad Mu', `${crystal}\n\nIt is utterly useless to Djinn.`)).toContain('它对灯神毫无用处。')
+  const skin = 'skin of some strange animal, native to cold and distant lands. It radiates the chill of its native habitat.'
+  expect(show('the skin of Zhor', `The ${skin}`)).not.toContain('臭味')
+  expect(show('the skin of Zhor', `The smelly ${skin}\nIt affects your evasion (+4).`)).toMatch(/臭味[\s\S]*闪避[^\n]*\+4/u)
+})
+
+it('localizes the settings catalogue labels and hints', async () => {
+  await setLang('zh')
+  const copy = new Set(settingGroups().flatMap(g => [g.group, g.hint, ...g.rows.flatMap(r => [r.label, r.section ?? '',
+    ...r.values.flatMap(value => {
+      const settings = { ...defaultSettings, [r.key]: value }
+      return [rowHint(r, settings), settingValue(r, settings)]
+    }),
+  ])]))
+  expect([...copy].filter(s => /[A-Za-z]{2}/.test(s) && !han.test(shellText(s)))).toEqual([])
+})
+
+it('localizes mobile install instructions and controls as shell UI', async () => {
+  await setLang('zh')
+  expect(shellText('Install as app')).toBe('安装为应用')
+  expect(shellText('In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered, then tap Add.'))
+    .toContain('添加到主屏幕')
+  expect(shellText('In your browser’s menu, look for Install app, Install and create shortcut, or Add to Home screen.'))
+    .toContain('安装并创建快捷方式')
+  expect(shellText('Launch Polished Crawl from your home screen.')).toBe('请从主屏幕启动 Polished Crawl。')
+  expect(shellText('Install')).toBe('安装')
+  expect(shellText('Dismiss install prompt')).toBe('关闭安装提示')
+  await setLang('en')
+  expect(shellText('Install as app')).toBe('Install as app')
+})
+
+it.skipIf(!process.env.I18N_ARMOUR_SOURCE_DIR)('localizes pinned armour egos and weapon brands in item names and details', async () => {
   const source = readFileSync(join(process.env.I18N_ARMOUR_SOURCE_DIR!, 'item-name.cc'), 'utf8')
   const fullNames = source.split('const char* special_armour_type_name')[1].split('else')[0]
   const egos = [...new Set(Array.from(fullNames.matchAll(/case SPARM_\w+:\s*return "([^"]+)"/g), match => match[1]))]
@@ -30,6 +116,23 @@ it.skipIf(!process.env.I18N_ARMOUR_SOURCE_DIR)('preserves the pinned armour egos
   })
   console.info(`Armour ego names on both surfaces: ${egos.length - misses.length}/${egos.length}`)
   expect(misses).toEqual([])
+  for (const ego of egos) {
+    const body = describeDisplay('describe-item', 'a cloak', `'Of ${ego}': <yellow>Uncatalogued effect.</yellow>`).body
+    expect(body, ego).toMatch(/^\p{Script=Han}+： <yellow>Uncatalogued effect\.<\/yellow>$/u)
+  }
+  for (const format of ['verbose', 'terse']) {
+    const table = source.split(`weapon_brands_${format}[]`)[1].split('};')[0]
+    const brands = [...new Set(Array.from(table.matchAll(/"([^"\r\n]*)"/g), match => match[1]))]
+      .filter(brand => brand && !['obsolescence', 'obsolete', 'num_special', 'debug'].includes(brand))
+    expect(brands.length).toBeGreaterThan(20)
+    for (const brand of brands) {
+      const raw = format === 'verbose' ? `a +2 dagger of ${brand}` : `a +2 dagger (${brand})`
+      expect(describeDisplay('describe-item', raw, '').title, raw).not.toMatch(/[A-Za-z]/)
+      const body = describeDisplay('describe-item', raw, `${brand}: Uncatalogued effect.`).body
+      expect(body, brand).toMatch(/^\p{Script=Han}+： Uncatalogued effect\.$/u)
+    }
+    console.info(`Weapon brands (${format}): ${brands.length}/${brands.length}`)
+  }
 })
 
 it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster titles, descriptions, statuses and species quotes', async () => {
@@ -58,6 +161,7 @@ it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster title
   expect(quotes.length).toBeGreaterThan(100)
   const unresolved = {
     titles: titles.filter(([, title]) => /[A-Za-z]/.test(monsterTitle(title))).map(([key]) => key),
+    encounters: titles.filter(([, title]) => gameMessageText(`You encounter ${title}.`, 0) !== `你遭遇了${monsterTitle(title)}。`).map(([key]) => key),
     monsters: monsters.filter(([key]) => {
       const body = resolve(key, monsterEntries)
       if (body.includes('{{')) return false // the server renders these scripts, not the client
@@ -72,7 +176,26 @@ it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster title
     quotes: quotes.filter(([, body]) => !/^<[^>]+>$/.test(body) && !han.test(monsterQuotePane(body))).map(([key]) => key),
   }
   console.info('Pinned monster catalogue counts:', { titles: titles.length, monsters: monsters.length, statuses: statuses.length, quotes: quotes.length })
-  expect(unresolved).toEqual({ titles: [], monsters: [], statuses: [], quotes: [] })
+  expect(unresolved).toEqual({ titles: [], encounters: [], monsters: [], statuses: [], quotes: [] })
+})
+
+it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('localizes each paragraph of the pinned religion descriptions', async () => {
+  await setLang('zh')
+  const source = readFileSync(join(process.env.I18N_MONSTER_SOURCE_DIR!, 'descript/gods.txt'), 'utf8')
+  const entries = source.split(/^%%%%[^\S\n]*$/m).slice(1).flatMap(block => {
+    const [key, ...lines] = block.split(/\r?\n/).filter(line => !line.startsWith('#')).join('\n').trim().split('\n')
+    const body = lines.join('\n').trim()
+    if (!key || !body) return []
+    const section = / (powers|wrath|extra)$/.exec(key)?.[1] as 'powers' | 'wrath' | 'extra' | undefined
+    const god = section ? key.slice(0, -section.length - 1) : key
+    return [{ key, god: god === 'Wu Jian' ? 'The Wu Jian Council' : god, section, body }]
+  })
+  expect(entries.length).toBeGreaterThan(70)
+  console.info(`Pinned god text sections: ${entries.length}`)
+  const misses = entries.flatMap(({ key, god, section, body }) =>
+    godProse(god, section ?? 'description', body).split(/\n\s*\n/)
+      .filter(paragraph => paragraph.trim() && !han.test(paragraph)).map(paragraph => `${key}: ${paragraph}`))
+  expect(misses).toEqual([])
 })
 
 it.skipIf(!process.env.I18N_SPELL_SOURCE_DIR)('localizes the pinned religion power table as displayed by the engine', async () => {
@@ -84,6 +207,9 @@ it.skipIf(!process.env.I18N_SPELL_SOURCE_DIR)('localizes the pinned religion pow
     const strings = [...row.matchAll(/"(?:[^"\\]|\\.)*"/g)].map(([literal]) => JSON.parse(literal) as string)
     const general = strings[2] || strings[0]
     if (!general) continue
+    for (const text of strings.filter(value => /^[A-Z]/.test(value))) {
+      for (const line of text.split('\n')) if (line.trim()) lines.add(line.trim())
+    }
     for (const line of (/^[A-Z]/.test(general) ? general : `You can ${general}.`).split('\n')) if (line.trim()) lines.add(line.trim())
   }
   expect(lines.size).toBeGreaterThan(120)
@@ -157,8 +283,9 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports both name and prose hits for 
       const section = / (powers|wrath|extra)$/.exec(key)?.[1] as 'powers' | 'wrath' | 'extra' | undefined
       const name = kind === 'gods' && section ? key.slice(0, -section.length - 1) : key.replace(/ spell$/, '')
       const item = kind === 'items' || kind === 'unrand'
-      return { key, nameHit: han.test(item ? visibleItemName(name) : tTitle(name)), proseHit: han.test(kind === 'gods'
-        ? godProse(name, section ?? 'description', body)
+      const god = section ? name : name === 'Wu Jian' ? 'The Wu Jian Council' : name
+      return { key, nameHit: han.test(item ? visibleItemName(name) : kind === 'gods' ? godHeading(god) : tTitle(name)), proseHit: han.test(kind === 'gods'
+        ? godProse(god, section ?? 'description', body)
         : describeDisplay(item ? 'describe-item' : 'describe-spell', name, body).body) }
     })
     const missed = (key: 'nameHit' | 'proseHit') => rows.filter(row => !row[key]).map(row => row.key)
@@ -175,9 +302,6 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports both name and prose hits for 
     return han.test(localizeMutationDetail(`${key} (level 1/3)`, body)?.body ?? '') ? [] : [key]
   })
   console.info('mutations', { names: mutationNames.length, prose: mutationProse.length, missingNames, missingProse })
-  const settings = new Set(settingGroups().flatMap(g => [g.group, g.hint, ...g.rows.flatMap(r => [r.label, r.section ?? '', rowHint(r), settingValue(r)])]))
-  const misses = [...settings].filter(s => /[A-Za-z]{2}/.test(s) && !han.test(shellText(s)))
-  console.info('settings copy misses', misses)
 })
 
 it.skipIf(!process.env.I18N_SOURCE_DIR)('checks names and prose against a pinned engine description catalogue', async () => {

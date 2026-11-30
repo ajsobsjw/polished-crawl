@@ -8,6 +8,7 @@ const captions: Record<string, string> = {
   drink: '喝下', quaff: '饮用', wield: '持握', unwield: '放下武器', wear: '穿上', read: '阅读', evoke: '发动',
   equip: '装备', unequip: '卸下', drop: '丢下', pickup: '拾取', 'pick up': '拾取', inscribe: '题记', adjust: '调整按键',
   'in view': '视野内', 'level map': '本层地图', map: '地图', descend: '下楼', ascend: '上楼', enter: '进入',
+  'view destination': '查看目的地', 'go up': '上楼', 'go down': '下楼', open: '打开', close: '关闭', imbibe: '饮用',
   'leave dungeon': '离开地牢', 'open door': '开门', 'close door': '关门', altar: '祭坛', interact: '互动', nothing: '无操作',
   examine: '查看', describe: '描述', 'examine item': '查看物品', 'examine items': '查看物品', 'view item': '查看物品',
   skills: '技能', character: '角色', system: '系统', commands: '指令', 'actions tab': '动作页签', action: '操作',
@@ -42,6 +43,10 @@ const captions: Record<string, string> = {
 
 export function controlText(source: string): string {
   if (!isZh()) return source
+  // Command names and menu categories are not all part of the game's prose
+  // dictionary. Translate the complete printed action while preserving its key.
+  const label = shellText(source)
+  if (label !== source) return label
   // Work on words only; both WebTiles colours and the original key glyphs stay in place.
   return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\]|\|)/i).map((run, i) => {
     if (i % 2 || !run.trim()) return run

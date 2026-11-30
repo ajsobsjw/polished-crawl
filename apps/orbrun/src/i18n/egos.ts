@@ -65,6 +65,10 @@ export const EGO_PROSE: Record<string, string> = {
   'It reflects blocked missile attacks.': '它反射被挡下的远程攻击。',
   'It helps you evade both magical and non-magical projectiles (EV +15).': '它帮助你闪避魔法和非魔法投射物（闪避 +15）。',
   'It protects you from the effects of both fire and cold.': '它保护你免受火焰与寒冷的影响。',
+  'It insulates you from electricity.': '它能使你免受电击。',
+  'It makes you more stealthy.': '它使你更善于潜行。',
+  'It makes you less stealthy.': '它使你更不善于潜行。',
+  'It affects your accuracy & damage with ranged weapons and melee (-2).': '它会影响你使用远程武器和近战攻击时的命中与伤害（-2）。',
   'It improves the success rate of your Forgecraft spells, and enhances your melee attacks proportionally to your Forgecraft skill when you melee an enemy that is adjacent to one of your constructs.': '它提高锻造法术的成功率。当你近战攻击与你的构造体相邻的敌人时，它还会根据你的锻造术技能增强这次攻击。',
   'It allows you to see invisible things.': '它使你能够看见隐形事物。',
   'It reduces the distance you can be seen at and can see.': '它缩短你的视野，也缩短他人能看见你的距离。',
@@ -90,7 +94,7 @@ export const EGO_PROSE: Record<string, string> = {
 
 const norm = (s: string): string => s.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
 
-export const EGO_LABELS: Record<string, string> = {
+export const WEAPON_EGO_LABELS: Record<string, string> = {
   acid: '强酸', antimagic: '反魔法', chaos: '混沌', concussion: '震退', concuss: '震退',
   distortion: '扭曲', distort: '扭曲', devious: '诡诈', draining: '汲取', drain: '汲取',
   electrocution: '电击', elec: '电击', entangling: '藤缠', entangle: '藤缠',
@@ -99,6 +103,11 @@ export const EGO_LABELS: Record<string, string> = {
   penetration: '穿透', penet: '穿透', protection: '防护', protect: '防护', reaping: '收割',
   reap: '收割', rebuke: '反击', spectralising: '幽灵', spect: '幽灵', speed: '急速',
   sundering: '劈裂', sunder: '劈裂', valour: '勇武', vampirism: '吸血', vamp: '吸血', venom: '淬毒',
+  confusion: '迷乱', confuse: '迷乱', weakness: '虚弱', weak: '虚弱',
+  vulnerability: '削弱意志', vuln: '削弱意志', spectral: '幽灵',
+}
+
+const EGO_LABELS: Record<string, string> = {
   air: '气系', archery: '箭术', attunement: '调谐', command: '统御', death: '死亡',
   earth: '土系', energy: '能量', fire: '火系', glass: '玻璃化', guile: '诡计', harm: '伤害',
   hurling: '投掷', hurl: '投掷', ice: '冰系', infusion: '灌魔', infuse: '灌魔',
@@ -110,10 +119,42 @@ export const EGO_LABELS: Record<string, string> = {
   curare: '涂筒箭毒', 'datura-tipped': '涂曼陀罗', datura: '涂曼陀罗',
   disjunction: '空间解离', disjunct: '空间解离', dispersal: '驱散', disperse: '驱散',
   poisoned: '涂毒', poison: '涂毒', silver: '白银',
+  elitism: '精英主义', regent: '摄政', fox: '狐狸',
+  // Full armour ego names in item-name.cc; keep these consistent with item names.
+  'fire resistance': '抗火', 'cold resistance': '抗寒', 'poison resistance': '抗毒',
+  'corrosion resistance': '抗腐蚀', 'positive energy': '负能抗性',
+  'see invisible': '看见隐形', invisibility: '隐身', strength: '力量', dexterity: '敏捷', intelligence: '智力',
+  ponderousness: '沉重', flying: '飞行', willpower: '意志', stealth: '潜行', resistance: '抗性', 'spirit shield': '灵盾',
+}
+
+/** The engine emits both bare labels and quoted armour headings: 'Of …': */
+export function egoHeading(raw: string): string | undefined {
+  const name = raw.trim().replace(/^(?:'Of (.+)'|Of (.+))$/i, '$1$2').toLowerCase()
+  return Object.hasOwn(EGO_LABELS, name) ? EGO_LABELS[name]
+    : Object.hasOwn(WEAPON_EGO_LABELS, name) ? WEAPON_EGO_LABELS[name] : undefined
+}
+
+const ITEM_MODIFIERS: Record<string, string> = {
+  AC: '护甲', evasion: '闪避', SH: '格挡', shielding: '格挡', strength: '力量',
+  intelligence: '智力', dexterity: '敏捷', health: '生命值', 'magic capacity': '法力上限',
 }
 
 export function translateEgoProse(text: string): string | null {
   const plain = norm(text)
+  const insulation = /^It insulates you from (.+)\.$/.exec(plain)
+  if (insulation) {
+    const source: Record<string, string> = { electricity: '电击', cold: '寒冷', fire: '火焰', poison: '毒素' }
+    const damage = source[insulation[1].toLowerCase()]
+    if (damage) return `它能使你免受${damage}。`
+  }
+  const stealth = /^It makes you (more|less) stealthy\.$/.exec(plain)
+  if (stealth) return `它使你${stealth[1] === 'more' ? '更善于' : '更不善于'}潜行。`
+  const modifier = /^It affects your (.+?) \(([+-]?\d+)\)\.$/.exec(plain)
+  if (modifier && Object.hasOwn(ITEM_MODIFIERS, modifier[1])) {
+    return `${ITEM_MODIFIERS[modifier[1]]}修正（${modifier[2]}）。`
+  }
+  const combatModifier = /^It affects your accuracy (?:&|and) damage with (?:ranged weapons and melee|melee and ranged weapons) \(([+-]?\d+)\)\.$/.exec(plain)
+  if (combatModifier) return `它会影响你使用远程武器和近战攻击时的命中与伤害（${combatModifier[1]}）。`
   if (EGO_PROSE[plain]) return EGO_PROSE[plain]
   // Pain's Lua conditions are resolved by the engine before transmission.
   // Missile and mesmerism entries also contain independently wrapped paragraphs.

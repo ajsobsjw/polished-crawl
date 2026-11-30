@@ -21,6 +21,106 @@ for (const touch of [false, true]) {
       await home.getByRole('button', { name: '设置' }).click()
       await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
       await expect(page.getByRole('navigation', { name: '设置' }).getByText('界面', { exact: true })).toBeVisible()
+      await page.getByRole('navigation', { name: '设置' }).getByText('画面', { exact: true }).click()
+      const view = page.locator('.settings').filter({ hasText: '2.5D 透视' })
+      await expect(view.getByText('动态光照', { exact: true })).toBeVisible()
+      await expect(view.getByText('生命条位置', { exact: true })).toBeVisible()
+      await expect(view.getByText('双指缩放', { exact: true })).toBeVisible()
+    })
+
+    if (touch) test('localizes the portrait dungeon HUD without clipping the touch controls', smoke, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 735 })
+      await page.goto('/testbed/map-lifecycle.html?preview-touch&action-panel')
+      const hud = page.locator('.hud')
+      const deck = hud.locator('.command-deck')
+      for (const caption of ['探索', '战斗', '技能', '地图', '装备', '等待']) {
+        await expect(deck.getByRole('button', { name: caption, exact: true })).toBeInViewport({ ratio: 1 })
+      }
+      await expect(hud.locator('.monsters')).toContainText('地精')
+      await expect(hud.locator('.monsters')).toContainText('蝙蝠')
+      await expect(hud.locator('.messages > .line')).toContainText([
+        '你向下攀爬。', '你遭遇了地精。', '地精怒吼！', '蝙蝠进入了视野。',
+      ])
+      await expect(hud.locator('.stats')).toContainText('投网×3')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      await page.screenshot({ path: test.info().outputPath('portrait-dungeon.png') })
+    })
+
+    if (touch) test('names mobile spell shortcuts in Chinese and casts with the original key', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch&spells')
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(mode => {
+        const fixture = window.__orbrunMapLifecycle
+        fixture.showSpellbook()
+        fixture.receive({ msg: 'close_menu' })
+        fixture.receive({ msg: 'input_mode', mode })
+      }, MouseMode.COMMAND)
+      const rail = page.getByRole('group', { name: '法术快捷栏' })
+      await expect(rail.getByRole('button', { name: '法术书', exact: true })).toBeInViewport({ ratio: 1 })
+      await rail.getByRole('button', { name: '狐火，失败率 4%', exact: true }).tap()
+      const lastInput = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))
+      await expect.poll(lastInput).toEqual({ msg: 'input', text: 'z' })
+    })
+
+    if (touch) test('searches localized touch layout actions without changing the key', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.getByRole('button', { name: '编辑触屏布局' }).tap()
+      const editor = page.getByRole('dialog', { name: '编辑触屏布局' })
+      await expect(editor.getByRole('option', { name: '近战' })).toHaveAttribute('value', 'Melee')
+      const search = editor.getByRole('searchbox', { name: '搜索动作' })
+      await search.fill('探索')
+      const options = editor.locator('.layout-options')
+      await expect(options.getByRole('button', { name: /探索/ }).first()).toBeVisible()
+      await search.fill('explore')
+      await expect(options.getByRole('button', { name: /探索/ }).first()).toBeVisible()
+      for (const [label, key] of [['自动射击', 'Shift+Tab'], ['前往楼层', 'G'], ['添加路标', 'w'], ['筛选', 'Ctrl-F'], ['切换模式', '!'], ['反选', '*']]) {
+        await search.fill(label)
+        const action = options.getByRole('button').filter({ hasText: label }).filter({ has: page.locator('kbd').getByText(key, { exact: true }) })
+        await expect(action).toBeVisible()
+      }
+      await search.fill('旅行')
+      await expect(options.getByRole('heading', { name: '旅行', exact: true })).toBeVisible()
+      await expect(options.getByRole('button', { name: /上楼梯/ })).toBeVisible()
+      await editor.getByRole('tab', { name: '调整尺寸' }).tap()
+      await expect(editor.getByRole('checkbox', { name: '交换方向键区与动作区' })).toBeVisible()
+      await editor.getByRole('button', { name: '取消更改' }).tap()
+      await expect(editor).toHaveCount(0)
+    })
+
+    if (touch) test('translates the character, system and native game menus', smoke, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 735 })
+      await page.goto('/testbed/map-lifecycle.html?mobile-hud')
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.ready())
+      await page.getByRole('button', { name: '打开系统菜单', exact: true }).tap()
+      await expect(page.getByRole('tab', { name: '角色' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: '系统' })).toBeVisible()
+      await expect(page.getByRole('tabpanel', { name: '角色' }).getByText('角色状态', { exact: true })).toBeVisible()
+      await page.getByRole('tab', { name: '系统' }).tap()
+      for (const label of ['继续游戏', '重复上一个指令', '游戏菜单', '帮助', '手柄操作', '设置']) {
+        await expect(page.getByRole('button', { name: new RegExp(label) })).toBeVisible()
+      }
+      await expect(page.locator('.menu-hint .line')).toContainText('回到地牢')
+
+      await page.getByRole('tabpanel', { name: '系统' }).getByRole('button', { name: /^游戏菜单/ }).tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('~'))
+      await page.evaluate(flags => window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'game_menu', flags, total_items: 7, title: { text: 'Dungeon Crawl Stone Soup 0.36' }, items: [
+        { text: ' Esc - Return to game', level: 2, hotkeys: [27] },
+        { text: ' S - Save and exit', level: 2, hotkeys: [83] },
+        { text: ' # - Generate and view character dump', level: 2, hotkeys: [35] },
+        { text: ' ~ - Edit macros', level: 2, hotkeys: [126] },
+        { text: ' ? - Help and manual', level: 2, hotkeys: [63] },
+        { text: ' / - Lookup info', level: 2, hotkeys: [47] },
+        { text: ' Q - Quit and <lightred>abandon character</lightred>', level: 2, hotkeys: [81] },
+      ] }), MenuFlag.SINGLESELECT | MenuFlag.ALLOW_FORMATTING | MenuFlag.ARROWS_SELECT)
+      const native = page.locator('.menu_game_menu')
+      await expect(native.locator('.title')).toContainText('地牢爬行：石头汤 0.36')
+      for (const label of ['Esc - 返回游戏', 'S - 保存并退出', '# - 生成并查看角色记录', '~ - 编辑宏', '? - 帮助与手册', '/ - 查询资料', 'Q - 退出并放弃角色', 'o - Polished Crawl 设置']) {
+        await expect(native).toContainText(label)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      await page.screenshot({ path: test.info().outputPath('portrait-native-menu.png') })
     })
 
     test('localizes the skill cost screen while preserving skill and switch keys', smoke, async ({ page }) => {
@@ -37,6 +137,7 @@ for (const touch of [false, true]) {
       await expect(panel).toContainText('设定技能目标')
       await expect(panel).not.toContainText(/\b(?:Fighting|Spellcasting|Help|manual|training|targets)\b/)
       await expect(panel.locator('.fg3').filter({ hasText: '4.2' })).toHaveCSS('color', 'rgb(6, 152, 154)')
+      expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       if (touch) {
         await expect(page.getByRole('button', { name: '目标模式', exact: true })).toBeVisible()
         await expect(page.getByRole('button', { name: '切换视图', exact: true })).toBeVisible()
@@ -62,7 +163,7 @@ for (const touch of [false, true]) {
       await page.evaluate(flags => window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'inventory', flags, total_items: 2,
         title: { text: 'Gear: 1/52 gear slots    (Left/Right/Tab to switch category)' },
         items: [{ text: 'Hand Weapons       (go to first with <blue>)</blue>)', level: 1 },
-          { text: 'c - a jade talisman', hotkeys: [99], level: 2 }],
+          { text: 'c - a ring (flight) (worn)', hotkeys: [99], level: 2 }],
       }), MenuFlag.PAGED_INVENTORY)
       const tabs = page.getByRole('tablist', { name: '背包分类' })
       await expect(tabs.getByRole('tab', { name: /装备 \(\d+\/52\)/ })).toHaveAttribute('aria-selected', 'true')
@@ -70,6 +171,207 @@ for (const touch of [false, true]) {
       await expect(tabs.getByRole('tab', { name: '卷轴' })).toBeVisible()
       await expect(page.locator('.menu_inventory .body')).toContainText('按键跳至首项：')
       await expect(page.locator('.menu_inventory .body .fg1')).toContainText(')')
+      await expect(page.locator('.menu_inventory .body')).toContainText('戒指（飞行）（已穿戴）')
+      if (touch) await expect(page.getByText('切换武器', { exact: true })).toBeVisible()
+      await page.screenshot({ path: test.info().outputPath('inventory.png') })
+    })
+
+    test('localizes worn rings and charged wands in the inventory', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'menu', tag: 'inventory', flags: 0, total_items: 3,
+        title: { text: 'Inventory' },
+        items: [
+          { text: 'a - a ring of wizardry (worn)', hotkeys: [97], level: 2 },
+          { text: 'Wands      (go to first with <blue>/</blue>)', level: 1 },
+          { text: 'b - <yellow>a wand (iceblast) (3)</yellow>', hotkeys: [98], level: 2 },
+        ],
+      }))
+      const body = page.locator('.menu_inventory .body')
+      await expect(body).toContainText('a - 法术精通戒指（已穿戴）')
+      await expect(body).toContainText('b - 冰爆魔杖（3）')
+      await expect(body.locator('.fg1')).toContainText('/')
+      await expect(body.locator('.fg14')).toContainText('冰爆魔杖（3）')
+    })
+
+    test('shares spell column positions across rows with different school names', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => {
+        const columns = (name: string, school: string, failure: string, level: string) => name.padEnd(34) + school.padEnd(28) + failure.padEnd(9) + level
+        window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'spell', flags: 0, total_items: 2,
+          title: { text: columns('Your spells (cast)', 'Type', 'Failure', 'Level') },
+          items: [
+            { text: columns('a - Magic Dart', 'Conjuration', '3%', '1'), hotkeys: [97], level: 2 },
+            { text: columns('b - Fireball', 'Conjuration/Fire', '18%', '5'), hotkeys: [98], level: 2 },
+          ],
+        })
+      })
+      const panel = page.locator('.menu_spell.localized-columns')
+      const failures = panel.locator('.cols > .col:nth-child(3)')
+      await expect(failures).toHaveText(['失败率', '3%', '18%'])
+      const xs = await failures.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().x))
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(1)
+      expect(await panel.locator('.body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    })
+
+    test('keeps spell and item detail fields readable after Chinese localization', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-push', type: 'describe-spell', title: 'Magic Dart',
+        desc: 'Fires a small bolt of magical energy which never misses.\n\nLevel: 1        School: Conjuration        Fail: 3%\n\nPower: 64%\nDamage: 1d6 (max 1d8)\nRange: 7\nNoise: Almost silent' }))
+      const spell = page.locator('.type-describe-spell')
+      await expect(spell.locator('.describe-fields > span')).toHaveText(['等级：1', '学派：咒法系', '失败率：3%'])
+      expect(await spell.locator('.body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-push', type: 'describe-item', title: 'a +0 long sword', body:
+        'A sword with a long, slashing blade.\n\nBase accuracy: +1  Base damage: <yellow>10</yellow>  Base attack delay: 1.4' }))
+      const item = page.locator('.type-describe-item .localized-describe')
+      await expect(item.locator('.describe-fields > span')).toHaveText(['基础命中：+1', '基础伤害：10', '基础攻击延迟：1.4'])
+      await expect(item.locator('.describe-fields .fg14')).toHaveText('10')
+      await page.screenshot({ path: test.info().outputPath('spell-item-layout.png') })
+      expect(await item.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    })
+
+    test('localizes the quoted enchantment heading in armour details', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-push', type: 'describe-item',
+        title: 'a +2 cloak of poison resistance', body: "'Of poison resistance': It insulates you from poison." }))
+      const panel = page.locator('.type-describe-item')
+      await expect(panel).toContainText('抗毒的+2斗篷')
+      await expect(panel.locator('.localized-describe')).toContainText('抗毒：它能使你免受毒素。')
+      await expect(panel).not.toContainText('poison resistance')
+    })
+
+    test('localizes danger prompts and priced spell parchments while preserving keys and amounts', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => {
+        window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'shop', flags: 0, total_items: 1,
+          title: { text: 'Welcome to Rimeuduz the Minotaur’s bookshop! What would you like to do?' },
+          items: [{ text: 'l - 105 gold pieces  parchment of Passwall', hotkeys: [108], level: 2 }],
+        })
+      })
+      await expect(page.locator('.menu_shop')).toContainText('l - 105 金币 穿墙术羊皮纸')
+    })
+
+
+    test('keeps localized monster stats and attacks in their own cells', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-monster', title: 'A rat draugr.',
+        body: [
+          '<lightgrey>Max HP: ~5      </lightgrey><lightgrey>Will: +         </lightgrey><lightgrey> AC: +++        </lightgrey><lightgrey> EV: +    </lightgrey>',
+          '<darkgrey>rF: ...         </darkgrey><darkgrey>  rC: ++.       </darkgrey><darkgrey>rPois: ∞        </darkgrey><darkgrey>rNeg: ∞    </darkgrey><darkgrey>rElec: .</darkgrey>',
+          '<lightgrey>Threat: Minor   </lightgrey><lightgrey>Class: Undead   </lightgrey><lightgrey>Size: Tiny      </lightgrey><lightgrey> Int: Mindless  </lightgrey><lightgrey>Regen: None</lightgrey>',
+          'Speed: 80% (normally travels slower than you)', '',
+          'You have about 87% to hit with your +0 dagger of electrocution.',
+          'It has about 52% to hit you.', '',
+          'Attack          Max Damage    After Damaging Hits',
+          'Hit: +0 dagger  7             inflict doom',
+          'Bite            2', '',
+          'It is currently targeted by:', '  your inugami', '  <lightgreen>your quokka</lightgreen>',
+        ].join('\n'),
+      }))
+      const popup = page.locator('.popup.type-describe-monster')
+      await expect(popup.locator('.header')).toHaveText('老鼠尸鬼')
+      await expect(popup.locator('.monster-stats').nth(0).locator(':scope > span')).toHaveText(['最大生命： ~5', '意志： +', '护甲： +++', '闪避： +'])
+      await expect(popup.locator('.monster-stats .fg8').first()).toHaveText('火抗： ...')
+      await expect(popup.locator('.monster-stats').nth(2)).toContainText('智力： 无心智')
+      await expect(popup.locator('.monster-attacks th')).toHaveText(['攻击', '最大伤害', '造成伤害后'])
+      await expect(popup.locator('.monster-attacks tbody td')).toHaveText(['击打：+0 匕首', '7', '施加厄运', '撕咬', '2'])
+      await expect(popup.locator('.body')).toContainText('你的犬灵')
+      await expect(popup.locator('.body .fg10')).toHaveText('你的短尾矮袋鼠')
+      await expect(popup.locator('.body')).toContainText('87%')
+      await expect(popup.locator('.body')).toContainText('52%')
+      expect(await popup.locator('.body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    })
+
+    test('keeps coloured artefact bonuses and usable search tokens in item details', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-item', title: 'a - a +2 robe',
+        body: 'It is an ancient artefact.\nEV+5:     <yellow>It affects your evasion (+5).</yellow>\n\nStash search prefixes: {inventory} {artefact} {artifact} {body armour} {body armor}\nMenu/colouring prefixes: identified unrand artefact armour',
+      }))
+      const detail = page.locator('.popup.type-describe-item .body')
+      await expect(detail.locator('.fg14')).toHaveText('闪避修正（+5）。')
+      await expect(detail).toContainText('储藏搜索词（请用原文搜索）：{inventory} {artefact} {artifact} {body armour} {body armor}')
+      await expect(detail).toContainText('菜单/着色前缀：已鉴定 固定神器 神器 护甲')
+    })
+
+    test('localizes the Sif Muna altar fields and keeps the join keys', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'describe-god', name: 'Sif Muna', title: 'Sif Muna the Loreminder',
+        favour: 'Sif Muna is neutral towards you.', is_altar: true, service_fee: '',
+      }))
+      const popup = page.locator('.popup.type-describe-god')
+      await expect(popup.locator('.god-favour td:first-child')).toHaveText(['称号', '眷顾'])
+      await expect(popup.locator('.god-favour')).toContainText('对你持中立态度。')
+      await expect(popup.locator('.footer')).toContainText('J/Enter: 加入信仰')
+    })
+
+    test('localizes mixed-colour combat history without changing its shortcut', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: '',
+        text: '_<red>Something grabs your seismosaurus egg.<lightgrey> Your seismosaurus egg is constricted.\n_<red>The invisible Erica is probably nearby! (Press <white>*t</white> to temporarily disregard this.)</red>\n_<lightgrey>The air around you briefly surges with heat, but it <yellow>dissipates.</yellow></lightgrey>',
+      }))
+      const history = page.locator('.popup.type-formatted-scroller .body')
+      await expect(history).toContainText('某个东西抓住了你的地震龙蛋。 你的地震龙蛋被缠住了。')
+      await expect(history.locator('.fg4').first()).toHaveText('某个东西抓住了你的地震龙蛋。')
+      await expect(history).toContainText('隐形的艾丽卡可能就在附近！（按 *t 暂时忽略此警告。）')
+      await expect(history.locator('.fg15')).toHaveText('*t')
+      await expect(history).toContainText('你周围的空气骤然一热，但热浪消散了。')
+      await expect(history.locator('.fg14')).toHaveText('消散了。')
+    })
+
+    test('localizes nearby creatures and their inspect controls', smoke, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ showNearbyMonsters: true })))
+      await page.goto('/testbed/map-lifecycle.html?nearby-monsters' + (touch ? '&preview-touch' : ''))
+      await page.addStyleTag({ content: '#controls { display: none }' })
+      const group = page.locator('.monsters .group').filter({ hasText: touch ? '地精' : '地精×2' })
+      await expect(group).toBeVisible()
+      await expect(group.getByRole('button', { name: touch ? '查看地精' : '查看地精（2/2）', exact: true })).toBeVisible()
+      await page.screenshot({ path: test.info().outputPath('nearby-creatures.png') })
+    })
+
+    if (!touch) test('localizes live chat counts without changing the shortcut', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?nearby-monsters')
+      await expect(page.locator('.chat_caption')).toContainText('0 位观众 0 条新消息')
+      await page.evaluate(() => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'update_spectators', count: 2, names: 'Alice, Bob' })
+        game.receive({ msg: 'chat', sender: 'Alice', content: 'Hello' })
+      })
+      await expect(page.locator('.chat_caption')).toContainText('2 位观众 1 条新消息（按 F12 查看）')
+    })
+
+    test('localizes the live Divine Exegesis ability popup', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'menu', tag: 'ability', flags: 0, total_items: 1,
+          title: { text: 'Abilities' }, alt_more: '[?] toggle between ability selection and description.',
+          items: [{ text: 'a - Divine Exegesis', hotkeys: [97], level: 2 }] })
+        game.receive({ msg: 'ui-push', type: 'describe-generic', title: 'Divine Exegesis',
+          body: 'Casts any spell from your spell library with guaranteed success. You receive a\nbonus to spell power based on your Spellcasting skill that is worth the same as\nequivalent levels of training in the relevant skills of the spell itself.\n\nFor a short time afterward, you may recast the same spell (using the Recast\nability), at a greatly reduced piety cost.\n\nThis ability costs:\nPiety: <blue>---</blue> (about 8% of your maximum possible piety)' })
+      })
+      const popup = page.locator('.popup.type-describe-generic')
+      await expect(popup).toBeVisible()
+      await expect(popup).toContainText('神圣释经')
+      await expect(popup).toContainText('取决于施法技能')
+      await expect(popup).toContainText('「重施」')
+      await expect(popup).toContainText('（约占虔诚度上限的 8%）')
+      await expect(popup.locator('.fg1')).toContainText('---')
+      await expect(page.locator('.menu_ability .more')).toContainText('[?] 在选择能力与查看说明之间切换。')
+      await page.screenshot({ path: test.info().outputPath('divine-exegesis.png') })
     })
 
     test('localizes a shop and confirmation without changing its answer key', smoke, async ({ page }) => {

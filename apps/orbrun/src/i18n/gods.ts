@@ -25,6 +25,52 @@ export function godDisplayName(raw: string, translate: (text: string) => string)
   return `${name}${generated ? ` ${generated}` : ''}${title ? `，${title}` : ''}`
 }
 
+// These are complete messages, not a general replacement of god names in prose.
+const divineEffectLines = new Map([
+  ['strikes the hour, and time shudders.', '敲响报时钟，时间随之震颤。'],
+  ['rains destruction down upon you!', '降下毁灭之力惩罚你！'],
+  ['sends minions to punish you.', '派来爪牙惩罚你。'],
+  ['sends a minion to punish you.', '派来一名爪牙惩罚你。'],
+  ['sends servants to punish you.', '派来仆从惩罚你。'],
+  ['sends a servant to punish you.', '派来一名仆从惩罚你。'],
+  ['binds you in chains!', '用锁链束缚了你！'],
+  ['tears away your strength and self-control!', '夺去了你的力量和自制力！'],
+  ['sends monsters to punish you.', '派来怪物惩罚你。'],
+  ['sends a monster to punish you.', '派来一只怪物惩罚你。'],
+  ['sends forces against you!', '派兵来对付你！'],
+  ['draws you home!', '把你拉回了祂的领域！'],
+  ['makes you draw from the deck of Punishment.', '迫使你从惩罚牌组中抽牌。'],
+  ['weaves the shadows around you into monsters.', '将你周围的阴影织成了怪物。'],
+  ['turns your own shadow against you.', '让你自己的影子反过来攻击你。'],
+  ['tears the darkness away from you.', '从你身边扯走了黑暗。'],
+  ['incites the elements against you!', '驱使元素攻击你！'],
+  ['strips away your elemental protection.', '夺去了你的元素防护。'],
+  ['causes a mighty clap of thunder!', '引发了一声震雷！'],
+  ['burns the ground from beneath your feet!', '烧毁了你脚下的地面！'],
+  ['blasts you with cleansing flame!', '以净化烈焰轰击你！'],
+  ['smites you!', '降下神击惩罚你！'],
+])
+
+const divineEffectStandalone = new Map([
+  ['You hear Kikubaaqudgha cackling.', '你听见了奇库巴库哈的怪笑。'],
+  ["Kikubaaqudgha's malice focuses upon you.", '奇库巴库哈的恶意锁定了你。'],
+  ['Mutagenic energy floods into your body!', '诱变能量涌入你的身体！'],
+  ['Plants grow around you in an ominous manner.', '植物在你周围生长，透着不祥的气息。'],
+  ['You feel overwhelmed by the shadows around you.', '你感到自己快要被周围的阴影吞没。'],
+])
+
+export function divineEffectMessage(text: string, translate: (text: string) => string): string | null {
+  const standalone = divineEffectStandalone.get(text)
+  if (standalone) return standalone
+  const unlocked = /^You can now (.+)\.$/.exec(text)
+  const action = unlocked && actions.get(unlocked[1])
+  if (action) return `你现在可以${action}。`
+  const key = godKey(text)
+  if (!epithets.has(key)) return null
+  const effect = divineEffectLines.get(text.slice(key.length + 1))
+  return effect ? `${translate(key)}${effect}` : null
+}
+
 // The engine adds “You can” and a full stop to the lower-case entries.
 const actions = new Map(Object.entries({
   'armour yourself in flame': '披上火焰护甲', 'attempt to pacify hostile creatures': '尝试安抚敌对生物',
@@ -74,6 +120,7 @@ const passives = new Map(Object.entries({
   "Ashenzari protects you from the dungeon's malevolent forces.": '阿申扎里保护你免受地牢邪恶力量的侵害。',
   'Ashenzari reveals the structure of the nearby dungeon.': '阿申扎里揭示附近地牢的结构。', 'Ashenzari reveals the unseen.': '阿申扎里让你看见隐形事物。',
   'Ashenzari warns you of distant threats and treasures.': '阿申扎里会提醒你远处的危险与宝藏。', 'Ashenzari shows you where magical portals lie.': '阿申扎里会指示魔法传送门的位置。',
+  'Ashenzari will no longer identify your possessions.': '阿申扎里不再鉴定你的物品。',
   'Beogh will send orc apostles to challenge you in battle as you gain piety.': '获得虔诚时，贝奥格会派兽人使徒向你发起挑战。',
   'Cheibriados slows the effects of poison on you.': '切布里亚多斯会减缓毒素对你的作用。', 'Dithmenos quiets all noise in your surroundings.': '迪斯梅诺斯会减弱你周围的一切噪音。',
   'Elyvilon prevents you from doing harm to neutral creatures.': '艾莉维隆不允许你伤害中立生物。', "Gozag turns your defeated foes' bodies to gold.": '戈扎格会把被你击败的敌人的尸体变成金币。',

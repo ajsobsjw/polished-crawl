@@ -244,8 +244,8 @@ export const TITLE_RULES: TitleRule[] = [
     to: (m) => `记忆${m[1]}，消耗 ${m[2]} 个法术等级，剩余 ${m[3]}？`,
   },
   {
-    re: /^The spell is quite dangerous to miscast \((\d+)% risk of failure\)! Continue anyway\?$/,
-    to: (m) => `这个法术失败风险很高（${m[1]}%）！仍要继续吗？`,
+    re: /^The spell is (quite|extremely) dangerous to miscast \((\d+)% risk of failure\)! Continue anyway\?$/,
+    to: (m) => `这个法术施放失败时${m[1] === 'extremely' ? '极度' : '相当'}危险（失败率 ${m[2]}%）！仍要继续吗？`,
   },
   {
     re: /^Your icy armour will break if you move\. Continue\?$/,
@@ -256,7 +256,7 @@ export const TITLE_RULES: TitleRule[] = [
   // --- weapon / armour description panel ---
   {
     re: /^This weapon's minimum attack delay \((.+?)\) is reached at skill level (\d+)\.$/,
-    to: (m) => `这把武器的最低攻击延迟（${m[1]}）在技能等级 ${m[2]} 时达到。`,
+    to: (m) => `技能等级达到 ${m[2]} 时，这把武器的攻击延迟可降至最低（${m[1]}）。`,
   },
   {
     // "At 100% training you would reach 7.0 in about 3.9 XLs."
@@ -302,6 +302,8 @@ export const TITLE_RULES: TitleRule[] = [
     to: () => '如果你改穿这件护甲：',
   },
   { re: /^If you switch to wielding this weapon:$/, to: () => '如果你改用这把武器：' },
+  { re: /^If you switch to wielding this staff:$/, to: () => '如果你改用这根法杖：' },
+  { re: /^If you unwield this staff:$/, to: () => '如果你收起这根法杖：' },
 
   // --- monster panel prose ---
   { re: /^It can see invisible\.$/, to: () => '它能看见隐形。' },
@@ -505,7 +507,6 @@ export const TITLE_RULES: TitleRule[] = [
     },
   },
   { re: /^If you take off this armour:$/, to: () => '如果你脱下这件护甲：' },
-  { re: /^If you unwield this staff:$/, to: () => '如果你收起这根法杖：' },
   { re: /^If you remove this ring:$/, to: () => '如果你取下这枚戒指：' },
   { re: /^If you remove this item:$/, to: () => '如果你取下这件物品：' },
   {

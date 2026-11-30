@@ -135,6 +135,8 @@ export const UI_ZH: Record<string, string> = {
   'Copied ✓': '已复制 ✓',
   'Export': '导出',
   'Cancel': '取消',
+  'Waiting for the dungeon…': '正在等待地牢就绪…',
+  'Offline startup is taking longer than expected.': '离线游戏启动时间比预期更长。',
   'Delete': '删除',
   'Delete in 3': '3 秒后删除',
   'Add a note': '添加备注',
@@ -190,6 +192,7 @@ export const UI_ZH: Record<string, string> = {
   'Cycle quiver backward': '切换箭袋（上一个）',
   'Swap to recent quiver': '换回上次的箭袋',
   'Swap weapon (a/b)': '切换武器（a/b）',
+  'Swap weapons': '切换武器',
   'Wear armour': '穿盔甲',
   'Take off armour': '脱下盔甲',
   'Wield weapon': '持握武器',
@@ -318,4 +321,6 @@ export const UI_ZH: Record<string, string> = {
   'Close chat': '关闭聊天',
   'Send': '发送',
   'Chat': '聊天',
+  'Show chat': '显示聊天',
+  'Log in to chat': '登录后可聊天',
 }

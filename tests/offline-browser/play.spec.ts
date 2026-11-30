@@ -48,7 +48,7 @@ const test = base.extend<{ origin: { url: string; disconnect(): void } }>({
 
 // Read the real worker's public WebTiles output to compare the engine state across two independent boots.
 interface Player { turn?: number; name?: string; pos?: { x: number; y: number } }
-declare global { interface Window { observedPlayer: Player; receivedMap: boolean; terrain: Record<string, number>; offlineEvents: string[] } }
+declare global { interface Window { observedPlayer: Player; receivedMap: boolean; terrain: Record<string, number>; offlineEvents: string[]; stallOfflineWorker?: boolean } }
 
 async function finishCreation(page: Page) {
   await expect(page.locator('.popup.type-newgame-choice').first()).toBeVisible({ timeout: 20000 })
@@ -84,6 +84,8 @@ test('install, save, edit the local rc and resume without a connection', async (
   await context.routeWebSocket(/^wss:/, ws => ws.send(JSON.stringify({ msg: 'lobby_complete' })))
   await context.route(/^https:\/\//, route => route.abort())
   await context.addInitScript(() => {
+    // This spec uses English accessible names; the demo defaults to Chinese.
+    localStorage.setItem('polished-crawl:language', 'en')
     window.observedPlayer = {}
     window.receivedMap = false
     window.offlineEvents = []
@@ -92,6 +94,11 @@ test('install, save, edit the local rc and resume without a connection', async (
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options)
         if (!String(url).includes('/offline-worker/')) return
+        if (window.stallOfflineWorker) {
+          // Simulate an engine that never replies, with the real shell and save lease.
+          this.postMessage = () => {}
+          return
+        }
         window.observedPlayer = {}
         window.receivedMap = false
         window.terrain = {}
@@ -214,6 +221,22 @@ test('install, save, edit the local rc and resume without a connection', async (
   await expect.poll(() => dungeon!.evaluate(canvas => canvas.isConnected)).toBe(false)
   await reopened.keyboard.press('Escape')
   await saveAndExit(reopened, origin.url)
+  if (testInfo.project.name === 'chromium') {
+    await reopened.clock.install()
+    await reopened.evaluate(() => { window.stallOfflineWorker = true })
+    const continueGame = reopened.locator('[data-focus^="play:offline-"]').first()
+    await continueGame.click()
+    await expect(reopened.getByText('Waiting for the dungeon…')).toBeVisible()
+    await reopened.clock.fastForward(30_000)
+    await expect(reopened.getByText('Offline startup is taking longer than expected.')).toBeVisible()
+    await reopened.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(reopened).toHaveURL(origin.url + '/offline')
+    await reopened.clock.fastForward(3000)
+    await reopened.evaluate(() => { window.stallOfflineWorker = false })
+    await continueGame.click()
+    await expect.poll(() => reopened.evaluate(() => window.observedPlayer.turn!)).toBeGreaterThan(saved.turn!)
+    await saveAndExit(reopened, origin.url)
+  }
   await reopened.getByRole('button', { name: /^Edit rc for / }).click()
   await expect(reopened.getByRole('textbox', { name: 'rc file' })).toHaveValue(updatedRc)
   const wasm = engineRequests.find(url => url.endsWith('/crawl.wasm'))

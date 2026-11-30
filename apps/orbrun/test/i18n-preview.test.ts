@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
-import { setLang, tMore } from '../src/i18n'
+import { setLang, tItem, tMore, tTitle } from '../src/i18n'
 import { choiceLabel, describeDisplay, displayProse, menuLabel, menuTitle, newgameTitle } from '../src/i18n/game-display'
 import { consoleHtml } from '../src/console-text'
 import { audioStatusText, gameChoice, offlineState, shellText } from '../src/i18n/shell'
@@ -8,10 +8,35 @@ import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { skillLine } from '../src/i18n/skills'
 import { crtPlainText, scrapeCrt } from '../src/crt-scrape'
 import { promptText } from '../src/i18n/prompts'
+import { monsterGroupLabel, monsterInspectLabel } from '../src/i18n/monster-detail'
+import inventoryFixture from './fixtures/menus/menu-inventory-1.json'
 
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('translates newly added item and spell gameplay messages in colour-safe form', async () => {
+    const keyPrompt = '(<w>?</w> for menu, <w>Esc</w> to cancel)'
+    await setLang('zh')
+    expect(gameMessageText('The energy of discovery flows from your fingertips!', 0)).toContain('发现的能量')
+    expect(gameMessageText('Even you can\'t go there right now. Sorry!', 0)).toBe('连你现在也去不了那里。抱歉！')
+    expect(gameMessageText(keyPrompt, 0)).toBe('(<w>?</w> 菜单，<w>Esc</w> 取消)')
+    expect(gameMessageText('<magenta>The ribbon worm expels a string of sticky webbing.</magenta>', 0))
+      .toBe('<magenta>带状虫喷出一缕黏网。</magenta>')
+    expect(gameMessageText('There is an entrance to a sewer on this level. Hurry and find it before the portal rusts away!', 0))
+      .toBe('本层有一处下水道入口。趁传送门消失前赶快找到它！')
+    await setLang('en')
+    expect(gameMessageText('The energy of discovery flows from your fingertips!', 0)).toBe('The energy of discovery flows from your fingertips!')
+    expect(gameMessageText(keyPrompt, 0)).toBe(keyPrompt)
+  })
+
+  it('translates both dangerous spell confirmation levels', async () => {
+    await setLang('zh')
+    expect(gameMessageText('The spell is quite dangerous to miscast (12% risk of failure)! Continue anyway?', 0))
+      .toBe('这个法术施放失败时相当危险（失败率 12%）！仍要继续吗？')
+    expect(gameMessageText('The spell is extremely dangerous to miscast (17% risk of failure)! Continue anyway?', 0))
+      .toBe('这个法术施放失败时极度危险（失败率 17%）！仍要继续吗？')
+  })
+
   it('keeps OSP progress and validation counts in both languages', async () => {
     const ready = '3111 sound rules ready; 36 invalid or missing rules skipped.'
     await setLang('zh')
@@ -28,11 +53,34 @@ describe('Chinese preview', () => {
       .toBe('e - 药水（启明）×2')
     expect(menuLabel('o - a potion (moonshine) ×3', '', 'inventory'))
       .toBe('o - 药水（月光）×3')
+    expect(menuLabel('w - a scroll of enchant weapon', '', 'inventory'))
+      .toBe('w - 强化武器卷轴')
+    expect(menuLabel('t - a scroll of teleportation (cancels current teleport)', '', 'inventory'))
+      .toBe('t - 传送卷轴（取消当前传送）')
     const raw = 'Binds a chosen equipped item to the wearer in exchange for a sliver of Ashenzari\'s knowledge. Items bound in this way can no longer be enchanted or modified by most means, and cannot be removed without shattering them.'
     const page = describeDisplay('describe-ability', 'Ritual of Binding ability', raw)
     expect(page.title).toBe('束缚仪式')
     expect(page.body).toContain('以一丝艾申札利的知识为代价')
     expect(page.body).not.toContain('Binds a chosen')
+  })
+
+  it('localizes both versions of Divine Exegesis and retains live piety costs and coloured keys', async () => {
+    await setLang('zh')
+    const opening = 'Casts any spell from your spell library with guaranteed success. You receive a\nbonus to spell power based on your '
+    const stable = opening + 'Invocations skill that is worth 50% more\nthan equivalent levels of training in the relevant skills of the spell itself.'
+    const trunk = opening + 'Spellcasting skill that is worth the same as\nequivalent levels of training in the relevant skills of the spell itself.\n\nFor a short time afterward, you may recast the same spell (using the Recast\nability), at a greatly reduced piety cost.'
+    const cost = '\n\nThis ability costs:\nPiety: <blue>---</blue> (about 8% of your maximum possible piety)'
+    const page = describeDisplay('describe-generic', 'Divine Exegesis', trunk + cost)
+    expect(page.title).toBe('神圣释经')
+    expect(page.body).toContain('取决于施法技能')
+    expect(page.body).toContain('「重施」')
+    expect(page.body).toContain('此能力消耗：\n虔诚度： <blue>---</blue> （约占虔诚度上限的 8%）')
+    expect(describeDisplay('describe-generic', 'Divine Exegesis ability', stable).body).toMatch(/祈神技能.*50%/)
+    expect(gameMessageText('<blue>You can now call upon Sif Muna to cast any spell from your library.</blue>', 0))
+      .toBe('<blue>你现在可以请求西芙·穆娜协助施放法术库中的任意法术。</blue>')
+    expect(tMore('[<white>?</white>] toggle between ability selection and description.', 'ability'))
+      .toBe('[<white>?</white>] 在选择能力与查看说明之间切换。')
+    expect(menuLabel('r - Recast Magic Dart', '', 'ability')).toMatch(/^r - 重施：[^A-Za-z]+$/)
   })
 
   it('translates new-game species prose and combined background labels', async () => {
@@ -141,6 +189,245 @@ describe('Chinese preview', () => {
     expect(tMore('[<w>*/%</w>] inventory  [<w>&</w>] all spells  [<w>!</w>] focus mode: <w>off</w>|on', 'actions')).toBe('[<w>*/%</w>] 背包  [<w>&</w>] 全部法术  [<w>!</w>] 专注模式: <w>关</w>|开')
   })
 
+  it('localizes the full unique monster epithet in live and historical messages', async () => {
+    await setLang('zh')
+    const line = '<red>You encounter Duvessa, Sister of Dowan. She is wielding a rapier.</red>'
+    for (const shown of [gameMessageText(line, 0), translateMessageHistory(line)]) {
+      expect(shown).toContain('你遭遇了多万之姐杜维莎。')
+      expect(shown).not.toMatch(/Sister of Dowan/)
+    }
+    expect(gameMessageText('You encounter Dowan, Brother of Duvessa.', 0)).toBe('你遭遇了杜维莎之弟多万。')
+    expect(gameMessageText('You encounter Cassandra the Doomed Oracle.', 0)).toMatch(/^你遭遇了厄命先知[^A-Za-z]+。$/)
+  })
+
+  it('localizes special shop stock, pickup headings, and encounter equipment', async () => {
+    await setLang('zh')
+    expect(menuLabel('a - 826 gold  a book (the Warp)', '', 'shop')).toContain('金币')
+    expect(menuLabel('k - 520 gold  a tin of tremorstones (2/2)', '', 'shop')).toContain('一罐震石（2/2）')
+    expect(menuLabel('b - 130 gold  (dyed) (leather) armour', '', 'shop')).not.toMatch(/dyed|leather/)
+    expect(gameMessageText('You encounter Crazy Yiuf the Enlightened. He is wielding a +3 quarterstaff of chaos and wearing a +2 cloak of willpower.', 0))
+      .toBe('你遭遇了开悟的丘夫。他手持混沌的+3长棍，装备着意志的+2斗篷。')
+    await setLang('en')
+  })
+
+  it('preserves labelled scroll quantities after identification and translates steam combat logs', async () => {
+    await setLang('zh')
+    expect(menuLabel('c - a scroll labelled JIADGH PITZA ×5', '', 'inventory')).toBe('c - 卷轴（标签 JIADGH PITZA）×5')
+    expect(menuLabel('y - a scroll labelled QUERPH KIXTUMA ×3', '', 'use_item')).toBe('y - 卷轴（标签 QUERPH KIXTUMA）×3')
+    expect(menuLabel('<yellow>g - 5 scrolls of fog</yellow>', 'Read which item?', 'use_item')).toBe('<yellow>g - 迷雾卷轴×5</yellow>')
+    expect(menuLabel('<lightgrey>i - 3 scrolls of identify</lightgrey>', 'Read which item?', 'use_item')).toBe('<lightgrey>i - 鉴定卷轴×3</lightgrey>')
+    expect(menuLabel('q - 2 scrolls labelled RIESHR ISTRYOLOR', 'Read which item?', 'use_item')).toBe('q - 卷轴（标签 RIESHR ISTRYOLOR）×2')
+    expect(menuLabel('t - 4 scrolls of teleportation (cancels current teleport)', 'Read which item?', 'use_item')).toBe('t - 传送卷轴（取消当前传送）×4')
+    expect(menuLabel('i - a scroll of identify', 'Read which item?', 'use_item')).toBe('i - 鉴定卷轴')
+    expect(gameMessageText('You are engulfed in a cloud of scalding steam.', 0)).toBe('你被一团滚烫的蒸汽吞没了。')
+    expect(gameMessageText('You are in a cloud of steam!', 0)).toBe('你身处一团蒸汽中！')
+    await setLang('en')
+  })
+
+  it('localizes the generic labelled scroll description without translating its random label', async () => {
+    await setLang('zh')
+    const title = 'o - a scroll labelled UJETIK GOTHANY'
+    const body = 'A disposable arcane formula inscribed on parchment by a professional scribe or sorcerer. Anyone can evoke the power of the arcane formula by reading it out loud, but the nature of that power is not a priori apparent.'
+    const view = describeDisplay('describe-item', title, body)
+    expect(tItem('a scroll labelled UJETIK GOTHANY')).toBe('卷轴（标签 UJETIK GOTHANY）')
+    expect(view.title).toBe('o - 卷轴（标签 UJETIK GOTHANY）')
+    expect(view.body).toContain('一张由专业抄写员或巫师在羊皮纸上书写的一次性奥术咒文。')
+    expect(view.body).not.toContain('disposable arcane formula')
+    expect(view.title).toContain('UJETIK GOTHANY')
+  })
+
+  it('localizes dynamic equipment danger prompts and parchment item names', async () => {
+    await setLang('zh')
+    expect(tTitle('Spend multiple turns changing equipment while an orc is nearby?'))
+      .toBe('更换装备期间附近有兽人，要消耗多个回合吗？')
+    expect(promptText('Spend multiple turns changing equipment while an orc is nearby?'))
+      .toBe('更换装备期间附近有兽人，要消耗多个回合吗？')
+    expect(menuLabel('l - 105 gold pieces  parchment of Passwall', '', 'shop'))
+      .toContain('穿墙术羊皮纸')
+    expect(menuLabel('l - parchment of Passwall', '', 'inventory'))
+      .toContain('穿墙术羊皮纸')
+  })
+
+  it('translates the full immolation scroll message in live and historical logs', async () => {
+    const raw = 'The air around you briefly surges with heat, but it dissipates.'
+    const styled = '<lightgrey>The air around you briefly surges with heat, but it <yellow>dissipates.</yellow></lightgrey>'
+    await setLang('zh')
+    expect(gameMessageText(raw, 0)).toBe('你周围的空气骤然一热，但热浪消散了。')
+    expect(gameMessageText(styled + ' <darkgrey>x2</darkgrey>', 0)).toBe('<lightgrey>你周围的空气骤然一热，但热浪<yellow>消散了。</yellow></lightgrey> <darkgrey>×2</darkgrey>')
+    expect(gameMessageText(raw.replace('it dissipates', 'it quickly dissipates'), 0)).toBe('你周围的空气骤然一热，但热浪很快消散了。')
+    expect(translateMessageHistory(`_<darkgrey>As you read the scroll labelled PELUMIEFUGH, it crumbles to dust.</darkgrey>\n_${styled}`)).toBe(
+      '_<darkgrey>你读完标签为「PELUMIEFUGH」的卷轴，它随即碎成了粉尘。</darkgrey>\n_<lightgrey>你周围的空气骤然一热，但热浪<yellow>消散了。</yellow></lightgrey>')
+    expect(gameMessageText(raw, 25)).toBe(raw)
+    await setLang('en')
+    expect(gameMessageText(styled, 0)).toBe(styled)
+  })
+
+  it('keeps compound combat sentences, equipment enchantments and custom names intact', async () => {
+    await setLang('zh')
+    const mixed = '<lightgrey>The ball python barely misses you. </lightgrey><red>The ball python constricts you.</red>'
+    const expected = '<lightgrey>球蟒险些击中你。 </lightgrey><red>球蟒缠住了你。</red>'
+    expect(gameMessageText(mixed, 0)).toBe(expected)
+    expect(translateMessageHistory(`_${mixed}`)).toBe(`_${expected}`)
+    expect(gameMessageText('Your grab misses the dancing +5 flail of draining.', 0)).toBe('你的擒抱没有击中舞动的汲取的+5连枷。')
+    expect(gameMessageText('Your spectral orc priest barely misses the orc wizard.', 0)).toBe('你的幽灵兽人祭司险些击中兽人巫师。')
+    expect(gameMessageText('Something grabs the unsupported test creature.', 0)).toBe('Something grabs the unsupported test creature.')
+    expect(gameMessageText('You destroy Wayfarer\'s ghost!', 17)).toBe('你摧毁了Wayfarer的幽魂！')
+  })
+
+  it('localizes the wield menu title and empty-key category hint', async () => {
+    await setLang('zh')
+    expect(menuTitle('Wield or unwield which item (- for none)?', 'use_item'))
+      .toBe('持握或收起哪件物品（- 表示不持握）？')
+    expect(menuLabel('Hand Weapons   (go to first with )', '', 'use_item'))
+      .toBe('近战武器（按快捷键跳至首项）')
+    await setLang('en')
+  })
+
+  it('translates orders-to-allies prompt chips while preserving their keys', async () => {
+    await setLang('zh')
+    expect(promptText('Shout!')).toBe('大喊！')
+    expect(promptText('Attack new target')).toBe('攻击新目标')
+    expect(promptText('Retreat!')).toBe('撤退！')
+    expect(promptText('Stop attacking')).toBe('停止攻击')
+    expect(promptText('Guard the area')).toBe('守住此处')
+    expect(promptText('Follow me')).toBe('跟我来')
+  })
+
+  it('translates captured inventory headings without changing styled shortcuts', async () => {
+    await setLang('zh')
+    const categories = inventoryFixture.msgs[0].items.filter(item => item.text.includes('go to first with'))
+    expect(categories.map(item => menuLabel(item.text, '', 'inventory'))).toEqual([
+      '近战武器   （按键跳至首项：<w>)</w><blue>）',
+      '投射物       （按键跳至首项：<w>(</w><blue>）',
+      '护甲         （按键跳至首项：<w>[</w><blue>）',
+      '首饰      （按键跳至首项：<w>"=</w><blue>）',
+      '护符      （按键跳至首项：<w>%</w><blue>）',
+    ])
+  })
+
+  it('translates flight qualifiers while keeping wear state and random artefact names', async () => {
+    await setLang('zh')
+    expect(menuLabel('k - a ring of flight (worn)', '', 'inventory')).toMatch(/^k - 飞行.*戒.*已穿戴/)
+    expect(menuLabel('k - a ring (flight) (worn)', '', 'inventory')).toMatch(/^k - .*戒.*飞行.*已穿戴/)
+    expect(menuLabel('k - the ring "Xom\'s Outrage" (worn) {Fly}', '', 'inventory')).toMatch(/戒.*Xom's Outrage.*已穿戴.*飞行/)
+  })
+
+  it('localizes worn rings and charged wands as complete item names', async () => {
+    await setLang('zh')
+    expect(menuLabel('c - a ring of wizardry (worn)', '', 'inventory')).toBe('c - 法术精通戒指（已穿戴）')
+    expect(menuLabel('c - a wand of iceblast (3)', '', 'inventory')).toBe('c - 冰爆魔杖（3）')
+    expect(menuLabel('c - a wand (iceblast) (3)', '', 'inventory')).toBe('c - 冰爆魔杖（3）')
+    expect(menuLabel('c - a wand (iceblast)', '', 'inventory')).toBe('c - 冰爆魔杖')
+    expect(menuLabel('q - an amulet of guardian spirit (worn)', '', 'inventory')).toBe('q - 守护之灵护身符（已穿戴）')
+    expect(menuLabel('Wands      (go to first with <w>/</w><blue>)', '', 'inventory'))
+      .toBe('魔杖      （按键跳至首项：<w>/</w><blue>）')
+  })
+
+  it('localizes armour enchantment names in detail headings and inventory rows', async () => {
+    await setLang('zh')
+    const raw = 'c - a +2 cloak of poison resistance (worn)'
+    const expected = 'c - 抗毒的+2斗篷（已穿戴）'
+    expect(describeDisplay('describe-item', raw, '').title).toBe(expected)
+    expect(menuLabel(`<lightgrey>${raw}</lightgrey>`, '', 'inventory')).toBe(`<lightgrey>${expected}</lightgrey>`)
+    expect(describeDisplay('describe-item', 'a +2 cloak of fire resistance', '').title).toBe('抗火的+2斗篷')
+    expect(describeDisplay('describe-item', 'a +2 cloak of see invisible', '').title).toBe('看见隐形的+2斗篷')
+    expect(describeDisplay('describe-item', 'a +2 cloak of positive energy', '').title).toBe('负能抗性的+2斗篷')
+    const body = "<yellow>'Of poison resistance': It insulates you from poison.</yellow>\n\n'Of fire resistance': <red>Uncatalogued effect.</red>\n\nStash search prefixes: ego:rPois"
+    const display = describeDisplay('describe-item', raw, body).body
+    expect(display).toContain('<yellow>抗毒： 它能使你免受毒素。</yellow>')
+    expect(display).toContain('抗火： <red>Uncatalogued effect.</red>')
+    expect(display).toContain('ego:rPois')
+  })
+
+  it('localizes the creature list and keeps counts and unknown names', async () => {
+    await setLang('zh')
+    expect(monsterGroupLabel('cerulean imp', 'cerulean imps', 1)).toBe('蔚蓝小恶魔')
+    expect(monsterGroupLabel('inugami', 'inugami', 1)).toBe('犬神')
+    expect(monsterGroupLabel('quokka', 'quokkas', 3)).toBe('短尾矮袋鼠×3')
+    expect(monsterGroupLabel('A Custom Name', undefined, 1)).toBe('A Custom Name')
+    expect(monsterInspectLabel('rat', 1, 3)).toBe('查看老鼠（2/3）')
+    await setLang('en')
+    expect(monsterGroupLabel('quokka', 'quokkas', 3)).toBe('3 quokkas')
+  })
+
+  it('translates pet combat, dismount, and water splash micro-lines', async () => {
+    await setLang('zh')
+    expect(gameMessageText('Your crocodile bites the orc warrior.', 0)).toBe('你的鳄鱼咬了兽人战士。')
+    expect(gameMessageText('You dismount your crocodile.', 0)).toBe('你从你的鳄鱼身上下来。')
+    expect(gameMessageText('Your crocodile misses the orc warrior.', 0)).toBe('你的鳄鱼没有击中兽人战士。')
+    expect(gameMessageText('The crocodile splashes around in the water.', 0)).toBe('鳄鱼在水中扑腾。')
+  })
+
+  it('localizes monster spike and fulminant prism special-effect messages', async () => {
+    await setLang('zh')
+    expect(gameMessageText('The manticore flicks its tail.', 0)).toBe('蝎尾狮甩动尾巴。')
+    expect(gameMessageText('The volley of spikes skewers you!', 0)).toBe('一阵尖刺射中你！')
+    expect(gameMessageText('Barbed spikes become lodged in your body.', 0)).toBe('倒刺深深扎进你的身体。')
+    expect(gameMessageText('<red>Your fulminant prism crackles loudly.</red>', 0))
+      .toBe('<red>你的雷霆棱镜发出响亮的噼啪声。</red>')
+    expect(gameMessageText('The volley of spikes skewers you!', 32)).toBe('The volley of spikes skewers you!')
+  })
+
+  it('localizes special-item acquirement rows with named egos and artefact properties', async () => {
+    await setLang('zh')
+    const rows = [
+      'a - the +2 pair of gloves of Elitism {Regen+ Slay+3}',
+      'b - a +4 bardiche of protection',
+      'c - the fire staff of the Fox {rF+ rN+ Int+3 Stlth+ Fire}',
+      'd - 880 gold pieces (you have 369 gold)',
+    ]
+    expect(rows.map(row => menuLabel(row, '', 'inventory'))).toEqual([
+      'a - 一双精英主义的+2手套 {再生+ 屠戮+3}',
+      'b - 防护的+4长柄斧',
+      'c - 狐狸的火焰法杖 {火抗+ 负能抗+ 智力+3 潜行+ 火系}',
+      'd - 880 枚金币（你现有 369 金币）',
+    ])
+  })
+
+  it('localizes travel item-search rows while preserving keys, destinations, prices and duplicates', async () => {
+    await setLang('zh')
+    const rows = [
+      'a - [carried] b - a +0 pair of boots (worn)',
+      'b - [Lair:2] a +1 pair of boots of flying',
+      'c - [Lair:2] a pair of boots (1 further duplicate)',
+      'd - [D:4] a +0 pair of boots of rampaging (138 gold)',
+    ]
+    expect(rows.map(row => menuLabel(row, '4 matches : travel', 'travel'))).toEqual([
+      'a - [身上] b - 一双+0靴子（已穿戴）',
+      'b - [兽巢:2] 一双飞行的+1靴子',
+      'c - [兽巢:2] 一双靴子（另有 1 件重复物品）',
+      'd - [D:4] 一双横冲直撞的+0靴子（138 金币）',
+    ])
+    expect(menuLabel('<green>b - [Lair:2] a +1 pair of boots of flying</green>', '4 matches : travel', 'travel'))
+      .toBe('<green>b - [兽巢:2] 一双飞行的+1靴子</green>')
+  })
+
+  it('localizes triggered divine effects in both the live log and its history', async () => {
+    await setLang('zh')
+    const lines = [
+      ['Qazlal strips away your elemental protection.', '夺去了你的元素防护。'],
+      ['The Shining One blasts you with cleansing flame!', '以净化烈焰轰击你！'],
+      ['You feel overwhelmed by the shadows around you.', '你感到自己快要被周围的阴影吞没。'],
+    ]
+    for (const [english, chinese] of lines) {
+      const raw = `<red>${english}</red>`
+      for (const shown of [gameMessageText(raw, 0), translateMessageHistory(raw)]) {
+        expect(shown).toContain(chinese)
+        expect(shown).not.toContain(english)
+      }
+    }
+  })
+
+  it('localizes a readied wand in the evocables and inventory menus', async () => {
+    const wand = '<white>g</white> - <yellow>a wand of quicksilver</yellow> <lightgrey>(8)</lightgrey> <darkgrey>(quivered)</darkgrey>'
+    await setLang('zh')
+    expect(menuLabel(wand, 'Evoke which item?', 'use_item')).toBe('<white>g</white> - <yellow>水银魔杖</yellow> <lightgrey>(8)</lightgrey> <darkgrey>（已预备）</darkgrey>')
+    expect(menuLabel('g - a wand of quicksilver (8) (quivered)', 'Evoke which item?', 'use_item')).toBe('g - 水银魔杖 (8) （已预备）')
+    expect(menuLabel('b - 12 stones (quivered)', '', 'inventory')).toBe('b - 石头×12 （已预备）')
+    await setLang('en')
+    expect(menuLabel(wand, 'Evoke which item?', 'use_item')).toBe(wand)
+  })
+
   it('localizes the complete shop confirmation with the original costs and keys', async () => {
     const text = 'Purchase items for 72 gold?  (y/N)\nYou have 102 gold pieces. After the purchase, you will have 30 gold pieces.\n[Esc] exit     [!] buy|examine items     [a-g] mark item for purchase\n[/] sort (type)     [Enter] buy marked items     [A-G] put item on shopping list'
     await setLang('zh')
@@ -235,6 +522,33 @@ describe('Chinese preview', () => {
     expect(translateMessageHistory(raw)).toBe(raw)
   })
 
+  it('translates constriction and invisible threats in live messages and history', async () => {
+    await setLang('zh')
+    const cases = [
+      ['The invisible Erica grabs your quokka. Your quokka is constricted.',
+        '隐形的艾丽卡抓住了你的短尾矮袋鼠。 你的短尾矮袋鼠被缠住了。'],
+      ['The invisible <red>Erica</red> grabs <white>your quokka</white>.',
+        '隐形的<red>艾丽卡</red>抓住了<white>你的短尾矮袋鼠</white>。'],
+      ['<red>Something grabs your seismosaurus egg.<lightgrey> Your seismosaurus egg is constricted.',
+        '<red>某个东西抓住了你的地震龙蛋。<lightgrey> 你的地震龙蛋被缠住了。'],
+      ['Something breaks free of the invisible Erica!', '某个东西挣脱了隐形的艾丽卡的束缚！'],
+      ['<red>The invisible Erica is probably nearby! (Press <white>*t</white> to temporarily disregard this.)</red>',
+        '<red>隐形的艾丽卡可能就在附近！（按 <white>*t</white> 暂时忽略此警告。）</red>'],
+      ['You are being constricted by the invisible Erica.', '你被隐形的艾丽卡缠住了。'],
+      ['Your Sir Rook is constricted!', '你的Sir Rook被缠住了！'],
+      ['There are probably monsters nearby! (Press *t to temporarily disregard this.)',
+        '附近可能有怪物！（按 *t 暂时忽略此警告。）'],
+    ] as const
+    for (const [raw, expected] of cases) {
+      expect(gameMessageText(raw, 0)).toBe(expected)
+      expect(gameMessageText(raw, 25)).toBe(raw)
+    }
+    const history = cases.map(([raw]) => `<darkgrey>_${raw}`).join('\n')
+    expect(translateMessageHistory(history)).toBe(cases.map(([, shown]) => `<darkgrey>_${shown}`).join('\n'))
+    await setLang('en')
+    expect(translateMessageHistory(history)).toBe(history)
+  })
+
   it('keeps the highlighted health and original hit chance in targeting copy', async () => {
     const raw = '<cyan>Aim: <lightgrey>an iron dragon (<yellow>moderately wounded<lightgrey>, 91% to hit)<lightgrey>'
     await setLang('zh')
@@ -311,6 +625,14 @@ describe('Chinese preview', () => {
     expect(gameMessageText(waypoint, 0)).toBe(waypoint)
   })
 
+  it('localizes automatic exploration status and item-detail metadata', async () => {
+    await setLang('zh')
+    expect(gameMessageText('Partly explored, cannot reach some places, items.', 0)).toBe('探索未完成：有些地方无法到达，有物品未拾取。')
+    expect(gameMessageText("Partly explored, can't reach some places, items.", 0)).toBe('探索未完成：有些地方无法到达，有物品未拾取。')
+    expect(gameMessageText('Sigmund begins carving another notch in his scythe.', 0)).toBe('西格蒙德开始在他的镰刀上再刻一道记号。')
+    await setLang('en')
+  })
+
   it('retains portal depth and raw confirmation keys across languages', async () => {
     const raw = 'If you enter this portal you could be pulled as deep as Abyss:3 and might not be able to return immediately. Continue? (y/N)'
     await setLang('zh')
@@ -323,11 +645,19 @@ describe('Chinese preview', () => {
     const learn = 'Memorise Blink, consuming 2 spell levels and leaving 1? (y/N)'
     const forget = 'Forget Blink, freeing 2 spell levels for a total of 3? This spell is not in your library! (y/N)'
     await setLang('zh')
-    expect(promptText(learn)).toMatch(/^要记忆\p{Script=Han}+吗？将消耗 2 个法术等级，剩余 1 个。 \(y\/N\)$/u)
-    expect(promptText(forget)).toMatch(/^要遗忘\p{Script=Han}+吗？将腾出 2 个法术等级，届时共有 3 个。你的法术库里没有这个法术！ \(y\/N\)$/u)
+    expect(promptText(learn)).toMatch(/^要记忆「\p{Script=Han}+」吗？将消耗 2 个法术等级，剩余 1 个。 \(y\/N\)$/u)
+    expect(promptText(forget)).toMatch(/^要遗忘「\p{Script=Han}+」吗？将腾出 2 个法术等级，届时共有 3 个。你的法术库里没有这个法术！ \(y\/N\)$/u)
     await setLang('en')
     expect(promptText(learn)).toBe(learn)
     expect(promptText(forget)).toBe(forget)
+  })
+
+  it('translates possessive spell names in confirmation prompts and preserves the answer keys', async () => {
+    await setLang('zh')
+    const raw = "Memorise Eringya's Surprising Crocodile, consuming 4 spell levels and leaving 5?"
+    expect(promptText(raw + ' (y/N)'))
+      .toBe('要记忆「埃林吉亚之意外鳄鱼」吗？将消耗 4 个法术等级，剩余 5 个。 (y/N)')
+    expect(menuTitle(raw, 'prompt')).toBe('要记忆「埃林吉亚之意外鳄鱼」吗？将消耗 4 个法术等级，剩余 5 个。')
   })
 
   it.each([
@@ -364,7 +694,15 @@ describe('Chinese preview', () => {
     expect(text).toMatch(/a - \p{Script=Han}+.*f \+ \p{Script=Han}+/u)
     expect(rowLength([{ text: text.slice(0, text.indexOf('f +')) }])).toBe(keys[1].col)
     const maces = '<span class="fg8">b - Maces &amp; Flails  0.0</span>'
-    expect(skillLine(maces, scrapeCrt('skills', [maces]))).toMatch(/^<span class="fg8">b - 锤与链枷 +0\.0<\/span>$/)
+    const maceDisplay = skillLine(maces, scrapeCrt('skills', [maces]))
+    expect(maceDisplay).toContain('<span class="fg8">锤与链枷</span>')
+    expect(rowLength([{ text: crtPlainText(maceDisplay) }])).toBe(crtPlainText(maces).length)
+    const hexes = '<span class="fg8">j - Hexes           4.2</span>'
+    const hexKeys = scrapeCrt('skills', [hexes])
+    const localizedHexes = crtPlainText(skillLine(hexes, hexKeys))
+    expect(localizedHexes).toContain('j - 诅咒系')
+    expect(localizedHexes).toContain('4.2')
+    expect(rowLength([{ text: localizedHexes.slice(0, localizedHexes.indexOf('4.2')) }])).toBe(hexKeys[0].col + 20)
     const cast = '<lightgrey>Select a spell to cast</lightgrey>   [<w>?</w>] help'
     expect(tMore(cast)).toBe('<lightgrey>选择要施放的法术</lightgrey>   [<w>?</w>] 帮助')
     const help = 'Skills enhanced by Heroism and cross-training are in <span class="fg2">green</span>. Skills reduced by jademantle form are in <span class="fg5">magenta</span>.'

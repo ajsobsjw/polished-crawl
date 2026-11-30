@@ -10,7 +10,7 @@
 //   * Switching back to English reloads the views from the original data.
 
 import { compileDict, fill, lookup, type Matcher } from './translate'
-import { translateItem } from './items'
+import { translateItem, translateScroll } from './items'
 import { matchTitle } from './titles'
 import { UI_ZH } from './ui-zh'
 import { SUPP_ZH } from './supp-zh'
@@ -18,6 +18,8 @@ import { ABILITY_NAMES, ITEM_NAMES, MONSTER_NAMES, featureName } from './names-z
 import { MANUAL_NAMES } from './manual-zh'
 import { previewNames } from './preview-content'
 import { noteMiss } from './miss-log'
+import { knownMonsterTitle } from './monster-detail'
+import { divineEffectMessage } from './gods'
 
 export type Lang = 'zh' | 'en'
 
@@ -75,6 +77,9 @@ export function loadDict(): Promise<void> {
         if (slots > 2) continue
         merged.set(k, v)
       }
+      // Gameplay wording overrides for entries whose generated catalogue uses
+      // an unsuitable literal rendering in the message log.
+      merged.set('You already know that spell!', '你已经掌握那个法术了！')
       matcher = compileDict(merged)
     })
   }
@@ -125,16 +130,6 @@ const PRONOUNS: Record<string, string> = {
   me: '我', my: '我的', 'the player': '玩家',
 }
 
-const uniqueMonsterNames = new Map([
-  ['Robin of the Strong Arm', '铁臂罗宾'],
-  ['Jessica the Apprentice Sorceress', '见习女巫杰西卡'],
-  ['Murray the Demonic Talking Skull', '会说话的恶魔颅骨默里'],
-  ['Crazy Yiuf the Enlightened', '开悟的疯子尤夫'],
-  ['Jeremiah, Barachi Dreamer', '巴拉奇族逐梦者耶利米'],
-  ['Gastronok the Ponderous', '笨重的加斯特罗诺克'],
-  ['Pargi the Meek', '温顺的帕尔吉'],
-])
-
 const STATUS_WORDS: Record<string, string> = {
   'asleep': '沉睡', 'heavily wounded': '重伤', 'lightly wounded': '轻伤',
   'moderately wounded': '中伤', 'severely wounded': '严重受伤', 'almost dead': '濒死',
@@ -173,7 +168,7 @@ function translateCapture(raw: string): string {
   if (!matcher) return raw
   const trimmed = raw.trim()
   if (!trimmed || !/[A-Za-z]/.test(trimmed)) return raw
-  const unique = uniqueMonsterNames.get(trimmed)
+  const unique = knownMonsterTitle(trimmed)
   if (unique) return unique
   const pronoun = PRONOUNS[trimmed.toLowerCase()]
   if (pronoun) return pronoun
@@ -436,11 +431,12 @@ const explorationCopy = new Map([
   ['The frost grips you!!', '严寒攫住了你！！'],
   ['Sparks of electricity dance around you!', '电火花在你周围跳跃！'],
   ['You throw a poisoned dart.', '你投出一枚淬毒飞镖。'],
+  ['Your fire vortex dissipates.', '你的火焰漩涡消散了。'],
 ])
 
 const combatEvents = new Map([
   ['gestures.', '做了个手势。'], ['gestures at you.', '朝你做了个手势。'], ['casts a spell at you.', '对你施放了法术。'],
-  ['dissipates.', '消散了。'], ['is severely damaged.', '严重受损。'], ['is chilled terribly!', '受到了猛烈的冰寒冲击！'],
+  ['is severely damaged.', '严重受损。'], ['is chilled terribly!', '受到了猛烈的冰寒冲击！'],
   ['is engulfed in a cloud of scalding steam.', '被一团滚烫的蒸汽吞没了。'], ['seems to speed up.', '似乎加快了速度。'],
   ['roars deafeningly!', '发出震耳欲聋的咆哮！'], ['roars!', '咆哮起来！'], ['barks!', '吠叫起来！'], ['convulses!', '抽搐起来！'],
   ['draws vitality from your injuries!', '从你的伤口汲取生命力！'],
@@ -619,36 +615,44 @@ const combatLine = new RegExp(
   `^((?:(?:[Tt]he|[Aa]n?)\\s+)?\\S.*?)\\s+(?:(barely|closely|completely)\\s+)?(${combatVerbs})\\s+(.+?)(,?\\s+but (?:does|do) no damage)?([.!]+)$`,
 )
 
+export function translateCombatActor(raw: string): string | null {
+  if (/^(?:the )?zombie hands$/i.test(raw)) return '僵尸之手'
+  if (/^your grab$/i.test(raw)) return '你的擒抱'
+  const translated = translateCapture(raw)
+  return /\p{Script=Han}/u.test(translated) && (
+    /^.+['’]s ghost$/.test(raw) || !/[A-Za-z]/.test(translated.replace(/「[^」]*」/g, ''))
+  ) ? translated : null
+}
+
 /** Match only when both actors and any named weapon can be resolved. */
 function translateCombat(plain: string): string | null {
   if (splitSentences(plain).length > 1) return null
   const match = combatLine.exec(plain.replace(/\n[ \t]*/g, ' '))
   if (!match) return null
   const [, subject, adverb, verb, targetClause, noDamage, punctuation] = match
-  const actor = translateCapture(subject)
+  const actor = translateCombatActor(subject)
   const resolved = (name: string): boolean =>
     /[\u3400-\u9fff]/.test(name) && !/[A-Za-z]/.test(name.replace(/「[^」]*」/g, ''))
   // An engine-generated ally name can be opaque. Allow a single proper name
   // for an unarmed hit/miss when the other actor is recognized.
-  const namedActor = /^(?:hits|misses)$/.test(verb) && actor === subject && /^[A-Z][a-z]+$/.test(subject)
-  if (!resolved(actor) && !namedActor) return null
-
   const armed = /^(.+?) with (?:(?:its|their|his|her|your) )?(.+)$/.exec(targetClause)
-  const defender = translateCapture(armed?.[1] ?? targetClause)
-  if (!resolved(defender) || (namedActor && armed)) return null
-  if (!armed) return combatBody(actor, defender, verb, adverb, !!noDamage, punctuation)
+  const namedActor = !armed && /^(?:hits|misses)$/.test(verb) && /^[A-Z][a-z]+$/.test(subject) ? subject : null
+  const attacker = actor ?? namedActor
+  const defender = translateCombatActor(armed?.[1] ?? targetClause)
+  if (!attacker || !defender) return null
+  if (!armed) return combatBody(attacker, defender, verb, adverb, !!noDamage, punctuation)
   if (!matcher) return null
   const weapon = translateItem(matcher, armed[2])
   if (!weapon || !resolved(weapon)) return null
-  return combatBody(`${actor}用${weapon}`, defender, verb, adverb, !!noDamage, punctuation)
+  return combatBody(`${attacker}用${weapon}`, defender, verb, adverb, !!noDamage, punctuation)
 }
 
 function combatBody(actor: string, target: string, verb: string, adverb: string | undefined,
   noDamage: boolean, punct: string): string {
   let body: string
   if (verb.startsWith('miss')) {
-    body = adverb === 'barely' ? `${actor}勉强没有击中${target}`
-      : adverb === 'closely' ? `${actor}差一点击中${target}`
+    body = adverb === 'barely' ? `${actor}险些击中${target}`
+      : adverb === 'closely' ? `${actor}差一点就击中${target}`
         : adverb === 'completely' ? `${actor}完全没有击中${target}`
           : `${actor}没有击中${target}`
   } else {
@@ -719,6 +723,33 @@ function splitSentences(text: string): string[] {
 /** One attempt, no cache: used for a whole line and for each of its sentences. */
 function translateOne(text: string): string | null {
   const line = text.trim()
+  if (/^The air around you briefly surges with heat, but it (?:quickly )?dissipates\.$/.test(line)) {
+    return `你周围的空气骤然一热，但热浪${line.includes('quickly') ? '很快' : ''}消散了。`
+  }
+  const dismount = /^You dismount your ([^.!?]+)\.([!?]?)$/i.exec(line)
+  if (dismount) return `你从${translateCapture(`your ${dismount[1]}`)}身上下来。`.replace(/。。$/, '。').replace(/。([!?])$/, '！')
+  const petCombat = /^(Your [^.!?]+?)\s+(?:(barely|closely|completely)\s+)?(bites|hits|misses|claws|pecks|stings|poisons|burns|freezes)\s+((?:the|an?|your)\s+[^.!?]+?)(,?\s+but (?:does|do) no damage)?([.!]+)$/i.exec(line)
+  if (petCombat) {
+    const actor = translateCombatActor(petCombat[1])
+    const target = translateCombatActor(petCombat[4])
+    if (actor && target) {
+      return combatBody(actor, target, petCombat[3].toLowerCase(), petCombat[2]?.toLowerCase(), !!petCombat[5], petCombat[6])
+    }
+  }
+  const waterSplash = /^([^.!?]+) splashes around in the water([.!]+)$/i.exec(line)
+  if (waterSplash) return `${translateCapture(waterSplash[1])}在水中扑腾。`.replace(/。+$/, waterSplash[2].includes('!') ? '！' : '。')
+  const partlyExplored = /^Partly explored, (.+)\.$/.exec(line)
+  if (partlyExplored) {
+    const reasons: Record<string, string> = {
+      "can't reach some places": '有些地方无法到达',
+      'cannot reach some places': '有些地方无法到达',
+      'unopened door': '有未打开的门',
+      'unopened doors': '有未打开的门',
+      items: '有物品未拾取', monsters: '还有怪物',
+    }
+    const clauses = partlyExplored[1].split(/,\s*/)
+    if (clauses.every(clause => reasons[clause])) return `探索未完成：${clauses.map(clause => reasons[clause]).join('，')}。`
+  }
   const seed = /^Game seed: (\d+)(?: \((custom seed|classic levelgen)\))?$/.exec(line)
   if (seed) {
     const mode = seed[2] === 'custom seed' ? '（自定义种子）' : seed[2] === 'classic levelgen' ? '（经典地图生成）' : ''
@@ -726,6 +757,8 @@ function translateOne(text: string): string | null {
   }
   const exact = explorationCopy.get(line)
   if (exact) return exact
+  const sewerPortal = /^There is an entrance to a sewer on this level\. Hurry and find it before the portal rusts away!$/.exec(line)
+  if (sewerPortal) return '本层有一处下水道入口。趁传送门消失前赶快找到它！'
   const stairs = /^You (fly|slide|climb) (up|down)wards\.$/.exec(line)
   if (stairs) return `你向${stairs[2] === 'up' ? '上' : '下'}${stairs[1] === 'fly' ? '飞去' : stairs[1] === 'slide' ? '滑去' : '攀爬'}。`
   const gate = /^You (fly|go) (up|down) through the gate\.$/.exec(line)
@@ -763,8 +796,28 @@ function translateOne(text: string): string | null {
     const copy = monsterDialogue.get(talk[3])
     if (copy) return `${translateCapture(talk[1])}${dialogueVerbs.get(talk[2])}：“${copy}”`
   }
+  const says = /^(.+?) says, "([^"]+)"$/.exec(line)
+  if (says) {
+    const copy = monsterDialogue.get(says[2])
+    if (copy) return `${translateCapture(says[1])}说道：“${copy}”`
+  }
+  const begins = /^(.+?) begins (.+)\.$/.exec(line)
+  if (begins) {
+    const actor = translateCapture(begins[1])
+    const actions: Record<string, string> = {
+      'carving another notch in his scythe': '开始在他的镰刀上再刻一道记号',
+      'carving another notch in her scythe': '开始在她的镰刀上再刻一道记号',
+    }
+    if (actions[begins[2]]) return `${actor}${actions[begins[2]]}。`
+  }
   const miscast = /^You miscast ([^.!?]+)\.$/.exec(line)
   if (miscast) return `你施放${translateCapture(miscast[1])}失败了。`
+  const sporeRelease = /^([^.!?]+) releases? spores? (?:at|around|near) ([^.!?]+)\.?$/i.exec(line)
+  if (sporeRelease) return `${translateCapture(sporeRelease[1])}向${translateCapture(sporeRelease[2])}释放了孢子。`
+  const sporeCloud = /^([^.!?]+) is engulfed in a cloud of (?:dizzying|sleep-inducing|soporific) spores?\.?$/i.exec(line)
+  if (sporeCloud) return `${translateCapture(sporeCloud[1])}被一团令人眩晕的孢子吞没了。`
+  const sleepEffect = /^([^.!?]+) (?:falls|is sent) into a deep sleep\.?$/i.exec(line)
+  if (sleepEffect) return `${translateCapture(sleepEffect[1])}陷入了沉睡。`
   const bloodyFeature = /^There is (.+?), spattered with blood here\.$/.exec(line)
   if (bloodyFeature) {
     const feature = featureName(bloodyFeature[1])
@@ -863,6 +916,9 @@ function translateOne(text: string): string | null {
   if (pounce && splitSentences(line).length === 1) return `${translateCapture(pounce[1])}猛扑向${translateCapture(pounce[2])}${pounce[3].replace(/!/g, '！').replace(/\./g, '。')}`
   const apparition = /^An? (\S+-headed hydra) appears\.$/.exec(line)
   if (apparition) return `${translateCapture(apparition[1])}出现了。`
+  const dissipates = /^([^,.!?]+) dissipates\.$/.exec(line)
+  const dissipating = dissipates && translateCombatActor(dissipates[1])
+  if (dissipating) return `${dissipating}消散了。`
   for (const [suffix, zh] of combatEvents) {
     if (!line.endsWith(` ${suffix}`)) continue
     const name = line.slice(0, -suffix.length - 1)
@@ -873,8 +929,17 @@ function translateOne(text: string): string | null {
     for (const [prefix, zh] of attackEffects) {
       if (!line.startsWith(`${prefix} `)) continue
       const [, target, punctuation] = /^(.+?)([.!]+)$/.exec(line.slice(prefix.length + 1)) ?? []
-      if (target) return zh + effectTarget(target) + punctuation.replace(/!/g, '！').replace(/\./g, '。')
+      if (target) {
+        return zh + effectTarget(target) + punctuation.replace(/!/g, '！').replace(/\./g, '。')
+      }
     }
+  }
+  const steamCloud = /^(You are|You get) (engulfed in|in) a cloud of (scalding steam|steam)([.!])$/i.exec(line)
+  if (steamCloud) {
+    const punctuation = steamCloud[4] === '!' ? '！' : '。'
+    return steamCloud[2].toLowerCase() === 'in'
+      ? (steamCloud[3].toLowerCase() === 'steam' ? `你身处一团蒸汽中${punctuation}` : `你身处一团滚烫的蒸汽中${punctuation}`)
+      : (steamCloud[3].toLowerCase() === 'steam' ? `你被一团蒸汽吞没了${punctuation}` : `你被一团滚烫的蒸汽吞没了${punctuation}`)
   }
   const breath = /^([^.!?]+) breathes (fire|flames|steam|metal splinters|dispelling energy|cold|poison|negative energy|lightning|frost) at ([^.!?]+)([.!]+)$/.exec(line)
   if (breath) {
@@ -921,6 +986,10 @@ function translateOne(text: string): string | null {
     }
   }
   const plainText = text.replace(/<[^>]*>/g, '').trim()
+  const divine = divineEffectMessage(plainText, t)
+  if (divine) return divine
+  const recast = /^Recast (.+?)(?: ability)?$/.exec(plainText)
+  if (recast) return `重施：${tExact(recast[1])}`
   const optionsRead = /^Options read from "([^"\r\n]+)"\.$/.exec(plainText)
   if (optionsRead) return `已从「${optionsRead[1]}」读取设置。`
   const optionsUnreadable = /^Options file "([^"\r\n]+)" is not readable; using defaults\.$/.exec(plainText)
@@ -930,7 +999,7 @@ function translateOne(text: string): string | null {
   if (shopEntrance) return `这里是 ${shopEntrance[1]} 的${shopKind(shopEntrance[2])}入口。`
   const encounter = /^You encounter ([^.!?]+)\.$/.exec(plainText)
   if (encounter) {
-    const unique = uniqueMonsterNames.get(encounter[1])
+    const unique = knownMonsterTitle(encounter[1])
     if (unique) return `你遭遇了${unique}。`
     const names = encounter[1].split(/,\s+(?:and\s+)?|\s+and\s+/)
     return `你遭遇了${names.map(encounterName).join('、')}。`
@@ -1262,6 +1331,12 @@ export function t(text: string): string {
   return out ?? text
 }
 
+/** Exact dictionary lookup for display adapters that must not alter markup or template structure. */
+export function tExact(text: string): string {
+  if (lang !== 'zh' || !matcher || !text) return text
+  return matcher.exact.get(text) ?? text
+}
+
 /**
  * The item grammar's "quarantine the unknown qualifier" fallback is only safe
  * for names. A sentence that happens to end in a known noun ("… a target for
@@ -1285,6 +1360,11 @@ export function tItem(text: string): string {
   if (hit !== undefined) return hit ?? text
   let out: string | null = null
   const plainText = text.replace(/<[^>]*>/g, '').trim()
+  const scroll = /\bscrolls?\b/i.test(plainText) ? translateScroll(matcher, plainText) : null
+  if (scroll) {
+    cache.set(key, scroll)
+    return scroll
+  }
   const priceRow = /^(\S\s*[-+#$]\s+)?(\d+)\s+gold(?:\s+pieces)?\s+(.+)$/i.exec(plainText)
   if (priceRow) {
     const unknown = /\s+\(unknown\)$/i.test(priceRow[3])
@@ -1311,7 +1391,7 @@ export function tItem(text: string): string {
   // A row with a hotkey prefix ("g - a potion") must go through the grammar,
   // which re-attaches the prefix; the plain lookup would drop it.
   if (!out && (/^\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+/.test(plainText) ||
-    /^(?:(?:an?|the|cursed|[+-]\d+)\s+)*pair of\s/i.test(plainText))) {
+    /^(?:(?:an?|the|cursed|[+-]\d+)\s+)*(?:pair of\s|(?:ring|amulet|wand) (?:of |\())/i.test(plainText))) {
     out = translateItem(matcher, plainText, { loose: true })
   }
   if (!out) {
@@ -1331,6 +1411,13 @@ export function tItem(text: string): string {
 export function tLabel(text: string): string {
   if (lang !== 'zh' || !text) return text
   const trimmed = text.trim()
+  const action = ({
+    'Attack new target': '攻击新目标', 'Stop attacking': '停止攻击', 'Retreat!': '撤退！',
+    'Guard the area': '守住此处', 'Follow me': '跟我来', 'Shout!': '大喊！',
+    'Join religion': '信奉此神', 'likes it when you explore': '喜欢你探索世界',
+    'Next section': '下一节', 'Previous section': '上一节', 'Page down': '下一页', 'Page up': '上一页',
+  } as Record<string, string>)[trimmed]
+  if (action) return action
   // Dynamic own-UI labels that a static dictionary cannot key.
   const del = /^Delete in (\d+)$/.exec(trimmed)
   if (del) return text.replace(trimmed, `再按 ${del[1]} 次删除`)
@@ -1443,6 +1530,7 @@ function localizeMoreRun(text: string): string {
     return text.replace('[Y]es or [N]o only, please.', '请只回答是 [Y] 或否 [N]。')
   }
   let out = text
+    .replace(/\btoggle between ability selection and description\./gi, '在选择能力与查看说明之间切换。')
     .replace(/\b(Acquire|Assemble)\s+([^?]+)\?\s*\(([yY]\/N)\)/g, (_all, verb: string, item: string, yn: string) => {
       const zhItem = tItem(item.trim())
       return `${verb === 'Assemble' ? '组装' : '获取'}${zhItem}？（${yn}）`
@@ -1456,7 +1544,7 @@ function localizeMoreRun(text: string): string {
     .replace(/\b(\d+) spells? hidden\b/gi, '已隐藏 $1 个法术')
     .replace(/\bclear(?=\s*$)/g, '清除')
     .replace(/\bSearch for what\? \(regex\)/g, '搜索什么？（正则表达式）')
-    .replace(/\b(?:Casting|Select a spell to cast) with Divine Exegesis: (\d+) MP available\b/g, '神谕阐释：可用 $1 点法力')
+    .replace(/\b(?:Casting|Select a spell to cast) with Divine Exegesis: (\d+) MP available\b/g, '神圣释经：可用 $1 点法力')
     .replace(/\bSelect a spell to imbue your Spellspark Servitor with:/g, '选择要灌注给法术仆从的法术：')
     .replace(/\bI'll put (it|them|some of them) outside for you\./g, (_all, items: string) =>
       `我会把${items === 'it' ? '它' : items === 'them' ? '它们' : '其中一些'}放在外面。`)
@@ -1514,12 +1602,23 @@ function translateNewgamePrompt(plain: string): string {
 export function tTitle(text: string): string {
   if (lang !== 'zh') return text
   const plain = text.replace(/<[^>]*>/g, '').trim()
+  const dangerEquip = /^Spend multiple turns changing equipment while (?:an?|the) (.+?) is nearby\?$/i.exec(plain)
+  if (dangerEquip) {
+    const nearby = translateCapture(dangerEquip[1])
+    return `更换装备期间附近有${nearby}，要消耗多个回合吗？`
+  }
+  const nearbyTurns = /^Spend (multiple|several) turns (.+?) while (?:an?|the) (.+?) is nearby\?$/i.exec(plain)
+  if (nearbyTurns) {
+    const number = nearbyTurns[1].toLowerCase() === 'multiple' ? '多个' : '好几个'
+    const activity = ({ changing: '更换', identifying: '鉴定', enchanting: '附魔', dropping: '丢下', picking: '拾取' } as Record<string, string>)[nearbyTurns[2].split(/\s+/)[0].toLowerCase()]
+    const noun = ({ equipment: '装备', items: '物品', gear: '装备' } as Record<string, string>)[nearbyTurns[2].split(/\s+/).at(-1)!.toLowerCase()]
+    const actor = translateCapture(nearbyTurns[3])
+    if (activity && noun) return `附近有${actor}，${activity}${noun}要消耗${number}回合，确定继续吗？`
+  }
   const ability = plain.match(/^(.+?) ability$/i)
   if (ability) {
-    const known: Record<string, string> = {
-      'Ritual of Binding': '束缚仪式', 'Shatter The Chains': '粉碎锁链',
-    }
-    if (known[ability[1]]) return known[ability[1]]
+    const known = tExact(ability[1])
+    if (known !== ability[1]) return known
   }
   const spellHeader = /^(Your )?Spells \((cast|memorise|describe|hide|show|imbue|adjust)\)((?: {2,}(?:Type|Failure|Level|Power|Damage|Range|Noise))*)$/i.exec(plain)
   if (spellHeader) {

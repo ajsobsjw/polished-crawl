@@ -1,6 +1,7 @@
 // Entries present in one or both pinned description databases but missing
 // from the bundled Chinese catalogue. Values are display prose, not Lua.
 export const MONSTER_PROSE: Record<string, string> = {
+  'Blorkula the Orcula': '布洛库拉曾是个瘦高邋遢的吸血鬼，对色彩有种古怪的痴迷。一名比欧弗的传教士向他伸出援手，让他变成了一个圆胖健壮的兽人，却没改变他对色彩的痴迷。\n\n他能施展遍及彩虹各色的魔法，还学会了把身体分化为多种颜色来避开致命一击。不过即使是他，也得休息一会儿才能再施展这招。',
   Agnes: '这个小妖精多年游历在外，远离族人栖居的森林和沼泽，早已经历了无数风霜。她选用的武器和惊人的速度都彰显了她历经的训练。小看她可要付出代价！',
   Boreas: '一头强健的疾风半人马，从头到腹侧裹着厚重的钢甲。他自称是北风的直系后裔，浑身缠绕的呼啸狂风令大多数质疑者不敢开口。\n\n他既骄傲又凶猛。挡在他和宝珠之间的东西，无一不是用来踩碎的。',
   Goji: '这个大胆的哥布林不知用什么办法驯服了一只幽灵蛾，把它当坐骑。为了坐稳，他把自己和飞蛾缠在一团复杂的绳结里，这无疑妨碍了飞蛾行动。但即便如此，幽灵蛾仍是致命的对手。\n\n至于戈吉嘛……他也在场。',
@@ -28,6 +29,7 @@ export const MONSTER_PROSE: Record<string, string> = {
 // The first paragraph identifies the precise prose variant; the count tells
 // the renderer where the story ends and the live observations begin.
 export const MONSTER_INTROS: readonly [string, number, string][] = [
+  ['Once a gangly and bedraggled vampire', 2, MONSTER_PROSE['Blorkula the Orcula']],
   ['This spriggan is aged and weathered from years', 1, MONSTER_PROSE.Agnes],
   ['A muscular gale centaur, armoured from head to flank', 2, MONSTER_PROSE.Boreas],
   ['An intrepid goblin who has somehow managed to tame a ghost moth', 2, MONSTER_PROSE.Goji],

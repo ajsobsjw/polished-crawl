@@ -4,6 +4,7 @@ import { Osk, oskPrompts } from './osk'
 import { glyph, glyphName, type GlyphName } from './glyphs'
 import type { PadKind } from './gamepad'
 import type { PadEvent } from './gamepad'
+import { getLang, isZh, tLabel } from './i18n'
 
 type Rect = { left: number; top: number; width: number; height: number }
 
@@ -32,7 +33,7 @@ export interface ChatHooks {
 export class Chat {
   root: HTMLElement
   private hiddenTab: HTMLElement
-  private countEl = h('span', { class: 'spectator_count' }, '0 spectators')
+  private countEl = h('span', { class: 'spectator_count' })
   private messageCount = h('span', { class: 'message_count' })
   private body = h('div', { class: 'chat_body', style: { display: 'none' } })
   private specList = h('span', { class: 'spectator_list' }, ' ')
@@ -46,6 +47,7 @@ export class Chat {
   private log: GameState['chat'] | null = null
   private last: GameState['chat'][number] | null = null
   private lastRev = -1
+  private lastLang?: ReturnType<typeof getLang>
   /** the visibility switches as last written (`update`) */
   private lastVis = -1
   private sent: string[] = []
@@ -166,6 +168,15 @@ export class Chat {
    */
   update(state: GameState, inGame: boolean, loggedIn: boolean) {
     if (state.rev.chat !== this.lastRev) this.read(state)
+    const lang = getLang()
+    if (lang !== this.lastLang) {
+      this.lastLang = lang
+      this.updateSpectatorCount()
+      this.updateMessageCount()
+      this.loginText.textContent = tLabel('Log in to chat')
+      this.badge.setAttribute('aria-label', tLabel('Chat'))
+      this.hiddenTab.firstElementChild?.setAttribute('aria-label', tLabel('Show chat'))
+    }
     // client.js reset_visibility: no chat outside a game
     const superHidden = state.chatSuperHidden
     const open = this.body.style.display !== 'none'
@@ -193,8 +204,8 @@ export class Chat {
     const sp = state.spectators
     const n = sp?.count ?? 0
     this.watchers = n
+    this.updateSpectatorCount()
     this.updateBadge()
-    this.countEl.textContent = `${n} ${n === 1 ? 'spectator' : 'spectators'}`
     this.specList.innerHTML = sp?.names ? serverHtml(sp.names) : '&nbsp;'
     // lines: a fresh game is a fresh log. The reducer drops the oldest line
     // past 500, so the next line to draw is found after the last one drawn,
@@ -224,17 +235,23 @@ export class Chat {
     if (atBottom) box.scrollTop = box.scrollHeight
   }
 
+  private updateSpectatorCount() {
+    const n = this.watchers
+    this.countEl.textContent = isZh() ? `${n} 位观众` : `${n} ${n === 1 ? 'spectator' : 'spectators'}`
+  }
+
   private updateMessageCount() {
-    const pressKey = this.newMessages > 0 ? ' (Press F12)' : ''
-    this.messageCount.textContent = `${this.newMessages} new messages${pressKey}`
+    const n = this.newMessages
+    if (isZh()) this.messageCount.textContent = `${n} 条新消息${n > 0 ? '（按 F12 查看）' : ''}`
+    else this.messageCount.textContent = `${n} new messages${n > 0 ? ' (Press F12)' : ''}`
     this.messageCount.classList.toggle('has_new', this.newMessages > 0)
     this.updateBadge()
   }
 
   private updateBadge() {
     // the badge: who is watching, and what is unread
-    const unread = this.newMessages > 0 ? `${this.newMessages} new` : ''
-    this.badgeText.textContent = [this.watchers > 0 ? String(this.watchers) : '', unread].filter(Boolean).join(' · ') || 'Chat'
+    const unread = this.newMessages > 0 ? (isZh() ? `${this.newMessages} 条新消息` : `${this.newMessages} new`) : ''
+    this.badgeText.textContent = [this.watchers > 0 ? String(this.watchers) : '', unread].filter(Boolean).join(' · ') || tLabel('Chat')
     this.badge.classList.toggle('has_new', this.newMessages > 0)
     this.lastVis = -1
   }

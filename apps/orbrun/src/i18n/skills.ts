@@ -1,4 +1,4 @@
-import { crtPlainText, type CrtHotkey } from '../crt-scrape'
+import { crtPlainText, sliceCrtHtml, type CrtHotkey } from '../crt-scrape'
 import { rowLength } from '../grid/rows'
 import { escapeHtml } from '../dom'
 import { isZh, t } from './index'
@@ -71,20 +71,24 @@ export function skillLine(html: string, keys: CrtHotkey[]): string {
   const plain = crtPlainText(html)
   const rows = keys.filter(key => key.kind === 'row')
   if (rows.length) {
-    let out = html
-    for (const { label } of rows) {
+    let out = ''
+    let at = 0
+    for (const { col, label } of rows) {
       const zh = t(label)
       if (zh === label) continue
-      let done = false
-      const pattern = new RegExp(escapeHtml(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( *)')
-      out = out.split(/(<[^>]+>)/).map((run, i) => i % 2 || done ? run : run.replace(pattern, full => {
-        const display = fit(zh, crtPlainText(full).length)
-        if (display === null) return full
-        done = true
-        return escapeHtml(display)
-      })).join('')
+      const start = col + 4
+      const end = start + label.length
+      if (plain.slice(start, end) !== label) continue
+      // The name and its padding often live in different colour spans. Size
+      // the name using both so the next column never shifts.
+      const limit = end + (/^ */.exec(plain.slice(end))?.[0].length ?? 0)
+      const translated = zh + ' '.repeat(Math.max(0, limit - start - rowLength([{ text: zh }])))
+      const opening = /^(?:<[^/][^>]*>)*/.exec(sliceCrtHtml(html, start, start + 1, false))![0]
+      const closing = Array.from(opening.matchAll(/<(\w+)/g), m => `</${m[1]}>`).reverse().join('')
+      out += sliceCrtHtml(html, at, start, false) + opening + escapeHtml(zh) + closing + translated.slice(zh.length)
+      at = limit
     }
-    return out
+    return at ? out + sliceCrtHtml(html, at, Infinity, false) : html
   }
   if (/\bSkill\s{2,}Level\b/.test(plain)) {
     const lastApt = html.lastIndexOf('Apt')

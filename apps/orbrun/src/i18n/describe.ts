@@ -5,9 +5,10 @@
 
 import { getLang, setProseLookup } from './index'
 import { MANUAL_PROSE } from './manual-zh'
-import { EGO_PROSE, translateEgoProse } from './egos'
+import { EGO_PROSE, egoHeading, translateEgoProse } from './egos'
 import { previewDescriptions } from './preview-content'
 import { godKey } from './gods'
+import { abilityProse, abilityProseVariants } from './ability-prose'
 import { MONSTER_INTROS, MONSTER_PROSE, MONSTER_STATUS_PROSE, MONSTER_PROSE_PAIRS } from './monster-prose-zh'
 
 type DescDict = Record<string, Record<string, string>> & {
@@ -43,6 +44,38 @@ const eelDescription = '一块奇异的海化石，装饰着鲍鱼壳和珍珠�
 // Some item entries are rendered by engine-side Lua and cannot be imported as
 // static prose. Translate the rendered variant, keeping the species conditions.
 function renderedItemProse(name: string, paragraph: string): string | null {
+  // The generic scroll entry is keyed as `scroll` in the engine catalogue,
+  // while the title is usually `scroll labelled <random words>` or
+  // `parchment of <spell>`.  Match the rendered prose as well so the random
+  // label remains untouched but the explanation is localized.
+  if (/^(?:scroll(?: labelled .+)?|parchment(?: of .+)?)$/i.test(name) &&
+    /^A disposable arcane formula inscribed on parchment by a professional scribe or sorcerer\. Anyone can evoke the power of the arcane formula by reading it out loud, but the nature of that power is not a priori apparent\.$/.test(paragraph)) {
+    return '一张由专业抄写员或巫师在羊皮纸上书写的一次性奥术咒文。任何人都可以大声读出它，以唤起其中的奥术力量，但这股力量的性质并不会预先显现。'
+  }
+  const smallThrower = 'Unfortunately, it is too long and awkward for you to use.'
+  if (name === 'javelin') {
+    const warning = '可惜它太长，你用起来很不方便，无法投掷。'
+    if (paragraph === smallThrower) return warning
+    if (/^A lightweight (?:penetrating )?spear, designed for throwing\. It will pass through the targets it hits, potentially hitting all targets in its path until it reaches maximum range\.(?: Unfortunately, it is too long and awkward for you to use\.)?$/.test(paragraph)) {
+      return '一根用于投掷的轻矛。它会穿透命中的目标，最远可贯穿射程内沿途的所有目标。' + (paragraph.endsWith(smallThrower) ? warning : '')
+    }
+  }
+  const largeThrower = 'Only large creatures are capable of throwing it.'
+  if (name === 'large rock' && (paragraph === 'A very large and very heavy stone.' || paragraph === `A very large and very heavy stone. ${largeThrower}`)) {
+    return '一块又大又重的石头。' + (paragraph.endsWith(largeThrower) ? '只有大型生物才能投掷它。' : '')
+  }
+  const djinniRestriction = 'It is utterly useless to Djinn.'
+  if (name === 'crystal ball of wucad mu') {
+    const warning = '它对灯神毫无用处。'
+    if (paragraph === djinniRestriction) return warning
+    if (/^A sphere of flawless crystal, shaped by countless mantras\. When one focuses upon it, the boundaries between 'self' and 'other' sometimes seem to blur\.(?: It is utterly useless to Djinn\.)?$/.test(paragraph)) {
+      return '一颗由无数咒语塑成的无瑕水晶球。凝神注视时，「自我」与「他者」的界限有时会变得模糊。' + (paragraph.endsWith(djinniRestriction) ? warning : '')
+    }
+  }
+  if (name === 'skin of zhor') {
+    const skin = /^The (smelly )?skin of some strange animal, native to cold and distant lands\. It radiates the chill of its native habitat\.$/.exec(paragraph)
+    if (skin) return `一张${skin[1] ? '散发臭味的' : ''}兽皮，来自寒冷远方的某种奇异动物。它散发着故土的寒意。`
+  }
   if (name === 'jade talisman' && paragraph.startsWith('Each time the wearer casts a spell from one of those four schools,')) {
     return '施放这四系中的法术时，相应晶体会充能并迸发伤害性魔力。四种晶体同时充能时，暂时提高抗性和坚韧。'
   }
@@ -123,6 +156,32 @@ export function abilityName(text: string): string | null {
   return ASHENZARI_ABILITIES[text.trim()] ?? null
 }
 
+export function describeAbility(title: string, body: string): string | null {
+  if (!dict) return null
+  const name = title.trim().replace(/ ability$/i, '')
+  const key = `${name} ability`
+  const lookup = findProse(key, ['ability'])
+  const supplement = Object.hasOwn(abilityProse, name) ? abilityProse[name] : null
+  const cost = /(?:^|\n)[ \t]*(?:<[^>]+>)*This ability costs:/.test(body)
+  if (!lookup && !supplement && !abilityName(key) && !cost && !/^Recast /.test(name) && name !== 'Chaos Eisegesis') return null
+  const start = /(?:\n[ \t]*)*(?=(?:<[^>]+>)*(?:This ability costs:|SPELLSET_PLACEHOLDER))/.exec(body)?.index ?? body.length
+  const intro = body.slice(0, start)
+  const tail = body.slice(start)
+  if (!intro.trim()) return body
+  const paragraphs = intro.trim().split(/\n[ \t]*\n/)
+  const variants = paragraphs.map(p => {
+    const zh = abilityProseVariants.get(plainOf(p))
+    if (!zh) return null
+    const colour = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(p)
+    return colour ? colour[1] + zh + colour[3] : zh
+  })
+  if (variants.some(Boolean)) {
+    return variants.map((zh, i) => zh ?? paragraphs[i]).join('\n\n') + intro.slice(intro.trimEnd().length) + tail
+  }
+  const translated = lookupProse(intro) ?? supplement ?? lookup ?? paragraphs.map(p => lookupProse(p) ?? p).join('\n\n')
+  return translated + intro.slice(intro.trimEnd().length) + tail
+}
+
 /** The localized "Tag: body" description from dat/descript/zh/monstatus.txt. */
 export function lookupMonsterStatus(tag: string): string | null {
   const table = dict?.monstatus
@@ -162,10 +221,10 @@ function findProse(name: string, kinds?: string[], visited = new Set<string>()):
       if (hit.includes('{{')) continue
       // The exported description database keeps upstream cross-references.
       // Resolve them in the intended catalogue instead of rendering them as tags.
-      const ref = /^<([^<>]+)>$/.exec(hit.trim())?.[1]
+      const ref = /^<([^<>]+)>$/.exec(hit.trim())?.[1] ?? /^\[\[([^\[\]]+)\]\]$/.exec(hit.trim())?.[1]
       if (!ref) return hit
       visited.add(id)
-      const resolved = findProse(ref, ref.endsWith(' ability') ? ['ability'] : [kind], visited) ?? missingReferences.get(ref)
+      const resolved = findProse(ref, ref.endsWith(' ability') ? ['ability'] : ref.endsWith(' spell') ? ['spells'] : [kind], visited) ?? missingReferences.get(ref)
       if (resolved) return resolved
     }
   }
@@ -265,7 +324,11 @@ export function zhDescribe(title: string, body: string, type?: string): string |
       const head = paras.slice(idx, end).join('\n\n')
       if (head.includes('SPELLSET_PLACEHOLDER')) continue
       const entry = lookupProse(head)
-      if (entry) return [...paras.slice(0, idx), entry, ...paras.slice(end)].join('\n\n')
+      if (entry) {
+        // Catalogue prose can carry hard wraps inherited from the terminal.
+        const prose = entry.replace(/(?<=\p{Script=Han})\n(?=\p{Script=Han})/gu, '')
+        return [...paras.slice(0, idx), prose, ...paras.slice(end)].join('\n\n')
+      }
     }
     const intro = MONSTER_INTROS.find(([start]) => plainOf(paras[idx]).startsWith(start))
     if (intro) {
@@ -276,13 +339,20 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   }
   let prose = !matchedItem && title ? findProse(name, kinds) : null
   if (type === 'describe-item' && !matchedItem) {
-    // A rule can follow the opening description without a blank line.
-    const rule = /\n(?=(?:<[^>]+>)*_{5,})/.exec(paras[idx])
-    const opening = rule ? paras[idx].slice(0, rule.index) : paras[idx]
+    // Runtime properties and separators can follow the opening directly.
+    // A catalogue match by item name must not replace those live lines.
+    const runtimeLine = /^(?:_{5,}|It is an ancient artefact\.|(?:[^:\n]{1,40}:\s+)?It affects your |Stash search prefixes: |Menu\/colouring prefixes: )/
+    const openingLines = paras[idx].split('\n')
+    const runtimeAt = openingLines.findIndex(line => {
+      const plain = plainOf(line)
+      const label = /^([^:]+):\s/.exec(plain)?.[1]
+      return runtimeLine.test(plain) || (label !== undefined && egoHeading(label) !== undefined)
+    })
+    const opening = runtimeAt < 0 ? paras[idx] : openingLines.slice(0, runtimeAt).join('\n')
     const next = paras[idx + 1] ?? ''
     const hasProseTail = /^[A-Za-z(]/.test(plainOf(next)) && !/^(?:[\w /-]+:|You |If you |It (?:can|cannot) be )/.test(plainOf(next))
-    prose = lookupProse(opening) ?? renderedItemProse(name.toLowerCase(), plainOf(opening)) ?? (hasProseTail ? prose?.split(/\n[ \t]*\n/)[0] : prose) ?? null
-    if (prose && rule) prose += paras[idx].slice(rule.index)
+    prose = !opening ? null : renderedItemProse(name.toLowerCase(), plainOf(opening)) ?? lookupProse(opening) ?? (hasProseTail ? prose?.split(/\n[ \t]*\n/)[0] : prose) ?? null
+    if (prose && runtimeAt > 0) prose += '\n' + openingLines.slice(runtimeAt).join('\n')
   }
   if (type === 'describe-monster' && /(?:^|\n)\s*(?:<[^>]+>)*\s*(?:Max HP:|Attack\s+Max Damage|SPELLSET_PLACEHOLDER|You have about)/.test(paras[idx])) prose = null
   const book = type === 'describe-item' && bookDescriptions.get(name)

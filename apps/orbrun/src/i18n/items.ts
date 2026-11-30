@@ -13,7 +13,7 @@
 import type { Matcher } from './translate'
 import { featureName } from './names-zh'
 import { bookName } from './book-names'
-import { EGO_LABELS } from './egos'
+import { egoHeading, WEAPON_EGO_LABELS } from './egos'
 
 const ARTICLES = /^(?:a|an|the)\s+/i
 const HOTKEY_PREFIX = /^(\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+)/
@@ -21,8 +21,13 @@ const LEADING_PLUS = /^([+-]\d+)\s+/
 const LEADING_QTY = /^(\d+)\s+/
 const TRAILING_PAREN = /\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/
 const ARMOUR_BASE = /^(?:animal skin|robe|.*\b(?:armour|mail|dragon scales|barding)|cloak|scarf|gloves|helmet|hat|cap|boots|orb|buckler|kite shield|tower shield)$/i
-const ARMOUR_EGOS: Record<string, string> = {
-  'see invisible': '看见隐形', 'positive energy': '负能抗性',
+const SCROLL_NAMES: Record<string, string> = {
+  identify: '鉴定', teleportation: '传送', blinking: '闪烁', 'magic mapping': '魔法地图',
+  fog: '迷雾', fear: '恐惧', summoning: '召唤', immolation: '自焚', poison: '剧毒',
+  torment: '折磨', noise: '噪音', 'random uselessness': '随机无用', amnesia: '遗忘',
+  'brand weapon': '武器附魔', 'enchant weapon': '强化武器', 'enchant armour': '强化护甲',
+  acquirement: '获得', butterflies: '蝴蝶', silence: '沉默', 'holy word': '神圣之语',
+  vulnerability: '脆弱', 'freezing cloud': '冰冻云', 'cancelling current teleport': '传送',
 }
 
 const ADJECTIVES: Record<string, string> = {
@@ -58,6 +63,7 @@ const ADJECTIVES: Record<string, string> = {
   citrine: '黄水晶', cameo: '浮雕', jasper: '碧玉', malachite: '孔雀石',
   soapstone: '皂石', filigree: '金银丝', beryl: '绿柱石',
   large: '大', small: '小', heavy: '沉重', light: '轻便',
+  dyed: '染色的', leather: '皮革', tin: '锡制',
   ebony: '乌木色的', dazzling: '耀眼的',
 }
 
@@ -67,7 +73,8 @@ const SUFFIXES: Record<string, string> = {
   'of speed': '急速',
   'of flame': '烈焰',
   'of acid': '酸蚀', 'of roots': '缠根', 'of poison': '毒雾', 'of disjunction': '隔离',
-  'of guile': '诡诈', 'of mesmerism': '迷惑', 'of valour': '勇武',
+  'of guile': '诡诈', 'of mesmerism': '迷惑', 'of valour': '勇武', 'of repulsion': '偏斥',
+  'of tremorstones': '震石',
   'of fire': '火焰',
   'of frost': '冰霜',
   'of cold': '寒冷',
@@ -99,7 +106,7 @@ const SUFFIXES: Record<string, string> = {
   'of strength': '力量',
   'of intelligence': '智力',
   'of dexterity': '敏捷',
-  'of flying': '飞行', 'of stealth': '潜行', 'of rampaging': '横冲直撞',
+  'of flight': '飞行', 'of flying': '飞行', 'of stealth': '潜行', 'of rampaging': '横冲直撞',
   'of flaming': '烈焰',
   'of electrocution': '电击',
   'of draining': '汲取',
@@ -146,6 +153,9 @@ const SUFFIXES: Record<string, string> = {
   'of the castle': '城堡',
   'of the octopus': '章鱼',
   'of the sphinx': '斯芬克斯',
+  'of elitism': '精英主义',
+  'of the fox': '狐狸',
+  'of fox': '狐狸',
 }
 
 const PROP_BASE: Record<string, string> = {
@@ -159,7 +169,7 @@ const PROP_LABELS: Record<string, string> = {
   '*Rats': '鼠群', '*Silence': '沉默', '*Corrode': '腐蚀', '*Contam': '污染',
   '*Drain': '汲取', '*Slow': '迟缓', '*Noise': '噪音', '*Tele': '传送',
   Ponderous: '笨重',
-  Umbra: '幽影', SInv: '看见隐形', '+Inv': '可隐身',
+  Umbra: '幽影', SInv: '看见隐形', '+Inv': '可隐身', Fly: '飞行', '+Fly': '可飞行',
   Forge: '锻造', Stlth: '潜行', Arm: '护甲', Dodg: '闪避', Tloc: '传送',
   Shape: '变形', Melee: '近战', Range: '远程', Evo: '释放', Conj: '咒法',
   Alch: '炼金', Summ: '召唤', Necro: '死灵', Hex: '诅咒',
@@ -172,6 +182,7 @@ const PROP_LABELS: Record<string, string> = {
   antimagic: '反魔法', pain: '痛苦', heavy: '沉重', spectral: '幽灵',
   speed: '急速', flame: '烈焰', freeze: '冰冻', drain: '汲取',
   Harm: '伤害', Death: '死亡',
+  Elitism: '精英主义', Regent: '摄政', Fox: '狐狸',
 }
 
 /** Label of a property row: "rPois" → 毒抗, "*Rats" → 鼠群, "MP+10" → 法力+10. */
@@ -189,7 +200,7 @@ const PARENS: Record<string, string> = {  worn: '已穿戴',
   unknown: '未知', bound: '已束缚', equipped: '已装备',
   cursed: '被诅咒',
   melded: '已融合',
-  'in inventory': '在背包中',
+  'in inventory': '在背包中', 'unidentified': '未鉴定', 'unidentified scroll': '未鉴定',
   removed: '已取下',
   wielded: '已持握',
   weapon: '武器',
@@ -216,6 +227,7 @@ const PARENS: Record<string, string> = {  worn: '已穿戴',
   attraction: '吸引', 'berserk rage': '狂怒', invisibility: '隐身',
   lignification: '木化', resistance: '抗性', degeneration: '退化',
   experience: '经验', flight: '飞行', stabbing: '背刺',
+  'the warp': '扭曲', dyed: '染色的', leather: '皮革',
 }
 
 function singular(w: string): string {
@@ -335,12 +347,37 @@ export function splitItem(raw: string): ItemParts {
   return { hotkey, plus, qty: qty || displayQty, body: rest.trim().replace(/[.。]$/, ''), paren }
 }
 
+export function translateScroll(m: Matcher, raw: string): string | null {
+  const { hotkey, plus, qty, body, paren } = splitItem(raw)
+  if (plus) return null
+  const count = qty > 1 ? `×${qty}` : ''
+  const labelled = /^scrolls?\s+labell?ed\s+(.+)$/i.exec(body)
+  if (labelled && (!paren || paren.toLowerCase() === 'unknown')) {
+    return `${hotkey}卷轴（标签 ${labelled[1]}）${count}`
+  }
+  const name = /^scrolls? of (.+)$/i.exec(body)?.[1].toLowerCase()
+  if (!name || (paren && paren.toLowerCase() !== 'cancels current teleport')) return null
+  const translated = Object.hasOwn(SCROLL_NAMES, name) ? `${SCROLL_NAMES[name]}卷轴` : m.exact.get(`scroll of ${name}`)
+  return translated ? `${hotkey}${translated}${paren ? '（取消当前传送）' : ''}${count}` : null
+}
+
 /**
  * Translate an item name. Returns null when any piece is unknown, so callers
  * can keep the English name rather than print a half-translated one.
  */
 export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean }): string | null {
   if (!raw || !/[A-Za-z]/.test(raw)) return null
+  const parchment = /^(?:(?:a|an|the)\s+)?(?:pieces\s+)?parchment of (.+)$/i.exec(raw.trim())
+  if (parchment) {
+    const spell = parchment[1].trim()
+    const translated = m.exact.get(spell) ?? m.exact.get(spell.toLowerCase())
+      ?? m.exact.get(`scroll of ${spell.toLowerCase()}`)
+    if (translated && translated !== spell) return `${translated.replace(/的$/, '')}羊皮纸`
+  }
+  const tremor = /^(?:(?:a|an|the)\s+)?tin of tremorstones\s*\((\d+)\/(\d+)\)$/i.exec(raw.trim())
+  if (tremor) return `一罐震石（${tremor[1]}/${tremor[2]}）`
+  const translatedScroll = translateScroll(m, raw)
+  if (translatedScroll) return translatedScroll
   const unknownPotion = raw.trim().replace(/^\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+/, '').replace(/^(?:a|an|the)\s+/i, '').replace(/[.。]$/, '')
   if (/^unlabelled flask containing a single dose of unknown liquid$/i.test(unknownPotion)) {
     const prefix = HOTKEY_PREFIX.exec(raw)?.[1] ?? ''
@@ -398,16 +435,19 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     const zh = parts.map((p) => translateItem(m, p))
     if (zh.length > 1 && zh.every((z) => z !== null)) return prefix + hotkey + zh.join('；')
   }
+  // Pair framing must be applied before whole-name lookups, which often
+  // contain the inner "pair of boots" but omit the leading enchantment.
   // Whole-name hits first (articles included), then the grammar below.
   const bare = noHot.replace(ARTICLES, '')
+  const isPairName = /^(?:(?:cursed\s+)?(?:[+-]\d+\s+)?)?pair of\s+/i.test(bare)
   const cap = bare.charAt(0).toUpperCase() + bare.slice(1)
   const title = bare.replace(/\b[a-z]/g, (c) => c.toUpperCase())
-  const direct = m.exact.get(noHot)
+  const direct = !isPairName && (m.exact.get(noHot)
     ?? m.exact.get(bare)
     ?? m.exact.get(cap)
     ?? m.exact.get(title)
     // Single-word proper nouns often exist only in lower case ("fireball").
-    ?? (bare.includes(' ') ? undefined : m.exact.get(bare.toLowerCase()))
+    ?? (bare.includes(' ') ? undefined : m.exact.get(bare.toLowerCase())))
   if (direct) return prefix + hotkey + direct
   const book = bookName(bare, name => m.exact.get(name))
   if (book) return prefix + hotkey + book
@@ -441,6 +481,9 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   let propNote = ''
   const brace = /^(.*?)\s*(\{.*\})$/.exec(parts.body)
   let body = parts.body
+  // Shop and pickup render some armour materials as parenthesised prefixes:
+  // "(dyed) (leather) armour". They are qualifiers, not unknown item names.
+  body = body.replace(/\((dyed|leather|tin)\)\s*/gi, '$1 ')
   if (brace) {
     body = brace[1].trim()
     const inner = brace[2].replace(/^\{|\}$/g, '')
@@ -449,6 +492,9 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     const tokens = inner.split(/(,\s*|\s+)/).map((tok) => (/,|\s/.test(tok) ? tok : propLabel(tok)))
     propNote = ` {${tokens.join('')}}`
   }
+  // Some inventory rows put the jewellery effect before the worn qualifier.
+  const flightRing = /^ring \(flight\)$/i.test(body)
+  if (flightRing) body = 'ring'
 
   // DCSS puts the enchantment before "pair of". Keep it and the outer
   // qualifiers on the same path as the base name, ego, and artefact properties.
@@ -472,14 +518,23 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   let suffixZh = ''
   let suffixNote = ''
   let artefactName = ''
-  const ofIdx = base.toLowerCase().indexOf(' of ')
+  // Resolve the identity after removing display qualifiers such as charges.
+  const typedName = /^(ring|amulet|wand) \(([^()]+)\)$/i.exec(base)
+  const subtype = /^(ring|amulet|wand)$/i.test(base) && parts.paren
+    ? m.exact.get(`${base} of ${parts.paren}`.toLowerCase())
+    : undefined
+  if (subtype) parts.paren = ''
+  const canonical = !quoted && /^(?:ring|amulet|wand) of /i.test(base)
+    ? m.exact.get(base.toLowerCase())
+    : typedName ? m.exact.get(`${typedName[1]} of ${typedName[2]}`.toLowerCase()) : subtype
+  const ofIdx = canonical ? -1 : base.toLowerCase().indexOf(' of ')
   if (ofIdx > 0) {
     const suffixRaw = base.slice(ofIdx + 1)
     const suffix = suffixRaw.toLowerCase()
     base = base.slice(0, ofIdx)
     const ego = suffix.slice(3)
-    suffixZh = (ARMOUR_BASE.test(base) ? ARMOUR_EGOS[ego] ?? EGO_LABELS[ego] : undefined)
-      ?? SUFFIXES[suffix] ?? ''
+    suffixZh = (ARMOUR_BASE.test(base) ? egoHeading(ego) : undefined)
+      ?? SUFFIXES[suffix] ?? (!quoted && !brace && Object.hasOwn(WEAPON_EGO_LABELS, ego) ? WEAPON_EGO_LABELS[ego] : '')
     if (!suffixZh) {
       // "of <spell/item name>": the name is in the engine dictionary
       // ("parchment of Call Canine Familiar").
@@ -509,7 +564,7 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   }
 
   const baseWords = base.split(/\s+/).filter(Boolean)
-  const baseZh = phrase(m, baseWords) ?? (opts?.loose ? loosePhrase(m, baseWords) : null)
+  const baseZh = canonical || (phrase(m, baseWords) ?? (opts?.loose ? loosePhrase(m, baseWords) : null))
   if (!baseZh) return null
 
   // "+0" is noise in Chinese names (and every starting weapon has it).
@@ -517,6 +572,7 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   const plus = pair || enchantment !== '+0' ? enchantment : ''
   const framing = pair ? `${pair[1] ? '被诅咒的' : ''}一双` : ''
   let out = framing + (suffixZh ? `${suffixZh}的${plus}${baseZh}` : `${plus}${baseZh}`)
+  if (flightRing) out += '（飞行）'
   if (scroll) out += `（标签 ${scroll[1]}）`
   if (quothName || artefactName) out += `「${quothName || artefactName}」`
   if (!suffixZh && suffixNote) out += `（${suffixNote}）`
@@ -533,11 +589,12 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     const price = /^(\d+)\s+gold(?:\s+pieces)?$/i.exec(parts.paren)
     const gained = /^gained\s+(\d+)$/i.exec(parts.paren)
     const brand = SUFFIXES[`of ${parts.paren.toLowerCase()}`]
+      ?? (!quoted && !brace && Object.hasOwn(WEAPON_EGO_LABELS, parts.paren.toLowerCase()) ? WEAPON_EGO_LABELS[parts.paren.toLowerCase()] : undefined)
       ?? m.exact.get(parts.paren)
     let inner = known ?? brand
       ?? (price ? `${price[1]} 金币`
         : gained ? `获得 ${gained[1]}`
-          : /^\d+$/.test(parts.paren) ? parts.paren : '')
+          : /^\d+(?:\/\d+)?$/.test(parts.paren) ? parts.paren : '')
     if (!inner && nested) {
       const qual = { worn: '已穿戴', curse: '被诅咒', bound: '已束缚' }[nested[2].toLowerCase()] ?? nested[2]
       inner = `${translateItem(m, nested[1]) ?? nested[1]}（${qual}）`

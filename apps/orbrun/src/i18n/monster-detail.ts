@@ -1,5 +1,5 @@
 import { stripDcss } from '../game/dcss-colors'
-import { isZh, t, tItem, tTitle } from './index'
+import { isZh, t, tExact, tItem, tTitle } from './index'
 import { lookupMonsterStatus, lookupProse } from './describe'
 import { translateMonsterPanelStatus } from './status'
 import { matchTitle } from './titles'
@@ -13,9 +13,9 @@ const epithets: Record<string, string> = {
   'Bai Suzhen, Madame White Snake': '白蛇夫人', 'Boreas, Scion of the North Wind': '北风之裔',
   'Boris, Master of Life and Death': '生死大师', 'Cassandra the Doomed Oracle': '厄命先知',
   'Cerebov, Demon Lord of Fire and Steel': '火与钢的魔君', 'Chuck the Collector': '收藏家',
-  'Crazy Yiuf the Enlightened': '开悟者', 'Dispater, Lord of the Iron City': '铁城之主',
+  'Crazy Yiuf the Enlightened': '开悟的', 'Dispater, Lord of the Iron City': '铁城之主',
   'Dissolution, High Priest of Jiyva': '吉瓦的大祭司', 'Donald the Adventurer': '冒险家',
-  'Dowan, Brother of Duvessa': '杜薇莎之弟', 'Duvessa, Sister of Dowan': '多万之姐',
+  'Dowan, Brother of Duvessa': '杜维莎之弟', 'Duvessa, Sister of Dowan': '多万之姐',
   'Edmund the Younger': '小', 'Ereshkigal, Queen of Tartarus': '暗狱女王', 'Erica the Fiery-Tempered': '火爆脾气的',
   'Erolcha the Cunning': '狡猾的', 'Eustachio the Magnificent': '非凡的', 'Fannar the Cold-Hearted': '冷酷的',
   'Frances, Duchess of Pandemonium': '混沌魔域女公爵', 'Frederick the Flawless': '完美无瑕的',
@@ -45,11 +45,37 @@ const epithets: Record<string, string> = {
   'Vv the Exile': '流亡者', 'Wiglaf the Gunnerdwarf': '矮人枪手', "Xak'krixis, Royal Expeditionary Alchemist": '皇家远征炼金师',
   'Xtahua the Ancient': '远古之龙', 'Zenata, Seeker of Sheza': '谢扎的追寻者',
 }
-const extraNames: Record<string, string> = { Boreas: '玻瑞阿斯', Goji: '戈吉', Agnes: '阿格尼丝', Nessos: '内索斯' }
-export function monsterTitle(title: string): string {
-  if (!Object.hasOwn(epithets, title)) return tTitle(title)
+const extraNames: Record<string, string> = {
+  Boreas: '玻瑞阿斯', Goji: '戈吉', Agnes: '阿格尼丝', Nessos: '内索斯',
+  'Crazy Yiuf': '丘夫',
+}
+export function knownMonsterTitle(title: string): string | null {
+  if (!isZh() || !Object.hasOwn(epithets, title)) return null
   const name = title.split(/,| the | Earthshaker$| of the /)[0]
   return `${epithets[title]}${extraNames[name] ?? t(name)}`
+}
+
+export function monsterTitle(title: string): string {
+  if (!isZh()) return title
+  const draugr = /^(?:An? )?(.+) draugr\.?$/i.exec(title)
+  if (draugr) {
+    const species = tExact(draugr[1])
+    if (species !== draugr[1]) return `${species}尸鬼`
+  }
+  return knownMonsterTitle(title) ?? tTitle(title)
+}
+
+export function monsterGroupLabel(name: string, plural: string | undefined, count: number): string {
+  const localized = knownMonsterTitle(name) ?? tExact(name)
+  if (count === 1) return localized
+  if (localized !== name) return `${localized}×${count}`
+  return `${count} ${plural || name}`
+}
+
+export function monsterInspectLabel(name: string, index: number, count: number): string {
+  const position = count > 1 ? ` (${index + 1} of ${count})` : ''
+  if (!isZh()) return `Inspect ${name}${position}`
+  return `查看${monsterGroupLabel(name, undefined, 1)}${count > 1 ? `（${index + 1}/${count}）` : ''}`
 }
 
 /** A species quote may directly follow the monster's own quote. */
@@ -204,17 +230,31 @@ export function monsterAttackTable(body: string): string {
   return lines.join('\n')
 }
 
+const statLabels: Record<string, string> = { 'Max HP': '最大生命', Will: '意志', AC: '护甲', EV: '闪避', SH: '格挡',
+    rF: '火抗', rC: '寒抗', rPois: '毒抗', rNeg: '负能抗性', rElec: '电抗', Threat: '威胁', Class: '类别', Size: '体型', Int: '智力', Regen: '再生' }
+const statValues: Record<string, string> = { 'V. Small': '极小', 'V. Large': '极大', Nonliv: '非生命', Insect: '昆虫', Plant: '植物', Animal: '动物',
+  Tiny: '微小', Small: '小', Medium: '中', Large: '大', Big: '巨大', Giant: '巨型', Lethal: '致命', Natural: '自然', Human: '人类',
+  Minor: '轻微', Undead: '亡灵', Mindless: '无心智', None: '无' }
+const statKey = Object.keys(statLabels).join('|')
+const statStart = new RegExp(`^(?:${statKey}):`)
+const statField = new RegExp(`\\b(${statKey}):([ \\t]*(?:<[^>]+>[ \\t]*)*)((?:(?!\\b(?:${statKey}):)[^<])+)?`, 'g')
+
+function targetName(name: string): string {
+  const ally = /^your (.+)$/.exec(name)
+  if (!ally) return name
+  const localized = ally[1] === 'inugami' ? '犬灵' : tExact(ally[1])
+  return `你的${localized}`
+}
+
 export function monsterDetailLine(raw: string): string | null {
   const line = stripDcss(raw).trim()
-  if (/^<(?:lightgrey|darkgrey)>\s*(?:Max HP|Will|AC|EV|SH|rF|rC|rPois|rNeg|rElec|Threat|Class|Size|Int|Regen):/.test(raw)) {
-    return raw.replace(/(<(?:lightgrey|darkgrey)>)(\s*)([^:<>]+): (.*?)(\s*)(?=<\/)/g, (_, tag, indent, label, value, pad) => {
-      const labels: Record<string, string> = { 'Max HP': '最大生命', Will: '意志', AC: '护甲', EV: '闪避', SH: '格挡',
-        rF: '火抗', rC: '寒抗', rPois: '毒抗', rNeg: '负能抗性', rElec: '电抗', Threat: '威胁', Class: '类别', Size: '体型', Int: '智力', Regen: '再生' }
-      const stats: Record<string, string> = { 'V. Small': '极小', 'V. Large': '极大', Nonliv: '非生命', Insect: '昆虫' }
-      const translated = stats[value] ?? stats[value.replace(/\.$/, '')] ?? (/^[~\d+. -]+$/.test(value) ? value : t(value).replace('/turn', '/回合'))
-      return `${tag}${indent}${labels[label] ?? label}: ${translated}${pad}`
-    })
-  }
+  if (statStart.test(line)) return raw.replace(statField, (_, label: string, gap: string, field: string | undefined) => {
+    const value = field?.trimEnd() ?? ''
+    const translated = value ? statValues[value] ?? tExact(value).replace('/turn', '/回合') : ''
+    return `${statLabels[label]}：${gap}${translated}${field?.slice(value.length) ?? ''}`
+  })
+  if (/^(?:攻击 {4}最大伤害|\S.* {4}\d)/.test(line) && /\p{Script=Han}/u.test(line)) return raw
+  if (/^\s{2,}your /.test(stripDcss(raw))) return raw.replace(/your ([^<>\n]+?)(?=\s*$|<)/, name => targetName(name))
   const speed = /^Speed: (\d+%)(.*)$/.exec(line)
   if (speed) {
     const labels: Record<string, string> = { attack: '攻击', shoot: '射击', travel: '移动', swim: '游泳', pray: '祈祷', magic: '施法' }
@@ -253,7 +293,7 @@ export function monsterDetailLine(raw: string): string | null {
     const damage = /^deals (\d+d\d+)( fire)? damage( when destroyed)?\.$/.exec(detail)
     if (damage) return `${who}${damage[3] ? '被摧毁时' : ''}造成 ${damage[1]} 点${damage[2] ? '火焰' : ''}伤害。`
     const target = /^(currently targeted by|currently targeting) (.+)\.$/.exec(detail)
-    if (target) return target[1] === 'currently targeted by' ? `${who}正被${target[2]}锁定。` : `${who}正锁定${target[2]}。`
+    if (target) return target[1] === 'currently targeted by' ? `${who}正被${targetName(target[2])}锁定。` : `${who}正锁定${targetName(target[2])}。`
     if (detail === 'currently targeted by:') return `${who}正被以下盟友锁定：`
     if (/^currently invisible to you and /.test(detail)) {
       if (detail.includes('was last observed here.')) return `${who}目前对你隐形；你不知道确切位置，这里是最后一次看见${who}的地方。`

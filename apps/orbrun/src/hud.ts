@@ -28,8 +28,11 @@ import type { GridHost } from './grid/host'
 import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type MobileDungeon } from './grid/mobile'
 import type { Spell } from './spell-bar'
 import { paneRows } from './grid/messages'
-import { isZh, t, tLabel } from './i18n'
+import { getLang, isZh, t, tLabel } from './i18n'
 import { controlText } from './i18n/controls'
+import { formattedLabel } from './i18n/game-display'
+import { monsterGroupLabel, monsterInspectLabel } from './i18n/monster-detail'
+import { shellText } from './i18n/shell'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
 import { PORTRAIT_ROWS, statsRows, type BarMemory } from './grid/stats'
@@ -320,7 +323,7 @@ export class Hud {
 
   floatingInteract = false
   private readonly editLayout = h('button', {
-    type: 'button', class: 'layout-launcher', title: 'Edit touch layout', 'aria-label': 'Edit touch layout', 'aria-haspopup': 'dialog',
+    type: 'button', class: 'layout-launcher', title: controlText('Edit touch layout'), 'aria-label': controlText('Edit touch layout'), 'aria-haspopup': 'dialog',
   }, h('span', { class: 'layout-mark', 'aria-hidden': 'true' }, ...TILE_POSITIONS.pair.map(() => h('i'))))
   /** Base cell dimensions shared by the compass, shortcuts and contextual controls. */
   private touchbar = h('div', { class: 'touchbar', hidden: true, style: { '--tb-w': TOUCH_BUTTON_W + 'px', '--tb-h': TOUCH_BUTTON_H + 'px' } })
@@ -430,10 +433,13 @@ export class Hud {
     this.stats.addEventListener('pointerout', (ev) => {
       if (ev.target === this.statusTooltipAnchor) this.dismissStatusTooltip()
     })
-    // The log handles a pending --more-- where it takes clicks. Taps through to
-    // the canvas use dismissesMoreAt instead.
+    // The live log's text opens Crawl's own history; empty space still lets
+    // clicks reach the dungeon. A pending --more-- takes precedence.
     this.messages.addEventListener('click', () => {
       if (this.messages.classList.contains('dismissable')) hooks.onBarAction(CONTINUE)
+      else if (this.messages.classList.contains('history-available')) {
+        hooks.onBarAction({ kind: 'keys', seq: [{ key: 16 }], label: 'Message history' })
+      }
     })
   }
 
@@ -718,6 +724,8 @@ export class Hud {
       this.lastMsgKey = msgKey
       this.renderMessages(state, spectating, typed)
     }
+    this.messages.classList.toggle('history-available', !spectating && !panel && ctx.mode === 'command' && !state.messages.more && !state.messages.textCursor && !state.textInput)
+    this.messages.title = this.messages.classList.contains('history-available') ? (isZh() ? '查看消息历史（Ctrl+P）' : 'Message history (Ctrl+P)') : ''
     this.renderMenus(ctx, padKind, menus && device === 'pad' && !spectating)
     // what takes a finger differs from what takes a mouse (styles.css .hud.touch)
     this.root.classList.toggle('touch', device === 'touch')
@@ -1205,7 +1213,7 @@ export class Hud {
       return
     }
     if (active()) {
-      this.monsterTooltip.textContent = 'Loading description…'
+      this.monsterTooltip.textContent = isZh() ? '正在加载描述…' : 'Loading description…'
       this.monsterTooltip.hidden = false
       this.placeMonsterTooltip(hover.x, hover.y)
     }
@@ -1258,7 +1266,8 @@ export class Hud {
     if (!canInspect) this.cancelMonsterHover()
     const compact = this.mobile?.portrait ?? false
     const { minibarStyle, minibarPosition } = this.minibarAppearance
-    const pre = [scene.revision, state.rev.any, gd, canInspect, compact, minibarStyle, minibarPosition]
+    const lang = getLang()
+    const pre = [scene.revision, state.rev.any, gd, canInspect, compact, minibarStyle, minibarPosition, lang]
     if (!changed(this.monstersPre, pre)) return
     this.monstersPre = pre
     const groups = monsterGroups(scene)
@@ -1269,6 +1278,7 @@ export class Hud {
     const vs = typeof o.tile_viewport_scale === 'number' && o.tile_viewport_scale > 0 ? o.tile_viewport_scale : 100
     const w = Math.max(16, Math.min(compact ? PORTRAIT_MONSTER_CELL : 64, Math.round((px * vs) / 100)))
     const key = JSON.stringify([
+      lang,
       invis,
       canInspect,
       mode,
@@ -1280,7 +1290,7 @@ export class Hud {
       o.tile_filter_scaling,
       gd?.version,
       state.rev.map,
-      groups.map((g) => g.map((m) => [m.x, m.y, (m.ref as Monster).id, m.name, m.damage, m.attitude, m.threat])),
+      groups.map((g) => g.map((m) => [m.x, m.y, (m.ref as Monster).id, m.name, (m.ref as Monster).plural, m.damage, m.attitude, m.threat])),
     ])
     if (key === this.monstersKey) return
     this.monstersKey = key
@@ -1319,7 +1329,7 @@ export class Hud {
           const id = gd.main.id('UNSEEN_INVISIBLE')
           if (id !== undefined) row.r2d.drawTiles([id], 0, 0, w)
         }
-        row.name.innerHTML = formattedStringToHtml('<magenta>' + invis + '</magenta>')
+        row.name.innerHTML = formattedStringToHtml('<magenta>' + formattedLabel(invis, t) + '</magenta>')
         row.name.classList.add('invisible-desc')
         row.portraitActions.hidden = true
         row.ellipsis?.remove()
@@ -1343,7 +1353,7 @@ export class Hud {
           button = h('button', { class: 'monster-inspect', type: 'button' })
           row.portraitActions.append(button)
         }
-        const label = 'Inspect ' + monster.name + (group.length > 1 ? ` (${j + 1} of ${group.length})` : '')
+        const label = monsterInspectLabel(monster.name, j, group.length)
         button.setAttribute('aria-label', label)
         this.monsterTargets.set(button, group[j])
         button.onclick = () => {
@@ -1358,16 +1368,14 @@ export class Hud {
         this.monsterTargets.set(row.node, first)
         this.monsterTargets.set(row.name, first)
       }
-      if (group.length === 1) {
-        row.name.textContent = mon.name
-        if (mode === 'glyphs') {
-          // monster_list.js: in glyph mode a coloured box beside the glyph shows the wounds
-          row.health.className = (first.damage || 'uninjured') + ' health'
-          row.health.style.width = w + 'px'
-          row.health.style.height = w + 'px'
-          row.health.style.display = ''
-        }
-      } else row.name.textContent = group.length + ' ' + (mon.plural || mon.name)
+      row.name.textContent = monsterGroupLabel(mon.name, mon.plural, group.length)
+      if (group.length === 1 && mode === 'glyphs') {
+        // monster_list.js: in glyph mode a coloured box beside the glyph shows the wounds
+        row.health.className = (first.damage || 'uninjured') + ' health'
+        row.health.style.width = w + 'px'
+        row.health.style.height = w + 'px'
+        row.health.style.display = ''
+      }
       row.name.classList.add(first.attitude || 'hostile')
       row.name.classList.add(first.threat || 'easy')
       if (i === rows - 1 && rows < groups.length + (invis ? 1 : 0)) {
@@ -1848,7 +1856,7 @@ export class Hud {
     this.spellbar.hidden = !view
     if (!view) return
     const { spells, lit, short } = view
-    const key = JSON.stringify(spells) + '@' + window.devicePixelRatio + '#' + gd?.version
+    const key = JSON.stringify(spells) + '@' + window.devicePixelRatio + '#' + gd?.version + ':' + getLang()
     if (this.spellTrackKey !== key) {
       this.spellTrackKey = key
       const scroll = this.spellTrack.scrollLeft
@@ -1858,7 +1866,6 @@ export class Hud {
     if (this.spellTrack.parentElement !== this.spellbar) {
       this.spellbar.replaceChildren(this.spellTrack, this.spellButton(null, false, gd, false, true))
       this.spellbar.setAttribute('role', 'group')
-      this.spellbar.setAttribute('aria-label', 'Spell shortcuts')
     }
     for (const [i, button] of Array.from(this.spellTrack.children).entries()) {
       const active = spells[i].letter === lit
@@ -1868,6 +1875,13 @@ export class Hud {
       else button.removeAttribute('aria-current')
     }
     const book = this.spellTrack.nextElementSibling as HTMLButtonElement
+    const bookLabel = shellText('Spellbook')
+    if (book.title !== bookLabel) {
+      book.title = bookLabel
+      book.setAttribute('aria-label', bookLabel)
+    }
+    const railLabel = shellText('Spell shortcuts')
+    if (this.spellbar.getAttribute('aria-label') !== railLabel) this.spellbar.setAttribute('aria-label', railLabel)
     book.disabled = !view.commands
   }
 
@@ -1876,8 +1890,8 @@ export class Hud {
     const more = gd ? commandTileId(gd, 'CMD_CAST_SPELL') : undefined
     const size = mobile ? 30 : SPELL_SLOT
     const icon = spell ? tileCanvas(gd, spell.tile, 1, size) : more === undefined ? touchGlyph('action') : tileCanvas(gd, [{ t: more }], 1, size)
-    const label = spell?.name ?? (mobile ? 'Spellbook' : 'More spells')
-    const name = spell?.fail ? label + ', ' + spell.fail + ' fail' : label
+    const label = spell ? (mobile ? t(spell.name) : spell.name) : (mobile ? shellText('Spellbook') : 'More spells')
+    const name = !spell?.fail ? label : mobile && isZh() ? `${label}，失败率 ${spell.fail}` : `${label}, ${spell.fail} fail`
     const btn = h('button', { type: 'button', class: 'tb' + (lit ? ' lit' : '') + (short ? ' short' : '') + (spell ? '' : ' more'), title: name, 'aria-label': name }, icon)
     btn.addEventListener('pointerdown', () => btn.classList.add('down'))
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, () => btn.classList.remove('down'))
@@ -2253,7 +2267,10 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   else delete btn.dataset.holdShortcut
   const shownHtml = isZh() && l.labelHtml ? l.labelHtml.split('|').map(part => {
     const wordBreak = part.startsWith('<wbr>') ? '<wbr>' : ''
-    const rendered = formattedStringToText(part.slice(wordBreak.length))
+    // labelHtml can include a presentation <span> around the active word.
+    // Strip that wrapper before reading the source text so formatting markup
+    // is not mistaken for visible caption text by the colour-tag helper.
+    const rendered = formattedStringToText(part.slice(wordBreak.length).replace(/<\/?span\b[^>]*>/gi, ''))
     const localized = localizeTouchPart(rendered)
     if (localized === rendered) return part
     const colour = /class="([^"]+)"/.exec(part)?.[1]

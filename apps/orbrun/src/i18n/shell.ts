@@ -27,6 +27,11 @@ const copy = new Map(Object.entries({
   'Log in': '登录', 'Log out': '退出登录', Register: '注册', 'Forgot password': '忘记密码', Accounts: '账号',
   'About & credits': '关于与致谢', 'What’s new': '更新内容', Play: '开始游戏', Watch: '观战',
   'Play Offline': '离线游玩', 'Back to online play': '返回联机模式', Settings: '设置', Quit: '退出',
+  'Install as app': '安装为应用',
+  'In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered, then tap Add.': '在 Safari 中轻点“共享”，再选“添加到主屏幕”。如有“作为网页 App 打开”选项，请开启后轻点“添加”。',
+  'In your browser’s menu, look for Install app, Install and create shortcut, or Add to Home screen.': '打开浏览器菜单，选择“安装应用”“安装并创建快捷方式”或“添加到主屏幕”。',
+  'Launch Polished Crawl from your home screen.': '请从主屏幕启动 Polished Crawl。',
+  Install: '安装', 'Dismiss install prompt': '关闭安装提示',
   'Offline play': '离线游玩', 'More versions & modes': '更多版本与模式',
   'Log in to play.': '请登录后游玩。', 'Logging in…': '正在登录…',
   'Loading game versions…': '正在加载游戏版本…', 'No games offered by this server.': '此服务器未提供游戏。',
@@ -61,7 +66,7 @@ const copy = new Map(Object.entries({
   Overview: '概览', Powers: '神力', Wrath: '神怒', Extra: '其他',
   Title: '称号', Favour: '神恩', 'Granted powers': '赐予的神力', '(Cost)': '（消耗）',
   'Join religion': '信奉此神', 'Menu controls': '菜单操作', 'Reset to defaults': '恢复默认设置',
-  'Spellbook': '法术书', 'More spells': '更多法术',
+  'Spellbook': '法术书', 'More spells': '更多法术', 'Spell shortcuts': '法术快捷栏',
   wield: '持握', unwield: '放下武器', wear: '穿上', 'put on': '戴上', 'take off': '脱下', remove: '取下',
   drop: '丢下', quaff: '饮用', read: '阅读', evoke: '发动', quiver: '备弹', fire: '发射',
   inscribe: '题记', adjust: '调整物品快捷键', 'skill target': '设定技能目标', 'memorise this spell': '记忆此法术',
@@ -77,6 +82,116 @@ const copy = new Map(Object.entries({
   'Death debris lifetime': '死亡碎屑持续时间', Shared: '通用', 'Burst variation': '喷溅随机幅度',
   'Sound effects': '音效', 'Master volume': '主音量', 'Effects volume': '音效音量', 'Effect playback': '音效播放模式',
   Hints: '操作提示', 'Layout & scale': '布局与缩放', Layout: '布局', 'UI scale': '界面缩放', HUD: '游戏面板',
+  'Dungeon camera, health bars, lighting, animation and movement.': '设置地牢视角、生命条、光照、动画和移动效果。',
+  '2.5D perspective': '2.5D 透视',
+  'Off shows square tiles from directly above. On adds angled terrain and raised walls.': '关闭时从正上方观看方形图块；开启后使用倾斜视角，墙壁带有高度。',
+  'With 2.5D perspective on, lower angles show taller walls and higher angles show more floor.': '开启 2.5D 透视时，倾角越小，墙壁看起来越高；倾角越大，看到的地面越多。',
+  '100% fits a full field of view on phones and tablets. Zoom in for larger tiles.': '100% 可在手机和平板上显示完整视野；放大可让图块更大。',
+  'Pinch to zoom': '双指缩放',
+  'Use two fingers on the dungeon to change and save your zoom level.': '在地牢画面上用双指缩放，缩放比例会自动保存。',
+  'Health bar style': '生命条样式', 'Health bars': '生命条', Alternate: '斜边样式',
+  'Use the original WebTiles bars or beveled bars with brighter tips.': '选择 WebTiles 原版样式，或末端更明亮的斜边样式。',
+  'Health bar position': '生命条位置', Top: '头顶', Bottom: '脚下',
+  'Place bars at creatures’ feet or above their heads.': '将生命条显示在生物脚下或头顶。',
+  'Dynamic lighting': '动态光照', Lighting: '光照',
+  'Show colored light and sparks from torches, lava, spells and other sources. Can reduce performance on low-end devices.': '显示火把、熔岩、法术等产生的彩色光照和火花。低配置设备开启后可能会变慢。',
+  'Light intensity': '光照强度', 'Light animation': '光照动画',
+  'Adjust the brightness of glows and sparks. 100% is the default.': '调整光晕和火花的亮度。默认值为 100%。',
+  'Turn off flicker and decorative sparks for steady glows.': '关闭闪烁和装饰性火花，只保留稳定的光晕。',
+  'Controls ordinary death debris and splatter. Fire, lightning, and spirit effects keep their default appearance.': '调整普通死亡时的碎屑和飞溅效果。火焰、闪电和灵体特效不受影响。',
+  'Death size scaling': '死亡粒子随体型变化',
+  'Adjusts particle counts by creature size and extends spray reach for large and giant creatures. Off restores the original counts and reach.': '按生物体型调整粒子数量，并扩大大型和巨型生物的飞溅范围。关闭后恢复原始数量和范围。',
+  'At 3 s ordinary death debris uses its original lifetime. At 6 s it lasts twice as long.': '设为 3 秒时，普通死亡碎屑按原时长显示；设为 6 秒时，显示时间翻倍。',
+  'Input hints, touch movement, and gamepad controls.': '设置按键提示、触屏移动和手柄操作。',
+  'Swipe to move': '滑动移动', 'Tap to move': '轻触移动', 'Touch controls': '触屏操作',
+  'Swipe across the dungeon or open space around it to take one step in any of eight directions.': '在地牢画面或周围空白处滑动，朝八个方向之一走一步。',
+  'Tap a dungeon tile to move or interact during play. Targeting and level map taps work either way.': '游玩时轻触地牢图块即可移动或互动。此设置不影响瞄准和楼层地图的触控。',
+  'D-pad width': '方向键宽度', 'Action grid width': '快捷键区宽度', 'Button height': '按键高度',
+  'Adjust the width of the directional pad. In portrait it shares the available space with the action grid.': '调整方向键区域的宽度。竖屏时，它与快捷键区共用可用空间。',
+  'Adjust the width of the shortcut grid. In landscape the two groups can grow independently.': '调整快捷键区的宽度。横屏时，两个按键区可分别加宽。',
+  'Make the compass and action buttons taller. Short viewports limit their height to leave room for the dungeon.': '增高方向键和快捷键。屏幕较矮时会限制高度，为地牢画面留出空间。',
+  'Hide in-game editor button': '隐藏游戏内布局编辑按钮',
+  'Hide the editor shortcut during play. You can still open Edit touch layout here.': '游玩时隐藏布局编辑快捷按钮，仍可从此处打开「编辑触屏布局」。',
+  'Phone portrait': '手机竖屏', 'Phone landscape': '手机横屏', 'Tablet portrait': '平板竖屏', 'Tablet landscape': '平板横屏', Desktop: '桌面',
+  'Compact touch controls with stats below the dungeon and the minimap at the upper left.': '使用紧凑触屏操作，角色属性在地牢画面下方，小地图在左上角。',
+  'Compact touch controls split across the sides, with stats and the minimap on the right.': '紧凑的触屏按键分列两侧，角色属性和小地图在右侧。',
+  'A stacked touch layout with larger HUD text and more room for the minimap.': '触屏操作区上下排列，游戏面板文字更大，小地图空间也更充足。',
+  'Split touch controls with larger HUD text and a wider sidebar for stats, monsters and chat.': '触屏按键分列两侧，游戏面板文字更大，属性、怪物和聊天的侧栏更宽。',
+  'A keyboard and controller layout with the classic corner panels and no touch compass.': '键盘和手柄布局，使用经典的角落面板，不显示触屏方向键。',
+  'Edit touch layout': '编辑触屏布局',
+  Filter: '筛选', 'Cycle mode': '切换模式', 'Cycle headers / select all': '切换标题 / 全选',
+  'Invert selection': '反选', 'Go to level': '前往楼层', 'Add waypoint': '添加路标',
+  'Toggle travel exclusion': '切换旅行禁区', 'Change exclusion radius': '更改禁区半径',
+  'Clear all exclusions': '清除所有禁区', 'Go up stairs': '上楼梯', 'Go down stairs': '下楼梯',
+  Autofire: '自动射击', 'Fire item': '发射物品', 'Prepare action': '准备动作',
+  Travel: '旅行', 'Level map': '楼层地图', 'Level map commands': '楼层地图指令',
+  'Targeting commands': '瞄准指令', 'Menu commands': '菜单指令', Commands: '指令', Sections: '分页',
+  Character: '角色', System: '系统', Resume: '继续游戏', 'Game menu': '游戏菜单',
+  'Repeat previous command': '重复上一个指令', Help: '帮助', Chat: '聊天',
+  'Save and exit': '保存并退出', 'Leave game': '离开游戏', 'Stop watching': '停止观战',
+  'Character status': '角色状态', 'Resistances / equipment': '抗性与装备',
+  'Memorise spell': '记忆法术', 'Spell list': '法术列表', Religion: '信仰',
+  Mutations: '变异', 'Shout / order allies': '呼喊 / 命令盟友', 'Message history': '消息历史',
+  'Adjust inventory letters': '调整物品快捷键', 'Known items / autopickup': '已知物品与自动拾取',
+  'Runes collected': '已收集的符文', 'Show gold': '查看金币',
+  'Go to level / branch': '前往楼层 / 分支', 'Items on this level': '本层物品',
+  Interact: '互动', Descend: '下楼', 'Find…': '查找…', 'Search items…': '搜索物品…',
+  'Filter commands…': '筛选指令…', '[Esc] resume': '[Esc] 继续游戏',
+  All: '全部', Action: '动作', Items: '物品', Magic: '魔法',
+  Info: '信息', Navigate: '导航', Find: '查找', Levels: '楼层', Marks: '标记', Select: '选择', Cycle: '切换',
+  'Dungeon overview': '地牢总览', 'Set waypoint': '设置路标', 'Clear level map': '清除楼层地图', 'Annotate level': '标注楼层',
+  'Explore mode (wizard)': '探索模式（向导）', 'Rest / search': '休息 / 搜索', 'Wait a turn': '等待一回合',
+  'Autofire (fire at nearest)': '自动射击最近的目标', 'Attack (primary) in a direction': '朝指定方向进行主武器攻击',
+  'Repeat a command': '多次执行指令', 'Toggle autopickup': '切换自动拾取', 'Ignore invisible monster': '忽略隐形怪物',
+  'Full view of visible monsters/items': '查看视野内的怪物和物品', 'Look around': '环顾四周',
+  'Drop last picked up': '丢下刚拾起的物品', 'Inventory': '背包', 'Swap weapons': '切换武器',
+  'Wear armour': '穿上护甲', 'Take off armour': '脱下护甲', 'Put on jewellery': '佩戴首饰', 'Remove jewellery': '取下首饰',
+  'Quiver an item or action': '设置预备物品或动作', 'Next quiver action': '下一个预备动作',
+  'Previous quiver action': '上一个预备动作', 'Swap to recent quiver action': '切换至最近使用的预备动作',
+  'Inscribe item': '给物品添加题记', 'List armour': '列出护甲', 'List jewellery': '列出首饰',
+  'Known items': '已知物品', 'Inspect the floor': '检查脚下', 'Search stashes': '搜索存放的物品',
+  'Throw item': '投掷物品', 'Fire / throw an item': '发射 / 投掷物品', 'Cast spell': '施放法术',
+  'Cast spell (force)': '强制施放法术', 'Use ability': '使用能力', 'Experience check': '查看经验',
+  'Show terrain only': '仅显示地形', 'Read messages': '查看消息', 'Replay messages': '回放消息',
+  'Make a note': '记一条笔记', 'Character dump': '角色记录', 'Save without prompt': '直接保存',
+  'Quit (abandon character)': '退出并放弃角色', 'Macro menu': '宏菜单', 'Add macro': '添加宏',
+  'Redraw screen': '重绘画面', 'Edit player tile': '编辑角色图块', 'Wizard mode': '向导模式',
+  'Exit map': '退出地图', 'Travel to cursor': '前往光标位置', 'Find you': '定位角色',
+  'Find up stairs': '查找上行楼梯', 'Find down stairs': '查找下行楼梯', 'Find up': '查找上行楼梯', 'Find down': '查找下行楼梯',
+  'Find portal': '查找传送门', 'Find trap': '查找陷阱', 'Find altar': '查找祭坛', 'Find exclusion': '查找旅行禁区',
+  'Find waypoint': '查找路标', 'Find stash': '查找物品存放点', 'Find stash (reverse)': '反向查找物品存放点',
+  'Previous level': '上一层', 'Next level': '下一层', 'Autoexplore from here': '从此处自动探索',
+  'Describe cell': '查看图块详情', 'Toggle title': '切换标题显示', 'Scroll map up': '向上滚动地图', 'Scroll map down': '向下滚动地图',
+  'Clear map': '清除地图', 'Forget map': '忘记地图', 'Unforget map': '恢复地图记忆',
+  'Select target': '选择目标', 'Select (stop at target)': '选择（在目标处停止）', 'Select (force)': '强制选择',
+  'Select (force, stop at target)': '强制选择（在目标处停止）', 'Choose a different action': '选择其他动作',
+  'Next target': '下一个目标', 'Previous target': '上一个目标', 'Next object': '下一个物体', 'Previous object': '上一个物体',
+  'Full description': '详细说明', 'Toggle beam path': '切换射线路径显示', 'Cycle beam path': '轮换射线路径',
+  'Pick up item here': '拾取此处的物品', 'Scroll to top': '滚动到顶部', 'Scroll to end': '滚动到底部',
+  'Clear selection': '清除选择', 'Toggle selected': '切换选中状态',
+  'Return to game': '返回游戏', 'Generate and view character dump': '生成并查看角色记录',
+  'Edit macros': '编辑宏', 'Help and manual': '帮助与手册', 'Lookup info': '查询资料',
+  'Polished Crawl settings': 'Polished Crawl 设置',
+  'abandon character': '放弃角色',
+  'Button positions': '按键位置', 'Search actions': '搜索动作', 'Available actions': '可用动作',
+  'Hold action': '长按动作', 'Tap action': '点按动作', 'Selected tile actions': '所选按键的动作',
+  'Layout preset': '布局预设', 'Preset name': '预设名称', 'Save preset': '保存预设',
+  'Cancel naming preset': '取消命名预设', 'Save as preset…': '另存为预设…', 'Delete saved preset': '删除已保存的预设',
+  Preset: '预设', 'Custom layout': '自定义布局', 'Built-in': '内置', 'My presets': '我的预设',
+  Melee: '近战', Caster: '施法', Ranged: '远程', 'Tile arrangement': '按键排列',
+  'Two large': '两个大键', 'Large left': '左侧大键', 'Large right': '右侧大键', 'All small': '全用小键',
+  'On your layout': '当前布局', 'Quick actions': '快捷动作', 'Inventory menu': '背包菜单', Aiming: '瞄准',
+  Selected: '已选', Swap: '交换', 'No matching actions.': '找不到匹配的动作。', 'No hold action': '无长按动作', None: '无',
+  'Tap to assign. Drag to swap.': '轻触分配动作，拖动交换位置。', 'Dismiss tip': '关闭提示',
+  'Restore defaults': '恢复默认', 'Save layout': '保存布局', 'Reset size': '重置尺寸',
+  'Edit tiles': '编辑按键', 'Edit size': '调整尺寸', 'Touch layout editor': '触屏布局编辑器', 'Cancel changes': '取消更改',
+  'Swap D-pad and actions': '交换方向键区与动作区',
+  'Enter a preset name.': '请输入预设名称。', 'Presets could not be saved on this device.': '无法在此设备上保存预设。',
+  'That name is already in use.': '该名称已被使用。', 'This layout already exists as a preset.': '此布局已保存为预设。',
+  'This preset could not be deleted on this device.': '无法在此设备上删除该预设。',
+  'Customize your touch buttons, presets and control sizes.': '自定义触屏按键、预设和按键大小。',
+  'Forget which gamepad and touch controls you have used and teach them again: switches Hints to Adaptive.': '清除已使用的手柄和触屏操作记录，重新显示教学提示，并将提示模式切换为自适应。',
+  'What every button on the pad does, on each layer.': '查看手柄在各层的按键功能。',
   'Action panel': '快捷操作栏', 'Character panel scale': '角色面板缩放', 'Character portrait': '角色立绘', 'Nearby monsters': '附近怪物',
   Minimap: '小地图', 'Minimap size': '小地图尺寸', 'Minimap alignment': '小地图对齐', 'Minimap outer outline': '小地图外框',
   'Minimap background opacity': '小地图背景不透明度', Messages: '消息', 'Message lines': '消息行数',
@@ -117,9 +232,13 @@ const copy = new Map(Object.entries({
   'Pack details': '音效包详情', 'Download / refresh OSP': '下载或更新 OSP', 'Import OSP ZIP': '导入 OSP 压缩包',
   'Download CNC Open Sound Pack or import an OSP ZIP.': '请下载 CNC 开放音效包，或导入 OSP 压缩包。',
   'Loading sound pack…': '正在加载音效包……',
+  'Click once to download roughly 45 MB from CNC. Double-click to cancel.': '单击从 CNC 下载约 45 MB 的音效包，双击取消。',
+  'Checking sound pack…': '正在验证并读取音效包……',
+  'Connecting to CNC for the OSP download…': '正在连接 CNC 音效包下载源……',
+  'Cancel sound pack loading': '取消加载音效包', 'Stop the current download or import.': '停止正在进行的下载或导入。',
   'Sound loading cancelled. Download or import a pack to try again.': '已取消加载。请下载或导入音效包重试。',
   'Sound loading timed out; try again': '音效包加载超时，请重试。',
-  'OSP download timed out. Try again or import the ZIP.': 'OSP 下载超时。请重试或导入压缩包。',
+  'OSP download timed out. Try again or import the ZIP.': 'OSP 下载连续 30 秒没有收到数据。请重试或导入压缩包。',
   'Could not download OSP. Check your connection or import the ZIP.': '无法下载 OSP。请检查网络连接，或导入压缩包。',
   'OSP download was incomplete. Try again or import the ZIP.': 'OSP 下载不完整。请重试或导入压缩包。',
   'Cached sound pack is damaged; download or import it again': '缓存的音效包已损坏，请重新下载或导入。',
@@ -155,7 +274,7 @@ const copy = new Map(Object.entries({
 
 export function audioStatusText(source: string): string {
   if (!isZh()) return source
-  const progress = /^Downloading OSP… ([\d.]+) MB$/.exec(source)
+  const progress = /^Downloading OSP… ([\d.]+(?: \/ [\d.]+)?) MB$/.exec(source)
   if (progress) return `正在下载 OSP……已下载 ${progress[1]} MB`
   const ready = /^(\d+) sound rules ready(?:; (\d+) invalid or missing rules skipped)?\.( Cache unavailable; this pack will need loading again next visit\.)?$/.exec(source)
   if (ready) return `已加载 ${ready[1]} 条音效规则${ready[2] ? `，已跳过 ${ready[2]} 条无效或缺失的规则` : ''}。${ready[3] ? '无法缓存音效包，下次访问时需要重新加载。' : ''}`
@@ -172,17 +291,37 @@ export function shellText(source: string): string {
   if (progress) return `正在下载 ${progress[1]}%`
   const count = /^(\d+) playing$/.exec(source)
   if (count) return `${count[1]} 人正在游玩`
+  const sounds = /^(\d+) sounds$/.exec(source)
+  if (sounds) return `${sounds[1]} 个音效`
+  const preset = /^(Delete the saved preset|Deleted preset|Saved preset) “(.*)”[?.]$/.exec(source)
+  if (preset) return preset[1] === 'Delete the saved preset' ? `要删除预设「${preset[2]}」吗？` : `${preset[1] === 'Deleted preset' ? '已删除' : '已保存'}预设「${preset[2]}」。`
+  const position = /^(Top|Middle|Bottom) (left|middle left|middle right|right)$/.exec(source)
+  if (position) return `${{ Top: '上排', Middle: '中排', Bottom: '下排' }[position[1]]}${{ left: '最左', 'middle left': '中左', 'middle right': '中右', right: '最右' }[position[2]]}`
+  const resetGroup = /^Put every (view|combat|controls|interface|audio) setting back to its default\.$/.exec(source)
+  if (resetGroup) return `将「${shellText(resetGroup[1])}」页的所有设置恢复为默认值。`
   const games = /^(\d+) games in progress$/.exec(source)
   if (games) return `${games[1]} 局游戏进行中`
   const rc = /^Edit rc for (.+)$/.exec(source)
   if (rc) return `编辑 ${rc[1]} 的 RC 配置`
   const lines = /^Auto \((\d+) lines?\)$/.exec(source)
   if (lines) return `自动（${lines[1]} 行）`
+  const fixedLines = /^(\d+) lines?$/.exec(source)
+  if (fixedLines) return `${fixedLines[1]} 行`
   const spread = /^(\d+)% around$/.exec(source)
   if (spread) return `环绕 ${spread[1]}%`
   const ms = /^(\d+) ms$/.exec(source)
   if (ms) return `${ms[1]} 毫秒`
+  const seconds = /^(\d+(?:\.\d+)?) s$/.exec(source)
+  if (seconds) return `${seconds[1]} 秒`
   return copy.get(source.charAt(0).toUpperCase() + source.slice(1)) ?? source
+}
+
+export function settingControlLabel(action: 'previous' | 'next' | 'reset' | 'value', label: string, value = ''): string {
+  if (!isZh()) return action === 'reset' ? `Reset ${label} to default` : action === 'value' ? `${label}: ${value}. Advance value` : `${label} ${action}`
+  const name = shellText(label)
+  if (action === 'reset') return `将${name}恢复为默认值`
+  if (action === 'value') return `${name}：${shellText(value)}。切换到下一项`
+  return `${name}：${action === 'previous' ? '上一项' : '下一项'}`
 }
 
 /** Translate the app's action prefix, not the server's variant name. */

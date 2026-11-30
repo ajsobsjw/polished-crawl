@@ -3,6 +3,8 @@ import { spellReason } from './spell-reasons'
 
 const labels = new Map([
   ['Yes', '是'], ['No', '否'], ['Cancel', '取消'], ['Confirm', '确认'],
+  ['Shout!', '大喊！'], ['Attack new target', '攻击新目标'], ['Retreat!', '撤退！'],
+  ['Stop attacking', '停止攻击'], ['Guard the area', '守住此处'], ['Follow me', '跟我来'],
   ['(S)trength', '(S) 力量'], ['(I)ntelligence', '(I) 智力'], ['(D)exterity', '(D) 敏捷'],
   ['Are you sure you want to leave the Dungeon?', '确定要离开地牢吗？'],
   ['Are you sure you want to abandon this character and quit the game?', '确定要放弃当前角色并退出游戏吗？'],
@@ -126,6 +128,8 @@ const legacySpecies = new Map([
 /** Presentation only: option labels and key extraction must use the original prompt. */
 export function promptText(text: string): string {
   if (!isZh()) return text
+  const travelPrompt = /^Where to\?\s*\(Tab\/Enter - (.+?)(?:, \? - help)?\)\s*$/.exec(text.trim())
+  if (travelPrompt) return `要前往哪里？\nTab/Enter：前往 ${travelPrompt[1]}；?：帮助`
   const exact = labels.get(text)
   if (exact) return exact
   // A shop asks yes/no in its menu footer. The parser passes that whole
@@ -138,14 +142,16 @@ export function promptText(text: string): string {
   if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
   const reason = spellReason(text, t)
   if (reason) return reason
+  const changing = /^Spend multiple turns changing equipment while (?:an?|the) (.+?) is nearby\?$/i.exec(text)
+  if (changing) return `更换装备期间附近有${tItem(`a ${changing[1]}`)}，要消耗多个回合吗？`.replace(/^([^，]+)（/, '$1（')
   const purchase = /^Purchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?$/.exec(text)
   if (purchase) return `花费 ${purchase[2]} 金币购买${purchase[1] ? '购物清单中的' : '所选'}物品吗？${purchase[3] ? '这将使用购物券。' : ''}`
   const travel = /^Travel to: (.+)\nYou cannot afford this item; travel there anyway\?$/.exec(text)
   if (travel) return `前往：${tItem(travel[1])}\n金币不足，仍要前往吗？`
-  const memorise = /^Memorise (.+?), consuming (\d+) spell levels? and leaving (\d+)\?$/.exec(text)
-  if (memorise) return `要记忆${t(memorise[1])}吗？将消耗 ${memorise[2]} 个法术等级，剩余 ${memorise[3]} 个。`
-  const forget = /^Forget (.+?), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/.exec(text)
-  if (forget) return `要遗忘${t(forget[1])}吗？将腾出 ${forget[2]} 个法术等级，届时共有 ${forget[3]} 个。${forget[4] ? '你的法术库里没有这个法术！' : ''}`
+  const memorise = /^Memorise (.+), consuming (\d+) spell levels? and leaving (\d+)\?$/i.exec(text)
+  if (memorise) return `要记忆「${t(memorise[1])}」吗？将消耗 ${memorise[2]} 个法术等级，剩余 ${memorise[3]} 个。`
+  const forget = /^Forget (.+), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/i.exec(text)
+  if (forget) return `要遗忘「${t(forget[1])}」吗？将腾出 ${forget[2]} 个法术等级，届时共有 ${forget[3]} 个。${forget[4] ? '你的法术库里没有这个法术！' : ''}`
   const added = /^You add the spells? (.+) to your library\.$/.exec(text)
   if (added) return `你将${added[1].split(/,\s*(?:and )?| and /).map(t).join('、')}加入了法术库。`
   const abyss = /^If you enter this portal you could be pulled as deep as Abyss:(\d+) and might not be able to return immediately\. Continue\?$/.exec(text)

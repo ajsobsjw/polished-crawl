@@ -53,6 +53,46 @@ beforeEach(() => {
 afterEach(() => setLang('en'))
 
 describe('describe popup', () => {
+  it('localizes every section of a wide terrain popup and keeps its command keys', async () => {
+    await setLang('zh')
+    const { ov, st, host, sent } = setup(gd)
+    const feats = [
+      { title: 'A staircase back to the Dungeon.', body: 'A staircase leading back up to the familiarity of the dungeon.\n\nWhile standing here, you can traverse the staircase with the <w><<</w> key. You can\nview the location it leads to by examining it with <w>X</w> and pressing <w>[</w>.' },
+      { title: 'A shimmering blue altar of Sif Muna.', body: 'An altar to Sif Muna the Loreminder, covered in intricate patterns and writings in long forgotten scripts. Atop a deep blue pedestal hovers a shimmering condensation of pure magic.\n\nPray here with <w>></w> to learn more.' },
+      { title: 'A rock wall.', body: 'A wall consisting of simple rock.\n\nIt can be dug through.', quote: '“I know not whether Laws be right,\n Or whether Laws be wrong;\n All that we know who lie in gaol\n Is that the wall is strong;\n And that each day is like a year,\n A year whose days are long.”\n -Oscar Wilde, “The Ballad of Reading Gaol”. 1898.' },
+      { title: 'The floor.', body: 'The floor.' },
+      { title: '', body: 'A custom vault marker with no translation.' },
+    ]
+    reduce(st, { msg: 'ui-push', type: 'describe-feature-wide', feats, actions: '([)view destination.' })
+    ov.update(st)
+    const headers = Array.from(host.querySelectorAll('.header'), el => el.textContent)
+    expect(headers).toEqual(['回到地牢的楼梯。', '西芙·穆娜的祭坛。', '岩墙。', '地板。', ''])
+    const bodies = Array.from(host.querySelectorAll('.body'))
+    expect(bodies[0].textContent).toContain('查看其目的地')
+    expect(Array.from(bodies[0].querySelectorAll('.fg15'), el => el.textContent)).toEqual(['<', 'X', '['])
+    expect(bodies[1].textContent).toContain('纯净的魔法')
+    expect(bodies[1].textContent).toContain('祈祷以了解更多')
+    expect(bodies[2].textContent).toContain('可以将它挖通')
+    expect(bodies[2].textContent).toContain('奥斯卡·王尔德')
+    expect(bodies.slice(0, 3).map(el => el.textContent).join('')).not.toMatch(/[A-Za-z]{2,}/)
+    expect(bodies[3].textContent).toBe(feats[4].body)
+    const action = host.querySelector<HTMLElement>('[data-hotkey="["]')!
+    expect(action.textContent).toBe('查看目的地 ([)')
+    action.click()
+    expect(sent).toContainEqual({ msg: 'input', text: '[' })
+  })
+
+  it('does not replace an untranslated monster quote with its description', async () => {
+    await setLang('zh')
+    const { ov, st, host } = setup(gd)
+    const quote = 'An untranslated quote unique to this monster.'
+    reduce(st, { msg: 'ui-push', type: 'describe-monster', ...monsterDescribes[0].fields, quote })
+    ov.update(st)
+    reduce(st, { msg: 'ui-state', pane: 2 })
+    ov.update(st)
+    expect(host.querySelector('.popup .body')?.textContent).toBe(quote)
+  })
+
   it.each([
     ['It possesses the following magical abilities, which are affected by antimagic (but not silence):', '魔法能力（受反魔法影响，但不受沉默影响）'],
     ['It possesses the following divine abilities, which are affected by silence:', '神圣能力（受沉默影响）'],
@@ -125,6 +165,32 @@ describe('describe popup', () => {
     expect(translateBody(lines.join('\n'))).toBe(lines.join('\n'))
   })
 
+  it('localizes the staff comparison without changing its numbers or search tokens', async () => {
+    const title = 'b - a staff of fire'
+    const tokens = '{inventory} {Staves} {one-handed} {weapon} {rF+} {magical staff} {resist fire} {fire resistance}'
+    const prose = 'This staff enhances the power of its wielder’s fire magic, and helps resist the effects of fire. Skilled users can bathe their foes in flame.'
+    const body = [
+      prose,
+      '',
+      '<white>If you switch to wielding this staff:</white>',
+      'Your attack delay would increase by 0.2 (1.0 -> 1.2).',
+      '',
+      `Stash search prefixes: ${tokens}`,
+    ].join('\n')
+    await setLang('zh')
+    const { ov, st, host } = setup()
+    reduce(st, { msg: 'ui-push', type: 'describe-item', title, body })
+    ov.update(st)
+    const detail = host.querySelector('.popup .body')!
+    expect(detail.querySelector('.fg15')?.textContent).toBe('如果你改用这根法杖：')
+    expect(detail.textContent).toContain('你的攻击延迟会增加 0.2（1.0 → 1.2）。')
+    expect(detail.textContent).toContain(tokens)
+    expect(detail.textContent?.replace(tokens, '')).not.toMatch(/[A-Za-z]/)
+
+    await setLang('en')
+    expect(describeDisplay('describe-item', title, body)).toEqual({ title, body })
+  })
+
   it.each([
     ['12 (Base [8 + 3 (Thrw)] x 105% (Str) x 107% (Fight) - 1 (Slay)) + Silver.', '12（基础 [8 + 3 （投掷）] × 105%（力量）× 107%（战斗） - 1 （杀戮）） + 银质。'],
     ['19 (Base [11 + 5 (Hvy)] x 112% (Str) x 107% (Skill) + 2 (Ench + Slay)).', '19（基础 [11 + 5 （沉重）] × 112%（力量）× 107%（技能） + 2 （附魔 + 杀戮））。'],
@@ -150,7 +216,9 @@ describe('describe popup', () => {
     reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'f - a +2 dagger of flaming (weapon)', body })
     ov.update(st)
     const details = host.querySelector('.popup .body')!
+    expect(details.textContent).toContain('技能等级达到 10 时，这件武器的攻击延迟可降至最低（0.5）。')
     expect(details.textContent).toContain('按 (s) 将短刃的训练目标设为 10.0')
+    expect(details.textContent).toContain('按 100% 训练度，大约 5.3 个等级后可达到 10.0。')
     expect([...details.querySelectorAll('.fg15')].map(span => span.textContent)).toContain('(s)')
     expect(details.textContent).toContain('伤害评级：6（基础 4 × 112%（敏捷）× 100%（技能） + 2 （附魔））')
     expect(details.textContent).toContain(search)
@@ -162,6 +230,26 @@ describe('describe popup', () => {
     expect(en.host.querySelector('.popup .body')?.textContent).toContain('Your skill: 0.0; use (s) to set 10.0 as a target for Short Blades.')
     expect(en.host.querySelector('.popup .body')?.textContent).toContain('+ 2 (Ench)')
   })
+  it('translates signed artefact property rows while keeping their colours and search terms', async () => {
+    await setLang('zh')
+    const { ov, st, host } = setup()
+    const search = '{inventory} {artefact} {artifact} {body armour} {body armor}'
+    const body = [
+      'It is an ancient artefact.',
+      'EV+5:     <yellow>It affects your evasion (+5).</yellow>',
+      'Str-2:    <red>It affects your strength (-2).</red>',
+      '', `Stash search prefixes: ${search}`,
+      'Menu/colouring prefixes: identified unrand artefact armour',
+    ].join('\n')
+    reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'a - a +2 robe', body })
+    ov.update(st)
+    const detail = host.querySelector('.popup .body')!
+    expect(detail.querySelector('.fg14')?.textContent, detail.innerHTML).toBe('闪避修正（+5）。')
+    expect(detail.querySelector('.fg4')?.textContent).toBe('力量修正（-2）。')
+    expect(detail.textContent).toContain(search)
+    expect(detail.textContent).not.toMatch(/It affects your|Menu\/colouring prefixes/)
+  })
+
   it('renders a Chinese god overview, powers and wrath without changing the pane key', async () => {
     await setLang('zh')
     const { ov, st, host, sent } = setup()
@@ -169,11 +257,14 @@ describe('describe popup', () => {
       description: 'English overview',
       powers: 'Followers of Okawaru will gain the ability to temporarily increase their skills in combat, and, much later, to deal much faster blows. Okawaru will eventually gift followers with ammunition, weapons and armour. The most favoured of Okawaru may challenge their foes to honourable single combat.',
       wrath: "Okawaru's most vicious warriors are sent against rebellious servants. Novices find themselves swarmed by packs of ogres and gnolls, while champions are surrounded by titans and elvish blademasters.\n\nOkawaru's wrath lasts for a relatively long duration.",
-      favour: 'Okawaru is pleased with you.', powers_list: 'a\nb\nc\n<darkgrey>Heroism. (1 Piety)\n' })
+      title: 'Okawaru', favour: 'Okawaru is pleased with you.', powers_list: 'a\nb\nc\n<darkgrey>Heroism. (1 Piety)\n',
+      is_altar: true, service_fee: ' (100 gold; you have 175)' })
     ov.update(st)
     expect(host.querySelector('.header span')?.textContent).toMatch(/\p{Script=Han}/u)
     expect(host.querySelector('.desc')?.textContent).toMatch(/\p{Script=Han}/u)
     expect(host.querySelector('.god-favour')?.textContent).toContain('对你感到满意')
+    expect([...host.querySelectorAll('.god-favour td:first-child')].map(el => el.textContent)).toEqual(['称号', '眷顾'])
+    expect(host.querySelector('.footer')?.textContent).toContain('J/Enter: 加入信仰（费用 100 金币，现有 175 金币）')
     expect(host.querySelector('.god-powers .fg8')?.textContent).toContain('1 虔诚')
     expect(host.querySelector('.god-powers')?.textContent).toContain('赐予的神力')
     expect(host.querySelector('.pane-switch')?.textContent).toBe('概览 | 神力 | 神怒')
@@ -184,6 +275,67 @@ describe('describe popup', () => {
       ov.update(st)
       expect(host.querySelector('.popup .body')?.textContent).toMatch(/\p{Script=Han}/u)
     }
+  })
+
+  it('translates all short ego property sentences in an artefact detail', async () => {
+    await setLang('zh')
+    const body = [
+      'It is an ancient artefact.',
+      'rElec:     It insulates you from electricity.',
+      'rF+:       It protects you from fire.',
+      'Slay-2:    It affects your accuracy & damage with ranged weapons and melee (-2).',
+      'Stlth+:    It makes you more stealthy.',
+      'Stlth-:    It makes you less stealthy.',
+    ].join('\n')
+    const translated = translateBody(body)
+    expect(translated).toContain('它能使你免受电击。')
+    expect(translated).toContain('它保护你免受火焰侵袭。')
+    expect(translated).toContain('它会影响你使用远程武器和近战攻击时的命中与伤害（-2）。')
+    expect(translated).toContain('它使你更善于潜行。')
+    expect(translated).toContain('它使你更不善于潜行。')
+    expect(translated).not.toContain('It insulates')
+    expect(translated).not.toContain('It makes you')
+  })
+
+  it('translates parameterized ego property variants', async () => {
+    await setLang('zh')
+    expect(translateBody('rElec: It insulates you from electricity.')).toContain('它能使你免受电击。')
+    expect(translateBody('Stlth-: It makes you less stealthy.')).toContain('它使你更不善于潜行。')
+    expect(translateBody('Slay+4: It affects your accuracy & damage with ranged weapons and melee (+4).'))
+      .toContain('命中与伤害（+4）')
+  })
+
+  it('translates projectile-specific computed detail lines', async () => {
+    await setLang('zh')
+    const body = [
+      'A thin metal dart, usually coated with a harmful substance.',
+      "This projectile's minimum attack delay (0.7) is reached at skill level 6.",
+      'It has a 1/12 chance to be destroyed on impact.',
+    ].join('\n')
+    const translated = translateBody(body)
+    expect(translated).toContain('技能等级达到 6 时，这件投射物的攻击延迟可降至最低（0.7）。')
+    expect(translated).toContain('它命中后有 1/12 的概率被毁坏。')
+    expect(translated).not.toContain("This projectile's")
+    expect(translated).not.toContain('destroyed on impact')
+  })
+
+  it('translates monster stats, resistances, attacks and sleepcap combat text', async () => {
+    await setLang('zh')
+    const raw = [
+      '<lightgrey>Max HP: 12  Will: +  AC: 3  EV: 12  Class: Plant  Size: Small  Int: Animal</lightgrey>',
+      'Sleepcap releases spores at you.',
+      'The sleepcap is engulfed in a cloud of soporific spores.',
+      'Attacks  Max Damage',
+      'bite    3    0',
+    ].join('\n')
+    const translated = describeDisplay('describe-monster', 'sleepcap', raw).body
+    expect(translated).toContain('最大生命： 12')
+    expect(translated).toContain('类别： 植物')
+    expect(translated).toContain('眠帽向你释放了孢子。')
+    expect(translated).toContain('眠帽被一团令人眩晕的孢子吞没了。')
+    expect(translated).toContain('攻击    最大伤害')
+    expect(translated).not.toContain('Sleepcap')
+    expect(translated).not.toContain('soporific')
   })
 
   it.each([

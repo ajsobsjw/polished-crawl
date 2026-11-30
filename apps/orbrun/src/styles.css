@@ -2176,6 +2176,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: auto;
   cursor: pointer;
 }
+.hud > .messages.history-available > .line > span {
+  pointer-events: auto;
+  cursor: pointer;
+}
 .messages input.text {
   background: #111;
   border: 1px solid #666;
@@ -3404,6 +3408,49 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   white-space: pre-wrap;
 }
 
+.popup .describe-paragraph {
+  margin-bottom: 0.6em;
+}
+
+.popup .describe-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15em 1em;
+}
+
+.popup .describe-fields > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.popup .monster-stats {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1em;
+  white-space: normal;
+}
+
+.popup .monster-stats > span {
+  white-space: nowrap;
+}
+
+.popup .monster-attacks {
+  border-spacing: 0;
+  white-space: normal;
+  text-align: start;
+}
+
+.popup .monster-attacks :is(th, td) {
+  padding: 0 0.75em 0 0;
+  text-align: start;
+  vertical-align: top;
+}
+
+.popup .monster-attacks :is(th, td):nth-child(2) {
+  white-space: nowrap;
+}
+
 .popup .footer,
 .popup .more,
 .popup .actions {
@@ -3565,9 +3612,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   padding-left: 0;
   text-indent: 0;
 }
-.popup .localized-describe .ctable {
-  grid-template-columns: minmax(0, 1fr);
-}
 .popup .localized-describe .ccell:empty {
   display: none;
 }
@@ -3669,6 +3713,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .prompt-card .text {
   white-space: pre-wrap;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
   color: #fff;
   font-size: 1.05em;
   margin-bottom: 0.8rem;
@@ -3678,6 +3724,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   gap: 0.6em;
   flex-wrap: wrap;
   justify-content: center;
+}
+.prompt-card.kbd .chips {
+  row-gap: 0.55em;
 }
 .prompt-card .chip {
   display: inline-flex;
@@ -3830,6 +3879,37 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .popup .spellset li .range:empty {
   display: none;
 }
+.popup .spellset .spell-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+.popup .spellset .spell-meta:not(:has(:not(:empty))) {
+  display: none;
+}
+.popup .localized-spellset li {
+  flex-wrap: wrap;
+  align-content: start;
+  padding-inline-end: 0.5em;
+}
+.popup .localized-spellset li .title {
+  flex: 1 1 6em;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.popup .localized-spellset .spell-meta {
+  min-width: 0;
+  max-width: 100%;
+}
+.popup .localized-spellset .spell-meta > span {
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* a god's overview: its description, the Title/Favour table, then its powers with their costs */
 .popup .desc,
@@ -3942,7 +4022,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
    each as wide as its widest cell (--menu-cols), against the right edge so the heads sit over their values */
 .popup.localized-columns .cols {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--menu-cols);
+  /* One track for the name, then one independent track per translated
+     column.  Do not use the original `ch` widths here: a Chinese label is
+     not the same width as the English string that Crawl padded. */
+  grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
   column-gap: 1ch;
   flex: 1 1 auto;
   min-width: 0;
@@ -3950,8 +4033,27 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .popup .localized-more {
   overflow-wrap: anywhere;
 }
-.popup.localized-columns .col { white-space: normal; }
+.popup.localized-columns .col { white-space: normal; min-width: 0; }
+.popup.localized-columns > .title,
+.popup.localized-columns li:has(> .cols) {
+  padding-inline: 0.4em;
+}
+.popup.localized-columns > .title {
+  margin-inline: 0.8rem;
+}
+.popup.localized-columns.column-icons > .title,
+.popup.localized-columns.column-icons li:has(> .cols):not(:has(> canvas)) {
+  padding-inline-start: 32px;
+}
+.popup.localized-columns .cols > .col:not(:first-child) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 600px) {
+  .popup.localized-columns .cols {
+    grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
+    column-gap: 0.7em;
+  }
   .popup .cols {
     display: grid;
     /* an empty track first takes up the slack, so the name has the whole width and the values hug the right */
@@ -3972,7 +4074,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     grid-column-start: 2;
   }
   .popup.localized-columns .cols {
-    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
   }
   .popup.localized-columns .cols > .col:not(:first-child) {
     grid-column-start: auto;
@@ -3980,7 +4082,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     overflow-wrap: anywhere;
   }
   /* the title's right edge in line with the rows' (.popup li's own padding inside the body's) */
-  .popup .title .cols {
+  .popup:not(.localized-columns) .title .cols {
     padding-right: 0.4em;
   }
 }
@@ -5519,5 +5621,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
 }
 
-.audio-status, .audio-details { padding: .5em 1em; overflow-wrap: anywhere; }
+.audio-download { flex-wrap: wrap; }
+.audio-download > .audio-status { flex: 0 0 100%; font-size: .85em; color: var(--ink); overflow-wrap: anywhere; }
+.audio-details { padding: .5em 1em; overflow-wrap: anywhere; }
 .audio-details p { white-space: pre-wrap; font-size: .85em; }

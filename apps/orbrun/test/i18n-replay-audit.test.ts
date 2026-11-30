@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { stripDcss } from '../src/game/dcss-colors'
-import { setLang } from '../src/i18n'
+import { setLang, t } from '../src/i18n'
 import { gameMessageText, isGameTextChannel } from '../src/i18n/messages'
 
 type Message = { msg: string; messages?: { text: string; channel?: number }[] }
@@ -30,11 +30,11 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
           const source = stripDcss(text).trim()
           if (!/[a-z]/i.test(source) || /^--more--$/i.test(source)) continue
           const zh = gameMessageText(text, channel)
-          const hit = zh !== text && /\p{Script=Han}/u.test(zh)
+          const displayed = stripDcss(zh).trim()
+          const hit = zh !== text && /\p{Script=Han}/u.test(displayed)
           // This is a review queue, not a failure: legitimate names, shortcut
           // keys and unidentified scroll labels can contain Latin letters.
-          const displayed = stripDcss(zh)
-          if (hit && /\b[A-Za-z]{2,}\b/.test(displayed)) {
+          if (hit && /[A-Za-z]{2,}/.test(displayed)) {
             const variants = withLatin.get(source) ?? new Set<string>()
             variants.add(displayed)
             withLatin.set(source, variants)
@@ -64,8 +64,13 @@ it.skipIf(process.env.I18N_AUDIT !== '1')('reports observed replay-message cover
 
 // A bounded source audit of literal calls in the core combat and travel files.
 // Formatted arguments and messages assembled elsewhere require their own audit.
-it.skipIf(!process.env.I18N_GAMEPLAY_SOURCE_DIR)('reports literal combat and exploration messages from a pinned engine', async () => {
-  const files = ['beam.cc', 'fight.cc', 'melee-attack.cc', 'mon-abil.cc', 'movement.cc', 'ranged-attack.cc', 'stairs.cc', 'traps.cc', 'travel.cc']
+it.skipIf(!process.env.I18N_GAMEPLAY_SOURCE_DIR)('reports literal combat, item and spell messages from a pinned engine', async () => {
+  const files = [
+    'beam.cc', 'fight.cc', 'item-use.cc', 'melee-attack.cc', 'mon-abil.cc', 'movement.cc',
+    'ranged-attack.cc', 'spl-cast.cc', 'spl-clouds.cc', 'spl-damage.cc', 'spl-miscast.cc',
+    'spl-other.cc', 'spl-selfench.cc', 'spl-summoning.cc', 'spl-transloc.cc', 'spl-zap.cc',
+    'stairs.cc', 'traps.cc', 'travel.cc',
+  ]
   const literal = /\b(?:mpr|mprf)\s*\(\s*(?:(MSGCH_\w+)\s*,\s*)?((?:"(?:[^"\\]|\\.)*"\s*)+)(?=[,)])/g
   const messages = new Map<string, Set<string>>()
   for (const file of files) {
@@ -82,7 +87,7 @@ it.skipIf(!process.env.I18N_GAMEPLAY_SOURCE_DIR)('reports literal combat and exp
   expect(messages.size).toBeGreaterThan(0)
   await setLang('zh')
   try {
-    const misses = [...messages].filter(([text]) => !/\p{Script=Han}/u.test(gameMessageText(text, 0)))
+      const misses = [...messages].filter(([text]) => !/\p{Script=Han}/u.test(gameMessageText(text, 0)) && !/\p{Script=Han}/u.test(gameMessageText(text.replace(/<[^>]*>/g, ''), 0)) && !/\p{Script=Han}/u.test(t(text)))
       .map(([text, files]) => ({ text, files: [...files] }))
     console.info('Pinned literal gameplay messages', { distinct: messages.size, translated: messages.size - misses.length, misses: misses.length })
     if (process.env.I18N_GAMEPLAY_MISSES_OUT) writeFileSync(process.env.I18N_GAMEPLAY_MISSES_OUT, JSON.stringify(misses, null, 2) + '\n')

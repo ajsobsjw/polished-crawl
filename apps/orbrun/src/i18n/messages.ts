@@ -1,8 +1,116 @@
 import { stripDcss } from '../game/dcss-colors'
-import { floorObject, isZh, t, tItem, translateAimLine, translateStatusWord } from './index'
+import { floorObject, isZh, t, tExact, tItem, translateAimLine, translateCombatActor, translateStatusWord } from './index'
 import { promptText } from './prompts'
 import { formattedLabel, visibleItemName } from './game-display'
 import { spellRestriction } from './spell-reasons'
+
+type MessageEdit = { start: number; end: number; zh: string }
+
+function combatActor(raw: string): string | null {
+  const alone = /^(you|it|he|she|they|something)$/i.exec(raw)
+  if (alone) return ({ you: '你', it: '它', he: '他', she: '她', they: '它们', something: '某个东西' })[alone[1].toLowerCase()]!
+  return translateCombatActor(raw)
+}
+
+// One message may contain consecutive sentences with independent colours.
+// Edit only fully recognized sentences; leave an unknown actor's sentence
+// intact and keep the original markup and separators for the translated ones.
+function combatMessage(text: string, plain: string): string | null {
+  if (!/\b(?:constrict\w*|free of|probably (?:monsters )?nearby|grabs?)\b/i.test(plain)) return null
+  const edits: MessageEdit[] = []
+  const punct = (end: string) => end === '!' ? '！' : '。'
+  const rules: [RegExp, ((source: string) => string | null)[]][] = [
+    [/(?:^|(?<=[.!?]\s))\s*(Zombie hands)( grab )([^.!?\n]+)( from below)(!)/gd,
+      [combatActor, () => '从下方抓住了', combatActor, () => '', punct]],
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( grabs? | constricts? )(?!misses?\b)([^.!?\n]+)([.!])/gdi,
+      [combatActor, verb => /^ grab/i.test(verb) ? '抓住了' : '缠住了', combatActor, punct]],
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( (?:barely |closely |completely )?miss(?:es)? )([^.!?\n]+)([.!])/gdi,
+      [combatActor, verb => /completely/i.test(verb) ? '完全没有击中' : /barely|closely/i.test(verb) ? '险些击中' : '没有击中', combatActor, punct]],
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( (?:is|are) (?:being )?constricted by )([^.!?\n]+)([.!])/gdi,
+      [combatActor, () => '被', combatActor, end => '缠住了' + punct(end)]],
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( (?:is|are) (?:being )?constricted)([.!])/gdi,
+      [combatActor, () => '被缠住了', punct]],
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( breaks? free of )([^.!?\n]+)([.!])/gdi,
+      [combatActor, () => '挣脱了', combatActor, end => '的束缚' + punct(end)]],
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( struggles? to escape constriction)([.!])/gdi,
+      [combatActor, () => '试图挣脱束缚', punct]],
+    [/^([^.!?\n]+?)( is probably nearby)([.!])(?:( \(Press )\*t( to temporarily disregard this\.\)))?$/gd,
+      [combatActor, () => '可能就在附近', punct, () => '（按 ', () => ' 暂时忽略此警告。）']],
+    [/^(There are probably monsters nearby)([.!])(?:( \(Press )\*t( to temporarily disregard this\.\)))?$/gd,
+      [() => '附近可能有怪物', punct, () => '（按 ', () => ' 暂时忽略此警告。）']],
+  ]
+  for (const [pattern, translations] of rules) {
+    for (const match of plain.matchAll(pattern)) {
+      const sentence: MessageEdit[] = []
+      let resolved = true
+      translations.forEach((translate, i) => {
+        const range = match.indices?.[i + 1]
+        if (!range) return
+        const source = match[i + 1]
+        const add = (start: number, value: string, zh: string) => {
+          if (value !== zh) sentence.push({ start, end: start + value.length, zh })
+        }
+        if (translate === combatActor) {
+          const actor = /^(your |the |an? )?(invisible )?(.+)$/i.exec(source)
+          if (actor) {
+            const [, article = '', invisible = '', name] = actor
+            add(range[0], article, /^your /i.test(article) ? '你的' : '')
+            add(range[0] + article.length, invisible, invisible ? '隐形的' : '')
+            const properName = /^[A-Z][a-z]+(?: [A-Z][a-z]+)*$/.test(name)
+            const actorName = combatActor(name) ?? (properName && (/^your /i.test(article) || invisible || article === '') ? name : null)
+            if (actorName === null) resolved = false
+            else add(range[0] + article.length + invisible.length, name, actorName)
+            return
+          }
+        }
+        const translated = translate(source)
+        if (translated === null) resolved = false
+        else add(range[0], source, translated)
+      })
+      if (resolved) edits.push(...sentence)
+    }
+  }
+  if (!edits.length) return null
+  return applyMessageEdits(text, edits)
+}
+
+function applyMessageEdits(text: string, edits: MessageEdit[]): string {
+  edits.sort((a, b) => a.start - b.start)
+  let offset = 0
+  return text.split(/(<[^>]+>)/).map((run, index) => {
+    if (index % 2 || !run) return run
+    const start = offset
+    offset += run.length
+    let cursor = start
+    let shown = ''
+    for (const edit of edits) {
+      const from = Math.max(cursor, edit.start)
+      const to = Math.min(offset, edit.end)
+      if (from >= to) continue
+      shown += run.slice(cursor - start, from - start)
+      // Tags within a translated capture stay in order; a tag between
+      // captures (e.g. a highlighted actor or shortcut) stays at its boundary.
+      const position = (at: number) => Math.round((at - edit.start) * edit.zh.length / (edit.end - edit.start))
+      shown += edit.zh.slice(position(from), position(to))
+      cursor = to
+    }
+    return shown + run.slice(cursor - start)
+  }).join('')
+}
+
+function immolationMessage(text: string, plain: string): string | null {
+  // The engine's current wording omits “quickly”. Match the complete line
+  // before generic combat suffixes can translate just “dissipates.”
+  const match = /^\s*(The air around you briefly surges with heat,)( but it )(quickly )?(dissipates\.)(?: (x)\d+)?\s*$/d.exec(plain)
+  if (!match) return null
+  const translated = ['你周围的空气骤然一热，', '但热浪', '很快', '消散了。', '×']
+  const edits: MessageEdit[] = []
+  translated.forEach((zh, i) => {
+    const span = match.indices?.[i + 1]
+    if (span) edits.push({ start: span[0], end: span[1], zh })
+  })
+  return applyMessageEdits(text, edits)
+}
 
 function displayFloorList(text: string): string | null {
   // items.cc emits the named contents of a floor stack as a separate
@@ -33,7 +141,26 @@ export function displayMessageLine(text: string): string {
   if (!isZh()) return text
   const floorList = displayFloorList(text)
   if (floorList !== null) return floorList
+  if (/<[^>]+>/.test(text)) {
+    const exactStyled = tExact(text.trim())
+    if (exactStyled !== text.trim()) return exactStyled
+  }
   const plain = stripDcss(text)
+  const immolation = immolationMessage(text, plain)
+  if (immolation !== null) return immolation
+  const combat = combatMessage(text, plain)
+  if (combat !== null) return combat
+  const ribbonLine = plain.trim() === 'The ribbon worm expels a string of sticky webbing.'
+  if (ribbonLine) {
+    const outer = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(text)
+    return outer ? `${outer[1]}带状虫喷出一缕黏网。${outer[3]}` : '带状虫喷出一缕黏网。'
+  }
+  if (!/<[^>]+>/.test(text)) {
+    const prompt = promptText(plain.trim())
+    if (prompt !== plain.trim()) return prompt + (text.endsWith(' ') ? ' ' : '')
+  }
+  const exactPlain = tExact(plain.trim())
+  if (exactPlain !== plain.trim() && (!/<[^>]+>/.test(text) || plain.trim() === 'Even you can\'t go there right now. Sorry!')) return exactPlain
   const spell = spellRestriction(plain, t)
   if (spell) {
     const shown = formattedLabel(text, () => spell, plain.trim())
@@ -90,9 +217,10 @@ export function displayMessageLine(text: string): string {
     if (action !== simpleAim[2]) return parts.map((part, i) => i % 2 ? part : part.trim() === simpleAim[2]
       ? part.replace(simpleAim[2], () => action) : part.trim() === `${simpleAim[1]}:` ? part.replace(`${simpleAim[1]}:`, simpleAim[1] === 'Aiming' ? '瞄准：' : '施法：') : part).join('')
   }
-  if (/^The spell is quite dangerous to miscast \(\d+% risk of failure\)! Continue anyway\?\s*$/.test(plain)) {
+  if (/^The spell is (?:quite|extremely) dangerous to miscast \(\d+% risk of failure\)! Continue anyway\?\s*$/.test(plain)) {
     return parts.map((part, i) => i % 2 ? part : part
       .replace('The spell is quite dangerous to miscast (', '此法术施放失败时相当危险（失败率 ')
+      .replace('The spell is extremely dangerous to miscast (', '此法术施放失败时极度危险（失败率 ')
       .replace(' risk of failure)! Continue anyway?', '）！仍要继续吗？')).join('')
   }
   const forcedCast = plain === "You can't see any susceptible monsters within range! (Use Z to cast anyway.)"
@@ -162,7 +290,12 @@ export function displayMessageLine(text: string): string {
   })
   // Each independently translated run stays in its source colour. If an
   // inline colour splits an unrecognized phrase, keep that line unchanged.
-  return complete ? result.join('') : text
+  if (complete) return result.join('')
+  const whole = t(plain.trim())
+  if (whole === plain.trim()) return text
+  const outer = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(text)
+  if (outer) return `${outer[1]}${whole}${outer[3]}`
+  return text
 }
 
 function localizeTargetStatus(part: string): string {

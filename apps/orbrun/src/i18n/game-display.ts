@@ -1,13 +1,16 @@
 import { stripDcss } from '../game/dcss-colors'
 import { isZh, t, tItem, tTitle, translatePlaceValue } from './index'
 import { translateBody } from './body'
-import { abilityName, lookupProse, translateGodSection, zhDescribe } from './describe'
+import { abilityName, describeAbility, lookupProse, translateGodSection, zhDescribe } from './describe'
+import { abilityDetailLine } from './ability-prose'
 import { isMutationMenu, localizeMutationDetail, translateMutationRow } from './mutations'
 import { godDisplayName, godKey, grantedPower } from './gods'
 import { monsterAttackTable, monsterDetailLine, monsterTitle } from './monster-detail'
+import { promptText } from './prompts'
+import { shellText } from './shell'
 
 const inventorySections = new Map([
-  ['Gold', '金币'], ['Hand Weapons', '武器'], ['Missiles', '投射物'], ['Armour', '护甲'],
+  ['Gold', '金币'], ['Hand Weapons', '近战武器'], ['Missiles', '投射物'], ['Armour', '护甲'],
   ['Wands', '魔杖'], ['Comestibles', '食物'], ['Scrolls', '卷轴'], ['Jewellery', '首饰'],
   ['Potions', '药水'], ['Books', '书籍'], ['Magical Staves', '魔法杖'], ['Rods', '魔棒'],
   ['Orbs of Power', '宝珠'], ['Miscellaneous', '杂项'], ['Carrion', '尸体'],
@@ -23,11 +26,56 @@ const shopTitles: Record<string, string> = {
 
 export function menuLabel(text: string, title: string, tag: string | undefined): string {
   if (!isZh()) return text
+  if (tag === 'game_menu') {
+    const label = /^\s*\S+\s+-\s+(.+?)\s*$/.exec(stripDcss(text))?.[1]
+    if (label === 'Quit and abandon character') {
+      const quit = formattedLabel(text, () => '退出并', 'Quit and ')
+      return formattedLabel(quit, shellText, 'abandon character')
+    }
+    return label ? formattedLabel(text, shellText, label) : text
+  }
   if (isMutationMenu(title)) return translateMutationRow(text)
   if (tag === 'actions') return quiverRow(text)
   const kind = tag ?? ''
-  if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind)) return text
+  if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil|travel)$/.test(kind)) return text
   const plain = stripDcss(text)
+  const jump = /^\s*(.+?)(\s+)(\(go to first with\b\s*(.*?)\)?)[ \t]*$/.exec(plain)
+  const section = jump && inventorySections.get(jump[1])
+  if (jump && section && /^(inventory|pickup|pick_up|use_item|drop)$/.test(kind)) {
+    const shown = formattedLabel(text, () => section, jump[1])
+    if (!jump[4]) {
+      const emptyHint = formattedLabel(shown, () => '（按快捷键跳至首项）', jump[2] + jump[3])
+      if (emptyHint !== shown) return emptyHint
+      return formattedLabel(shown, () => '（按快捷键跳至首项）', jump[3])
+    }
+    // The shortcut and closing parenthesis can have independent colours.
+    return formattedLabel(shown, () => '（按键跳至首项：', '(go to first with ')
+      .replace(/\)(?=(?:<\/?[a-z]+>|\s)*$)/i, '）')
+  }
+  if (kind === 'travel') {
+    const row = /^(\s*\S\s+-\s+)(.*)$/.exec(plain)
+    if (!row) return text
+    let rest = row[2]
+    const location = /^(\[[^\]]+\]\s*)/.exec(rest)?.[1] ?? ''
+    rest = rest.slice(location.length)
+    const duplicate = /\s*\((\d+ further duplicate(?:s)?)\)$/.exec(rest)
+    const price = /\s*\((\d+) gold(?: pieces)?\)$/.exec(rest)
+    const suffix = duplicate?.[0] ?? price?.[0] ?? ''
+    const item = rest.slice(0, rest.length - suffix.length).trimEnd()
+    if (!item) return text
+    let shown = text
+    if (location) {
+      const locationText = location.trim()
+      const place = locationText.slice(1, -1).trim()
+      const placeZh = place.toLowerCase() === 'carried' ? '身上' : translatePlaceValue(place)
+      shown = formattedLabel(shown, () => `[${placeZh}]`, locationText)
+    }
+    shown = formattedLabel(shown, visibleItemName, item)
+    if (duplicate) shown = formattedLabel(shown, () => `（另有 ${duplicate[1].match(/^\d+/)?.[0]} 件重复物品）`, duplicate[0].trim())
+    else if (price) shown = formattedLabel(shown, () => `（${price[1]} 金币）`, price[0].trim())
+    shown = shown.replace(/\s+（(?=(?:另有 \d+ 件重复物品|\d+ 金币）))/, '（')
+    return shown
+  }
   if (kind === 'shop' || kind === 'shopping_list') {
     const stock = /^\s*(?:\S\s+[-+#$]\s+)?(?:\[([^\]\n]+)\]\s*)?(\d+) (gold)\s+(.+?)\s*$/.exec(plain)
     if (stock) {
@@ -41,12 +89,16 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
       return shown
     }
   }
-  if (kind === 'inventory' || kind === 'drop') {
-    const heading = /^\s*(.+?)(?:\s+\(go to first with .+\))?\s*$/.exec(plain)?.[1]
-    const label = heading && inventorySections.get(heading)
-    if (heading && label) {
-      const translated = formattedLabel(text, () => label, heading)
-      return formattedLabel(translated, () => '按键跳至首项：', 'go to first with ')
+  if (kind === 'inventory' || kind === 'drop' || kind === 'pickup' || kind === 'pick_up') {
+    const heading = plain.trim()
+    const label = inventorySections.get(heading)
+    if (label) return formattedLabel(text, () => label, heading)
+    const bulk = /^(Hand Weapons|Missiles|Armour|Comestibles|Carrion|Wands|Scrolls|Jewellery|Potions|Books|Magical Staves|Rods|Miscellaneous)\s+\(select all with \[([^\]]+)\]\)$/.exec(plain)
+    if (bulk) {
+      const category = inventorySections.get(bulk[1]) ?? bulk[1]
+      let shown = formattedLabel(text, () => category, bulk[1])
+      shown = formattedLabel(shown, () => '（按键全选：', '(select all with ')
+      return formattedLabel(shown, () => `${bulk[2]}）`, `[${bulk[2]}])`)
     }
   }
   // Replace only a contiguous run so formatted key prefixes and any coloured
@@ -54,6 +106,14 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   const row = /^\s*(?:\S\s+[-+#$]\s+)?(\S.*?)\s*$/.exec(plain)
   if (!row) return text
   const convert = /^(spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind) ? t : visibleItemName
+  if (convert === visibleItemName) {
+    // The item name, charges and quiver flag can have independent colours.
+    const readied = /^(.+?)(?: \([\d/]+\))? \(quivered\)$/.exec(row[1])
+    if (readied) {
+      const named = formattedLabel(text, convert, readied[1])
+      return formattedLabel(named, () => '（已预备）', '(quivered)')
+    }
+  }
   return formattedLabel(text, convert, row[1])
 }
 
@@ -82,6 +142,20 @@ function quiverRow(text: string): string {
 }
 
 export function menuTitle(text: string, tag: string | undefined): string {
+  if (tag === 'game_menu') return formattedLabel(text, () => '地牢爬行：石头汤', 'Dungeon Crawl Stone Soup')
+  if (tag === 'prompt') {
+    const plain = stripDcss(text).trim()
+    return formattedLabel(text, () => promptText(plain), plain)
+  }
+  if (tag === 'use_item') {
+    const wield = /^Wield or unwield which item \(- for none\)\?$/.test(stripDcss(text).trim())
+    if (wield) return formattedLabel(text, () => '持握或收起哪件物品（- 表示不持握）？', stripDcss(text).trim())
+  }
+  if (tag === 'pickup' || tag === 'pick_up') {
+    const plain = stripDcss(text).trim()
+    const pickup = /^Pick up what\?\s+(\d+\/\d+)\s+gear slots\s+\(\s*([^)]+)\s+for help\)$/.exec(plain)
+    if (pickup) return formattedLabel(formattedLabel(formattedLabel(text, () => '拾取什么？', 'Pick up what?'), () => `${pickup[1]} 个装备栏位`, `${pickup[1]} gear slots`), () => `（按 ${pickup[2]} 查看帮助）`, `(${pickup[2]} for help)`)
+  }
   if (tag === 'shop' || tag === 'shopping_list') {
     const plain = stripDcss(text).trim()
     const full = formattedLabel(text)
@@ -255,13 +329,30 @@ export function describeDisplay(type: string, title: string, body: string) {
     const mutation = localizeMutationDetail(plain, body)
     if (mutation) return { ...mutation, title: formattedLabel(title, () => mutation.title, plain) }
   }
+  if (type === 'describe-generic' || type === 'describe-ability') {
+    const ability = describeAbility(plain, body)
+    if (ability !== null) return {
+      title: formattedLabel(title, tTitle, plain),
+      body: translateBody(ability, false, line => abilityDetailLine(line, tTitle)),
+    }
+  }
   if (type === 'describe-monster') {
     const prose = zhDescribe(plain, body, type) ?? body
     return { title: formattedLabel(title, monsterTitle), body: prose.split('SPELLSET_PLACEHOLDER')
       .map(part => translateBody(monsterAttackTable(part), false, monsterDetailLine)).join('SPELLSET_PLACEHOLDER') }
   }
   if (type === 'describe-god') return { title: formattedLabel(title, value => godDisplayName(value, t), plain), body }
-  const zh = type === 'describe-item' ? visibleItemName(plain) : abilityName(plain) ?? tTitle(plain)
-  return { title: formattedLabel(title, () => zh, plain),
+  // Describe titles include the printed selection key (`o - ...`), unlike
+  // inventory rows which pass only the item text to the item grammar. Translate
+  // the item portion so random scroll labels and the original key survive.
+  const itemPrefix = type === 'describe-item'
+    ? /^(\s*(?:\([^)]\)|[A-Za-z0-9*!?])\s*[-+#$]\s+)(.+)$/i.exec(plain)
+    : null
+  const itemText = itemPrefix?.[2] ?? plain
+  const zh = type === 'describe-item' ? visibleItemName(itemText) : abilityName(plain) ?? tTitle(plain)
+  const displayTitle = itemPrefix
+    ? title.replace(itemText, zh)
+    : formattedLabel(title, () => zh, plain)
+  return { title: displayTitle,
     body: translateBody(zhDescribe(plain, body, type) ?? body, type === 'describe-spell') }
 }
