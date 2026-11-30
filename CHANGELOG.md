@@ -1,9 +1,22 @@
 # What's new
 
-## 0.1.3-hotfix.1 — 2026-11-28
+## 0.1.4-hotfix.2 — 2026-11-29
 
-- On phones and tablets, the D-pad stays in place when you open Gear and other menus. Contextual actions follow the D-pad swap setting and use clearer labels.
-- When Crawl pauses at a `--more--` message, the touch **Continue** button is larger and easier to tap.
+- Death size scaling now defaults to 60% under Settings → Combat → Death particles. Your saved choice still applies.
+
+## 0.1.4-hotfix.1 — 2026-11-29
+
+- Item Search and travel prompts submit when you press Enter, even if focus moves to the dungeon while the prompt is open.
+- The 0.1.4 What’s New entry has refreshed notes on sharper tiles, touch menus, and the other changes in that release.
+
+## 0.1.4 — 2026-11-28
+
+- **Sharper tiles in both 2D and 2.5D.** Sprite pixels could shift depending on your viewport size and zoom level. That’s fixed now. For the crispest pixel art, turn off **Idle motion** under **Settings → View**. Idle animation uses some smoothing, which also is less noticeable now. I personally like how it looks with motion on.
+- **Better touch controls in menus.** The D-pad stays in place when you open a menu, contextual buttons have more room, and common actions are bigger and closer to your thumb. There’s still room to improve, but this already feels much smoother to me.
+- Cleaner menus on mobile. You can now hide keyboard shortcut letters and the buttons at the bottom of menus separately under Settings → Interface → Layout & scale.
+- **Illustrated loading screens** from WebTiles now appear when you open an online game.
+- **Health bar settings.** Choose the default or alternate style and place the bars above or below creatures.
+- **Death effects scale with creature size.** Large and giant monsters make a bigger mess when they die.
 
 ## 0.1.3 — 2026-11-28
 

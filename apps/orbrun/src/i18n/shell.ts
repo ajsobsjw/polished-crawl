@@ -1,6 +1,11 @@
 import { isZh } from './index'
 
 const copy = new Map(Object.entries({
+  'Keyboard letter shortcuts': '键盘字母快捷键', Show: '显示', Hide: '隐藏',
+  'Show item letters and keyboard shortcuts in menus. Auto hides them on touch devices.': '在菜单中显示物品字母和键盘快捷键。自动模式会在触屏设备上隐藏它们。',
+  'Menu footers': '菜单底部操作提示',
+  'Show the controls at the bottom of menus. Auto hides them in touch layouts, where the action tiles provide the controls.': '显示菜单底部的操作提示。自动模式会在触屏布局中隐藏它们，改用触屏操作按钮。',
+  'Adjusts particle counts by creature size. Large and giant creatures also produce larger particles that travel farther.': '按生物体型调整粒子数量。大型和巨型生物的粒子也会更大、飞得更远。',
   'Classic Crawl, with a 2.5D perspective and enhanced visual effects.': '经典《石头汤》，加入 2.5D 视角和增强视觉效果。',
   'Main menu': '主菜单', Server: '服务器', Username: '用户名', Password: '密码', Name: '名称',
   'Open system menu': '打开系统菜单', 'System menu': '系统菜单',

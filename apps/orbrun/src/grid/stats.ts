@@ -396,9 +396,12 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   const lights: Row = []
   for (const st of p.status) {
     if (!st.light) continue
+    const fg = st.col ?? 7
+    const light = st.use_html ? fromFormatted(st.light, fg) : [{ text: st.light, fg }]
+    if (!light.length) continue
     if (lights.length) lights.push({ text: ' ' })
     const desc = st.desc || st.text
-    lights.push({ text: translateStatusLight(st.light), fg: st.col ?? 7, statusDescription: desc ? translateStatusTooltip(desc) : undefined })
+    for (const span of light) lights.push({ ...span, text: translateStatusLight(span.text), statusDescription: desc ? translateStatusTooltip(desc) : undefined })
   }
 
   if (mobile) {

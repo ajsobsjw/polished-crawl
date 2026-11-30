@@ -5,8 +5,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, vi } from 'vitest'
 import { publish } from '../../build/publish-release.mjs'
-import { checkCandidate } from '../../build/release-candidate.mjs'
+import { checkCandidate, checkedPreviewSha } from '../../build/release-candidate.mjs'
 import { checkHosted } from '../../build/check-hosted.mjs'
+
+test('a successful but superseded preview cannot be selected for release', () => {
+  const repository = 'vittis/polished-crawl'
+  const path = `repos/${repository}/actions/runs/123`
+  const sha = 'c'.repeat(40)
+  const run = { path: '.github/workflows/preview.yml', event: 'push', head_branch: 'preview',
+    head_repository: { full_name: repository }, conclusion: 'success', run_attempt: 2, head_sha: sha }
+  const hostedStep = { name: 'Confirm hosted preview and app entry module', conclusion: 'skipped' }
+  const get = (request: string) => {
+    if (request === path) return run
+    assert.equal(request, path + '/attempts/2/jobs')
+    return { jobs: [{ name: 'deploy', steps: [hostedStep] }] }
+  }
+  assert.throws(() => checkedPreviewSha(repository, '123', get), /verified the hosted deployment/)
+  hostedStep.conclusion = 'success'
+  assert.equal(checkedPreviewSha(repository, '123', get), sha)
+})
 
 test('only the tested merge parent and identical tree qualify', ({ onTestFinished }) => {
   const dir = mkdtempSync(join(tmpdir(), 'crawl-candidate-'))
@@ -79,12 +96,17 @@ test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each exte
   let active: typeof previous & { tag?: string, message?: string } = previous
   let deploys = 0, writes = 0
   let release: { body: string; name: string; tag_name: string; make_latest?: string } | undefined
+  const lookupDenied = Object.assign(new Error('Wrangler deploy failed (1).'), {
+    stderr: 'A request to the Cloudflare API (/accounts/fixture/workers/subdomain) failed.\nAuthentication error [code: 10000]',
+  })
   const services: NonNullable<Parameters<typeof publish>[0]> = {
     getDeployment: () => active,
     deploy(tag, source) {
       deploys++
       if (deploys === 1) throw new Error('upload unavailable')
+      if (hotfix && deploys === 2) throw lookupDenied
       active = { id: 'new-deployment', version: 'new-version', tag, message: 'GitHub Actions release ' + source }
+      if (hotfix) throw lookupDenied
     },
     confirmHosted: async () => { throw new Error('edge still stale') },
     request: async (_url, init) => {
@@ -98,6 +120,12 @@ test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each exte
   assert.equal(git('rev-parse', `refs/tags/${tag}^{commit}`), sha)
   assert.equal(git('--git-dir', join(dir, 'remote.git'), 'rev-parse', 'refs/tags/v0.1.1^{commit}'), upstreamSha)
   if (hotfix) assert.equal(git('rev-parse', 'refs/tags/polished-crawl-v0.1.1^{commit}'), upstreamSha)
+  if (hotfix) {
+    services.confirmHosted = async () => {}
+    await assert.rejects(publish(services), /Cloudflare has not confirmed this release/)
+    assert.equal(writes, 0)
+    services.confirmHosted = async () => { throw new Error('edge still stale') }
+  }
   await assert.rejects(publish(services), /edge still stale/)
   const served = active
   active = { ...previous, id: 'rollback-deployment' }
@@ -111,7 +139,7 @@ test.for(['0.1.1', '0.1.1-hotfix.1'])('publication of %s resumes after each exte
   await assert.rejects(publish(services), /response lost/)
   await publish(services)
   assert.equal(writes, 1)
-  assert.equal(deploys, 2)
+  assert.equal(deploys, hotfix ? 3 : 2)
   assert.equal(release?.body, '- Test notes.')
   assert.equal(release?.name, 'Polished Crawl ' + version)
   assert.equal(release?.tag_name, tag)

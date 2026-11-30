@@ -1,5 +1,5 @@
 import { cm } from '@orbrun/webtiles'
-import { initI18n, tLabel } from './i18n'
+import { initI18n } from './i18n'
 import { installAnalytics, trackPlayerEvent } from './analytics'
 import { count } from './count'
 import { h } from './dom'
@@ -105,7 +105,7 @@ function play(s: Session, gameId: string) {
   setLast({ serverId: s.server.id, gameId, username: s.state.lobby.username || undefined })
   const account = accountOf(s)
   if (account) setRoute({ kind: 'play', account, gameId })
-  showPlayBoot(s, s.server.offline ? 'Starting the game on this device…' : 'Waiting for the game server…')
+  showPlayBoot(s.server.offline ? 'Starting the game on this device…' : 'Waiting for the game server…')
   s.send(cm.play(gameId))
 }
 
@@ -220,7 +220,7 @@ function applyRoute(r: Route) {
   const s = openSession(server, username, i)
   const last = getLast()
   if (account && (!last || last.serverId !== server.id)) setLast({ serverId: server.id, username: account.username })
-  if (i.kind === 'play') showPlayBoot(s, server.offline ? 'Starting the game on this device…' : 'Connecting to the game server…')
+  if (i.kind === 'play') showPlayBoot(server.offline ? 'Starting the game on this device…' : 'Connecting to the game server…')
   else showBoot()
 }
 
@@ -353,7 +353,7 @@ function scheduleRetry(s: Session) {
       game = null
       const i: Intent = r.kind === 'play' ? { kind: 'play', gameId: r.gameId } : { kind: 'watch', username: r.username }
       rejoining = { account: r.kind === 'play' ? account : ownAccount(s), server, intent: i, tries: 0, timer: null }
-      if (i.kind === 'play') showPlayBoot(s, 'Reconnecting…')
+      if (i.kind === 'play') showPlayBoot('Reconnecting…')
       else showBoot('Reconnecting…')
       rejoin()
       return
@@ -396,7 +396,7 @@ function rejoin() {
   }
   j.tries++
   const s = openSession(j.server, j.account?.username ?? null, j.intent)
-  if (j.intent.kind === 'play') showPlayBoot(s, 'Reconnecting…')
+  if (j.intent.kind === 'play') showPlayBoot('Reconnecting…')
 }
 
 function clearRetry() {
@@ -560,14 +560,8 @@ function showBoot(text = 'Entering the dungeon…', illustrated = false) {
   return boot
 }
 
-function showPlayBoot(s: Session, text: string) {
-  const { loading } = showBoot(text, true)
-  loading.setActions([s.server.offline ? tLabel('Cancel') : 'Cancel', () => {
-    if (session !== s) return
-    cancelStartPurge(s)
-    leaveFor(s)
-    if (s.server.offline) setRoute({ kind: 'menu', path: 'offline' })
-  }])
+function showPlayBoot(text: string) {
+  showBoot(text, true).loading.setActions()
 }
 
 function cancelStartPurge(s: Session) {
@@ -601,7 +595,7 @@ function showStartupStatus(s: Session) {
       root.focus()
       s.send(cm.stopStaleProcessPurge())
     }])
-  } else showPlayBoot(s, 'Waiting for the game server…')
+  } else showPlayBoot('Waiting for the game server…')
 }
 
 function hideBoot() {

@@ -140,9 +140,9 @@ for (const touch of [false, true]) {
       expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       if (touch) {
         await expect(page.getByRole('button', { name: '目标模式', exact: true })).toBeVisible()
-        await expect(page.getByRole('button', { name: '切换视图', exact: true })).toBeVisible()
-        const visibility = page.locator('.tb').filter({ hasText: /实用|有用/ })
-        await expect(visibility.locator('.label')).toHaveText(/(?:实用|有用)\|全部/)
+        await expect(page.getByRole('button', { name: '训练|消耗|目标', exact: true })).toHaveAttribute('aria-description', '已选：消耗')
+        const visibility = page.getByRole('button', { name: /^(?:实用|有用)\|全(?:部)?$/ })
+        await expect(visibility.locator('.label')).toHaveText(/(?:实用|有用)\|全(?:部)?/)
         await expect(visibility.locator('wbr')).toHaveCount(1)
         await expect(page.getByText(/投掷[:：]\s*投网×3/)).toBeVisible()
       }
