@@ -118,7 +118,7 @@ for (const touch of [false, true]) {
       const native = page.locator('.menu_game_menu')
       await expect(native.locator('.title')).toContainText('地牢爬行：石头汤 0.36')
       for (const label of ['Esc - 返回游戏', 'S - 保存并退出', '# - 生成并查看角色记录', '~ - 编辑宏', '? - 帮助与手册', '/ - 查询资料', 'Q - 退出并放弃角色', 'o - Polished Crawl 设置']) {
-        await expect(native).toContainText(label)
+      await expect(native).toContainText(label)
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
       await page.screenshot({ path: test.info().outputPath('portrait-native-menu.png') })
@@ -183,6 +183,36 @@ for (const touch of [false, true]) {
       await page.evaluate(text => window.__orbrunMapLifecycle.receive(text), skills[3])
       await expect(panel).toContainText(/技能\s+等级\s+目标\s+资质/)
       await expect(panel.getByTitle('清除所选目标', { exact: true })).toBeVisible()
+    })
+
+    if (touch) test('localizes the item spell failure switch without changing its command', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle, undefined, { timeout: 30_000 })
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-push', type: 'describe-item',
+        title: 'a plate armour', body: "Your spell failure would increase (press '!' for details)." }))
+      const toggle = page.locator('.touchbar.context-controls').getByRole('button', { name: '施法失败率', exact: true })
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      await toggle.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('!'))
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'ui-state', type: 'describe-spell-success',
+        body: 'If you equipped this item, your spell failure would increase.' }))
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    if (touch) test('hides the Chinese inventory jump hint without hiding its category', smoke, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ keyboardHints: 'Hide' })))
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle, undefined, { timeout: 30_000 })
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'inventory', flags: 0, total_items: 2,
+        title: { text: 'Inventory' }, items: [
+          { text: 'Hand Weapons       (go to first with <blue>)</blue>)', level: 1 },
+          { text: 'a - a long sword', level: 2, hotkeys: [97] },
+        ] }))
+      const heading = page.locator('.menu_inventory li.level1')
+      await expect(heading).toBeVisible()
+      await expect(heading).not.toHaveText(/跳至首项/, { useInnerText: true })
+      await expect(heading).toContainText(/跳至首项/)
+      await expect(page.locator('.menu_inventory li.level2')).toBeVisible()
     })
 
     test('honors hidden skill footers without losing touch switches or keyboard input', smoke, async ({ page }) => {
