@@ -42,6 +42,7 @@ for (const touch of [false, true]) {
         '你向下攀爬。', '你遭遇了地精。', '地精怒吼！', '蝙蝠进入了视野。',
       ])
       await expect(hud.locator('.stats')).toContainText('投网×3')
+      expect(await hud.locator('.stats .line').evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth + 1).map(line => line.textContent))).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
       await page.screenshot({ path: test.info().outputPath('portrait-dungeon.png') })
     })
@@ -125,19 +126,35 @@ for (const touch of [false, true]) {
 
     test('localizes the skill cost screen while preserving skill and switch keys', smoke, async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
-      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle, undefined, { timeout: 30_000 })
       await page.evaluate(([menu, text]) => {
         window.__orbrunMapLifecycle.receive(menu)
         window.__orbrunMapLifecycle.receive(text)
       }, [skills[0], skills[1]])
       const panel = page.locator('.menu_skills .crt')
       await expect(panel).toContainText(/技能\s+等级\s+消耗\s+资质/)
-      await expect(panel).toContainText(/a - 格斗/)
+      await expect(panel).toContainText(/- 格斗/)
+      await expect(panel.getByTitle('格斗', { exact: true })).toBeEmpty()
+      expect(await panel.locator('.skill-key').allTextContents()).toEqual(expect.arrayContaining(['a ', 'i ']))
       await expect(panel).toContainText('提高各项技能的相对消耗以青色显示。')
       await expect(panel).toContainText('设定技能目标')
       await expect(panel).not.toContainText(/\b(?:Fighting|Spellcasting|Help|manual|training|targets)\b/)
       await expect(panel.locator('.fg3').filter({ hasText: '4.2' })).toHaveCSS('color', 'rgb(6, 152, 154)')
       expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      if (!touch) {
+        const stats = page.locator('.hud .stats')
+        await expect(stats).toContainText(/力量[:：]/)
+        expect(await stats.locator('.line').evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth + 1).map(line => line.textContent))).toEqual([])
+      }
+      const switches = panel.locator('.crt-footer button')
+      await expect(switches).toHaveCount(5)
+      expect(await switches.evaluateAll(buttons => buttons.every((button, i) => {
+        const a = button.getBoundingClientRect()
+        return a.width > 0 && button.scrollWidth <= button.clientWidth + 1 && buttons.slice(i + 1).every(other => {
+          const b = other.getBoundingClientRect()
+          return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+        })
+      }))).toBe(true)
       if (touch) {
         await expect(page.getByRole('button', { name: '目标模式', exact: true })).toBeVisible()
         await expect(page.getByRole('button', { name: '训练|消耗|目标', exact: true })).toHaveAttribute('aria-description', '已选：消耗')
@@ -147,14 +164,42 @@ for (const touch of [false, true]) {
         await expect(page.getByText(/投掷[:：]\s*投网×3/)).toBeVisible()
       }
       await page.screenshot({ path: test.info().outputPath('skill-cost.png') })
-      for (const [label, key] of [['格斗', 'a'], ['训练|消耗|目标', '!']]) {
+      for (const [label, key] of [['格斗', 'a'], ['施法能力', 'i'], ['帮助', '?'], ['设定技能目标', '='], ['训练|消耗|目标', '!']]) {
         const control = panel.getByTitle(label, { exact: true })
-        if (touch) await control.tap()
+        if (key === 'a' || key === 'i') {
+          // Hit the actual printed skill name, not just the marker's center.
+          const glyph = panel.locator('.crt-line').filter({ has: page.getByTitle(label, { exact: true }) }).locator('.crt-wide-cell').filter({ hasText: key === 'a' ? '格' : '施' }).first()
+          const hit = await glyph.evaluate(el => {
+            el.scrollIntoView({ block: 'nearest' })
+            const r = el.getBoundingClientRect()
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+          })
+          if (touch) await page.touchscreen.tap(hit.x, hit.y)
+          else await page.mouse.click(hit.x, hit.y)
+        } else if (touch) await control.tap()
         else await control.click()
         expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input(key))
       }
       await page.evaluate(text => window.__orbrunMapLifecycle.receive(text), skills[3])
       await expect(panel).toContainText(/技能\s+等级\s+目标\s+资质/)
+      await expect(panel.getByTitle('清除所选目标', { exact: true })).toBeVisible()
+    })
+
+    test('honors hidden skill footers without losing touch switches or keyboard input', smoke, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ keyboardHints: 'Hide', menuFooters: 'Hide' })))
+      if (!touch) await page.setViewportSize({ width: 640, height: 735 })
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle, undefined, { timeout: 30_000 })
+      await page.evaluate(([menu, text]) => {
+        window.__orbrunMapLifecycle.receive(menu)
+        window.__orbrunMapLifecycle.receive(text)
+      }, [skills[0], skills[1]])
+      const panel = page.locator('.menu_skills .crt')
+      await expect(panel.locator('.skill-key').first()).toBeHidden()
+      await expect(panel.getByTitle('帮助', { exact: true })).toBeHidden()
+      if (touch) await page.getByRole('button', { name: '训练|消耗|目标', exact: true }).tap()
+      else await page.keyboard.press('!')
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('!'))
     })
 
     test('localizes inventory tabs and keeps the equipment shortcut', smoke, async ({ page }) => {

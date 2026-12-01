@@ -602,15 +602,28 @@ function markKeyboardHints(root: HTMLElement, pattern: RegExp) {
 }
 
 /** Compact both columns, including their headings and lines with a blank left column. */
-function markSkillKeys(lines: HTMLElement[], hotkeys: CrtHotkey[]) {
+function markSkillKeys(lines: HTMLElement[], source: string[], hotkeys: CrtHotkey[]) {
   const rows = hotkeys.filter(hk => hk.kind === 'row')
-  const columns = [...new Set(rows.map(hk => hk.col))]
+  const columns = [...new Set(rows.map(hk => hk.col))].sort((a, b) => b - a)
   const skillLines = new Set(rows.map(hk => hk.line))
   lines.forEach((line, i) => {
+    const original = crtPlainText(source[i])
     const text = line.textContent ?? ''
-    if (!skillLines.has(i) && !columns.some(col => text.startsWith('Skill ', col + 4))) return
+    if (!skillLines.has(i) && !columns.some(col => original.startsWith('Skill ', col + 4))) return
+    // The server gives cell positions, not offsets in the translated string.
+    const offsets = new Map<number, number>()
+    let cell = 0
+    let offset = 0
+    for (const ch of text) {
+      offsets.set(cell, offset)
+      cell += rowLength([{ text: ch }])
+      offset += ch.length
+    }
+    offsets.set(cell, offset)
     for (const col of columns) {
-      if (col + 2 <= text.length) markKeyboardHint(line, col, col + 2)?.classList.add('skill-key')
+      const start = offsets.get(col)
+      const end = offsets.get(col + 2)
+      if (start !== undefined && end !== undefined) markKeyboardHint(line, start, end)?.classList.add('skill-key')
     }
   })
 }
@@ -2570,13 +2583,13 @@ export class Overlays {
       const styled = tag === 'skills' ? styleSkillTraining(line, keys.filter(key => key.kind === 'row')) : line
       let html = localized ? skillLine(styled, keys) : styled
       if (localized && !layout?.prose?.has(i)) {
-        html = html.split(/(<[^>]+>)/).map((run, index) => index % 2 ? run : run.replace(/\p{Script=Han}/gu, '<span class="crt-wide-cell">$&</span>')).join('')
+        html = html.split(/(<[^>]+>)/).map((run, index) => index % 2 ? run : Array.from(run, ch => rowLength([{ text: ch }]) === 2 ? `<span class="crt-wide-cell">${ch}</span>` : ch).join('')).join('')
       }
       return h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: html || ' ' })
     })
-    if (tag === 'skills') markSkillKeys(els, hotkeys)
+    if (tag === 'skills') markSkillKeys(els, lines, hotkeys)
     const footerRows = new Map<number, CrtHotkey[]>()
-    for (const hk of localized ? [] : hotkeys) {
+    for (const hk of hotkeys) {
       if (hk.kind !== 'footer') continue
       const row = footerRows.get(hk.line) ?? []
       row.push(hk)
@@ -2585,7 +2598,7 @@ export class Overlays {
     const buttons = new Map<CrtHotkey, HTMLElement>()
     for (const [i, switches] of footerRows) {
       const line = els[i]
-      const text = line.textContent ?? ''
+      const text = crtPlainText(lines[i])
       // Preserve prose around inline switches. A line made up of switches can use normal buttons.
       let end = 0
       let hasProse = false
@@ -2593,27 +2606,37 @@ export class Overlays {
         hasProse ||= !!text.slice(end, hk.col).trim()
         end = hk.col + hk.len
       }
-      if (hasProse || text.slice(end).trim()) {
+      hasProse ||= !!text.slice(end).trim()
+      if (hasProse && !localized) {
         for (const hk of switches) if (hk.label !== hk.key) markKeyboardHint(line, hk.col, hk.col + hk.key.length + 2)
         continue
       }
       line.classList.add('crt-footer')
-      if (tag !== 'crt') line.classList.add('menu-footer')
+      if (tag !== 'crt' && !hasProse) line.classList.add('menu-footer')
       line.replaceChildren()
+      end = 0
+      const appendProse = (start: number, stop: number) => {
+        if (!hasProse || !text.slice(start, stop).trim()) return
+        line.append(h('span', { class: 'crt-footer-prose', html: skillLine(sliceCrtHtml(lines[i], start, stop), switches.slice(0, 1)) }))
+      }
       for (const hk of switches) {
-        const button = h('button', { class: 'crt-hot footer', type: 'button', tabindex: -1, title: hk.label,
-          html: sliceCrtHtml(lines[i], hk.col, hk.col + hk.len) })
+        appendProse(end, hk.col)
+        end = hk.col + hk.len
+        const html = sliceCrtHtml(lines[i], hk.col, end)
+        const button = h('button', { class: 'crt-hot footer', type: 'button', tabindex: -1,
+          title: localized ? controlText(hk.label) : hk.label, html: localized ? skillLine(html, [hk]) : html })
         if (hk.label !== hk.key) markKeyboardHints(button, /^\[[^\n]+?\][ \t]*/g)
         buttons.set(hk, button)
         line.append(button)
       }
+      appendProse(end, text.length)
     }
     pre.append(...els)
     if (!top) return pre
     this.crtFooter = hotkeys.filter(hk => hk.kind === 'footer').map(hk => {
       const button = buttons.get(hk)
       const start = button ? 0 : hk.col
-      return { sw: printedSwitch(hk.key, hk.label), root: button ?? els[hk.line], start, end: start + hk.len }
+      return { sw: printedSwitch(hk.key, hk.label), root: button ?? els[hk.line], start, end: button ? button.textContent!.length : start + hk.len }
     })
     const items: Focusable[] = []
     // skill-menu.cc: `=` puts the screen in set-target mode (set_flag, so a second `=` is harmless)
@@ -2632,7 +2655,7 @@ export class Overlays {
         const style = hk.kind === 'row'
           ? { left: `calc(${hk.col}ch - ${n} * var(--hidden-skill-key-width, 0ch))`, width: `calc(${hk.len}ch - var(--hidden-skill-key-width, 0ch))` }
           : { left: hk.col + 'ch', width: hk.len + 'ch' }
-        marker = h('span', { class: 'crt-hot ' + hk.kind, style, title }, localized ? title : null)
+        marker = h('span', { class: 'crt-hot ' + hk.kind, style, title })
         line.append(marker)
       }
       const send = () => this.hooks.send(cm.input(hk.key))
