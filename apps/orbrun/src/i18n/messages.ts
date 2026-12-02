@@ -1,5 +1,5 @@
 import { stripDcss } from '../game/dcss-colors'
-import { floorObject, isZh, t, tExact, tItem, translateAimLine, translateCombatActor, translateStatusWord } from './index'
+import { floorObject, isZh, t, tExact, tItem, translateAimLine, translateCombatActor, translateMonsterSpeech, translateStatusWord } from './index'
 import { promptText } from './prompts'
 import { formattedLabel, visibleItemName } from './game-display'
 import { spellRestriction } from './spell-reasons'
@@ -146,6 +146,9 @@ export function displayMessageLine(text: string): string {
     if (exactStyled !== text.trim()) return exactStyled
   }
   const plain = stripDcss(text)
+  const speechStyle = /^(\s*<((?:bg:)?[a-z]+)>)([^<>]*)(<\/\2>\s*)$/i.exec(text)
+  const speech = translateMonsterSpeech((speechStyle?.[3] ?? text).trim())
+  if (speech) return speechStyle ? `${speechStyle[1]}${speech}${speechStyle[4]}` : speech
   const immolation = immolationMessage(text, plain)
   if (immolation !== null) return immolation
   const combat = combatMessage(text, plain)

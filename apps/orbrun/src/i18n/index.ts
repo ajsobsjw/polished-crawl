@@ -20,6 +20,7 @@ import { previewNames } from './preview-content'
 import { noteMiss } from './miss-log'
 import { knownMonsterTitle } from './monster-detail'
 import { divineEffectMessage } from './gods'
+import monsterLogZh from './data/monster-log-zh.json'
 
 export type Lang = 'zh' | 'en'
 
@@ -581,6 +582,358 @@ const monsterDialogue = new Map([
   ['Time to reap what you sow.', '该自食其果了。'],
   ['Do you like me?', '你喜欢我吗？'],
   ['You will never... NEVER!!!', '你永远不会……永远不会！！！'],
+  ['You are a heretic and must be destroyed!', '你是异端，必须被消灭！'],
+  ['You will make a fine sacrifice.', '你会成为上好的祭品。'],
+  ['You must be punished!', '你必须受到惩罚！'],
+  ['All sinners must die.', '所有罪人都必须死。'],
+  ['Oblivion to the unbeliever.', '让异教徒归于湮灭。'],
+  ['Right in the middle of my sermon, too.', '偏偏打断我布道的好时候。'],
+  ['The wages of sin are death, you know.', '要知道，罪的报酬就是死亡。'],
+  ["I'll spare you if you take my job.", '你要是接替我的工作，我就饶你一命。'],
+  ['Deep inside, it\'s sometimes so empty.', '内心深处，有时真是空荡荡的。'],
+  ['Taste sacred energy, fool.', '尝尝神圣能量的滋味吧，蠢货。'],
+  ['Your suffering will cleanse you of your heresy.', '你的苦难会洗净你的异端思想。'],
+  ["One false step and I'll kill you.", '走错一步我就杀了你。'],
+  ["I'm going to kill you! Now!", '我要杀了你！现在就杀！'],
+  ['You will never get the ORB!', '你永远也拿不到宝珠！'],
+  ['No trespassing is allowed here.', '此处禁止擅闯。'],
+  ["Drop everything you've found here and return home.", '放下你在这里找到的一切，然后回家。'],
+  ['Return every stolen item!', '把所有偷走的东西都还回来！'],
+  ['Intruder!', '入侵者！'],
+  ["Now you've reached the end of your journey.", '你的旅途到此为止。'],
+  ["It's nothing personal.", '我并非针对你个人。'],
+  ["Coming here was your last mistake.", '来到这里就是你最后一个错误。'],
+  ['The best offence is a good offence.', '最好的进攻就是猛烈进攻。'],
+  ["Return immediately or I'll kill you!", '立刻回去，否则我就杀了你！'],
+  ['A dead adventurer is a good adventurer.', '死掉的冒险者才是好冒险者。'],
+  ["It's the end of the party!", '派对到此结束！'],
+  ['Surrender and die!', '投降，然后受死！'],
+  ["You can't withstand my power!", '你承受不住我的力量！'],
+  ['You are history!', '你死定了！'],
+  ['Argatax netranoch dertex.', '阿加塔克斯·内特拉诺克·德特克斯。'],
+  ['Dogrw nutew berg.', '多格鲁·努特尤·贝格。'],
+  ['Entram moth deg ulag!', '恩特拉姆·莫斯·德格·乌拉格！'],
+  ['OK, boss!', '好的，老大！'],
+  ['The Orb is all yours.', '宝珠归你了。'],
+  ["Isn't this more fun with friends?", '和朋友一起不是更有趣吗？'],
+  ['Uh-oh! Wait. OK.', '糟了！等等，没事了。'],
+  ["You're so much nicer than my last boss.", '你可比我上一个老大好多了。'],
+  ['Over here! I found it!', '我在这儿！我找到了！'],
+  ['Just tell me who NOT to kill.', '只要告诉我哪些人不能杀就行。'],
+  ["I'm here!", '我来了！'],
+  ['You called?', '你叫我？'],
+  ['Become one with my sorrow!', '与我的悲伤融为一体吧！'],
+  ['Why have you forsaken me?', '你为何抛弃了我？'],
+  ['My God sees all!', '我的神明洞察一切！'],
+  ['Fearful master, protect me!', '可怕的主人，保护我！'],
+  ['Spectres! Fight for the home you helped make!', '怨灵！为你们曾参与建造的家园而战！'],
+  ['Suffer as I suffered!', '承受我曾承受的苦难吧！'],
+  ['Feel what I felt!', '感受我曾感受的一切吧！'],
+  ['Kneel.', '跪下。'],
+  ['Help!', '救命！'], ["I'm losing control!", '我快控制不住自己了！'], ['Yeah!', '耶！'],
+  ["No! I'll never do that again!", '不！我再也不那样做了！'], ['I like you, cousin!', '我喜欢你，表亲！'],
+  ["Run! I'll cover you!", '快跑！我来掩护你！'], ['No mercy! Kill them all!', '不留活口！杀光他们！'],
+  ["Don't worry. I'm here with you.", '别担心，我在你身边。'], ['Beware of monsters!', '小心怪物！'],
+  ['No! No! YES! No!', '不！不！是的！不！'],
+  ['May the fleas of a thousand camels infest your armpits.', '愿千只骆驼的跳蚤都爬进你的腋下。'],
+  ['You child of a motherless goat.', '你这没娘山羊的崽子。'],
+  ["No! What have I done?", '不！我做了什么？'], ['NO! What have I done?', '不！我做了什么？'],
+  ['No! How DARE you!', '不！你好大的胆子！'], ['No, no!', '不，不！'], ['Yes, yes!', '是，是！'],
+  ["I'm happy to see you. And I'll be happy to kill you.", '见到你我很高兴。杀了你我也会很高兴。'],
+  ["Leave now, and tell all of Maggie's mercy!", '现在就走，去告诉所有人玛姬的仁慈！'],
+  ['Fear not. I will immortalise you in the tale of my first kill.', '别怕，我会把你写进我首次杀人的传奇，让你永垂不朽。'],
+  ["I'm a little confused.", '我有点迷糊。'], ['Where am I?', '我在哪里？'],
+  ['What am I doing in here?', '我在这里做什么？'], ['Why is everything spinning?', '为什么天旋地转？'],
+  ["I'll kill you anyway!", '反正我还是要杀了你！'], ['Get them off me!', '快把它们从我身上弄下去！'],
+  ['My nostrils!', '我的鼻子！'], ['YES!', '没错！'], ['Who are you?', '你是谁？'],
+  ["What the hell are we doing here? Hmm, I see...", '我们到底在这里做什么？嗯，我明白了……'],
+  ['My head! MY HEAD!!!', '我的头！我的头！！！'],
+  ["NO! I can't bear this much noise.", '不！这么吵我受不了。'], ['Cover me!', '掩护我！'],
+  ["Don't forget your friends!", '别忘了你的朋友们！'], ['Please protect me!', '请保护我！'],
+  ['GO AWAY!', '滚开！'], ['Oh dear! Oh dear!', '哎呀！哎呀！'],
+  ['For all the tithing, I expected a more glorious afterlife than this.', '交了那么多什一税，我还以为死后的世界会更辉煌呢。'],
+  ["The ORB doesn't exist.", '宝珠根本不存在。'], ['There is no future for you.', '你没有未来。'],
+  ['Where the sword fails, magic succeeds!', '剑术失手之处，魔法必能得手！'],
+  ["There's a certain beauty in death, don't you think?", '死亡自有一种美，不觉得吗？'],
+  ['No! No!', '不！不！'], ['No! Oh no!', '不！噢，不！'], ['No! No! NO!', '不！不！不！！！'],
+  ['Where magic fails, the sword succeeds!', '魔法失手之处，剑术必能得手！'],
+  ['When magic and the sword combine, nothing stands against them.', '魔法与剑合二为一，便所向披靡。'],
+  ["I don't care about looks, I care about technique!", '我不在乎外表，我在乎的是技巧！'],
+  ['Did you see that move? Perfect!', '看见刚才那招了吗？完美！'],
+  ['Need a shortcut to the ORB? Here, let me help!', '想抄近路去拿宝珠吗？来，我帮你！'],
+  ["Why won't you be my friend?", '你为什么不肯做我的朋友？'],
+  ["I'm not feeling very well...", '我感觉不太舒服……'],
+  ['Who do you take me for, some common mercenary?', '你把我当成什么了，普通佣兵吗？'],
+  ["I've lived long enough to see a hundred people like you fail.", '我活得够久，见过一百个像你这样的人失败。'],
+  ['Orcish loyalty transcends such trifles as death.', '兽人的忠诚超越死亡之类的小事。'],
+  ['Take it from an old woman: your time is up.', '听老太婆一句劝：你的时间到了。'],
+  ["You'll be just another bloodstain on the stones of this place.", '你只会成为这里石板上的又一滩血迹。'],
+  ['Appear where you are not expected.', '出现在敌人意想不到的地方。'],
+  ['Ponder and deliberate before you make a move.', '行动之前，先仔细思量。'],
+  ['The outcome was never in doubt.', '结果从来没有悬念。'], ['Just as planned.', '一切都在计划之中。'],
+  ["I'm academy-trained, you know.", '我可是受过学院训练的。'], ['Too slow!', '太慢了！'],
+  ['Join me in the dance of death.', '加入我，一同起舞赴死吧。'], ['Hah! Missed me again!', '哈！又打偏了！'],
+  ["The Royal Ballet doesn't accept kobolds. That's why I went into killing people.", '皇家芭蕾舞团不收狗头人，所以我才改行杀人。'],
+  ["If only old Madame Brzewit could see me now!", '要是老布热维夫人能看到现在的我就好了！'],
+  ['Some dancing partner you are!', '你可真是个糟糕的舞伴！'],
+  ["Someone hired me to kill you, but I'm not supposed to say who.", '有人雇我杀你，但我不能说是谁。'],
+  ["Show's over.", '演出结束了。'],
+  ['NO!', '不！'], ['Mercy!', '饶命！'], ['You fool!', '你这个蠢货！'],
+  ['You are a heretic and must be destroyed!', '你是异端，必须被消灭！'],
+  ['You will make a fine sacrifice.', '你会成为上好的祭品。'], ['You must be punished!', '你必须受到惩罚！'],
+  ['All sinners must die.', '所有罪人都必须死。'], ['Oblivion to the unbeliever.', '让异教徒归于湮灭。'],
+  ['Right in the middle of my sermon, too.', '偏偏打断我布道的好时候。'], ['The wages of sin are death, you know.', '要知道，罪的报酬就是死亡。'],
+  ["I'll spare you if you take my job.", '你要是接替我的工作，我就饶你一命。'],
+  ["Deep inside, it's sometimes so empty.", '内心深处，有时真是空荡荡的。'],
+  ['Taste sacred energy, fool.', '尝尝神圣能量的滋味吧，蠢货。'], ['Your suffering will cleanse you of your heresy.', '你的苦难会洗净你的异端思想。'],
+  ["One false step and I'll kill you.", '走错一步我就杀了你。'], ["I'm going to kill you! Now!", '我要杀了你！现在就杀！'],
+  ['No trespassing is allowed here.', '此处禁止擅闯。'], ["Drop everything you've found here and return home.", '放下你在这里找到的一切，然后回家。'],
+  ['Return every stolen item!', '把所有偷走的东西都还回来！'], ['Intruder!', '入侵者！'],
+  ["Now you've reached the end of your journey.", '你的旅途到此为止。'], ["It's nothing personal.", '我并非针对你个人。'],
+  ['Coming here was your last mistake.', '来到这里就是你最后一个错误。'], ['The best offence is a good offence.', '最好的进攻就是猛烈进攻。'],
+  ["Return immediately or I'll kill you!", '立刻回去，否则我就杀了你！'], ['A dead adventurer is a good adventurer.', '死掉的冒险者才是好冒险者。'],
+  ["It's the end of the party!", '派对到此结束！'], ['Surrender and die!', '投降，然后受死！'],
+  ["You can't withstand my power!", '你承受不住我的力量！'], ['You are history!', '你死定了！'],
+  ['OK, boss!', '好的，老大！'], ['The Orb is all yours.', '宝珠归你了。'], ["Isn't this more fun with friends?", '和朋友一起不是更有趣吗？'],
+  ['Uh-oh! Wait. OK.', '糟了！等等，没事了。'], ["You're so much nicer than my last boss.", '你可比我上一个老大好多了。'],
+  ['Over here! I found it!', '我在这儿！我找到了！'], ['Just tell me who NOT to kill.', '只要告诉我哪些人不能杀就行。'],
+  ["I'm here!", '我来了！'], ['You called?', '你叫我？'], ['Become one with my sorrow!', '与我的悲伤融为一体吧！'],
+  ['Why have you forsaken me?', '你为何抛弃了我？'], ['My God sees all!', '我的神明洞察一切！'], ['Fearful master, protect me!', '可怕的主人，保护我！'],
+  ['Spectres! Fight for the home you helped make!', '怨灵！为你们曾参与建造的家园而战！'], ['Suffer as I suffered!', '承受我曾承受的苦难吧！'],
+  ['Feel what I felt!', '感受我曾感受的一切吧！'], ['Kneel.', '跪下。'], ['No! No!', '不！不！'], ['No! Oh no!', '不！噢，不！'],
+  ['No! No! NO!', '不！不！不！！！'], ["There's a certain beauty in death, don't you think?", '死亡自有一种美，不觉得吗？'],
+  ['Where the sword fails, magic succeeds!', '剑术失手之处，魔法必能得手！'], ['Where magic fails, the sword succeeds!', '魔法失手之处，剑术必能得手！'],
+  ['When magic and the sword combine, nothing stands against them.', '魔法与剑合二为一，便所向披靡。'],
+  ["I don't care about looks, I care about technique!", '我不在乎外表，我在乎的是技巧！'], ['Did you see that move? Perfect!', '看见刚才那招了吗？完美！'],
+  ['Need a shortcut to the ORB? Here, let me help!', '想抄近路去拿宝珠吗？来，我帮你！'], ["Why won't you be my friend?", '你为什么不肯做我的朋友？'],
+  ["I'm not feeling very well...", '我感觉不太舒服……'], ['Who do you take me for, some common mercenary?', '你把我当成什么了，普通佣兵吗？'],
+  ["I've lived long enough to see a hundred people like you fail.", '我活得够久，见过一百个像你这样的人失败。'],
+  ['Orcish loyalty transcends such trifles as death.', '兽人的忠诚超越死亡之类的小事。'], ['Take it from an old woman: your time is up.', '听老太婆一句劝：你的时间到了。'],
+  ["You'll be just another bloodstain on the stones of this place.", '你只会成为这里石板上的又一滩血迹。'],
+  ['Appear where you are not expected.', '出现在敌人意想不到的地方。'], ['Ponder and deliberate before you make a move.', '行动之前，先仔细思量。'],
+  ['The outcome was never in doubt.', '结果从来没有悬念。'], ['Just as planned.', '一切都在计划之中。'], ["I'm academy-trained, you know.", '我可是受过学院训练的。'],
+  ['Too slow!', '太慢了！'], ['Join me in the dance of death.', '加入我，一同起舞赴死吧。'], ['Hah! Missed me again!', '哈！又打偏了！'],
+  ["The Royal Ballet doesn't accept kobolds. That's why I went into killing people.", '皇家芭蕾舞团不收狗头人，所以我才改行杀人。'],
+  ["If only old Madame Brzewit could see me now!", '要是老布热维夫人能看到现在的我就好了。'], ['Some dancing partner you are!', '你可真是个糟糕的舞伴！'],
+  ["Someone hired me to kill you, but I'm not supposed to say who.", '有人雇我杀你，但我不能说是谁。'], ["Show's over.", '演出结束了。'],
+  ['Where are all the doors?', '门都去哪儿了？'], ['Why is it so quiet?', '为什么这么安静？'],
+  ['Skeletons give me the creeps.', '骷髅让我毛骨悚然。'], ['I hate draugr.', '我讨厌尸鬼。'], ['I hate zombies.', '我讨厌僵尸。'],
+  ['I hate vampires.', '我讨厌吸血鬼。'], ['That ghoul gave me heartburn.', '那个食尸鬼害我胃灼热。'],
+  ['You will soon be helpless to avoid my power.', '你很快就会无力抵挡我的力量。'],
+  ['When I snap my fingers, you will think you are a chicken.', '我打个响指，你就会以为自己是只鸡。'],
+  ["It's dangerous to adventure alone.", '独自冒险很危险。'],
+  ["If I can't kill you now, I'll help my descendant do it later.", '如果我现在杀不了你，我会让我后代以后替我动手。'],
+  ["I'll give you a battle you'll never forget!", '我会让你经历一场永生难忘的战斗！'], ["I'm committing your attacks to memory.", '我正在把你的招式记下来。'],
+  ['Try to look on the bright side. Your death will help put my children through school.', '往好处想，你的死能让我的孩子上学。'],
+  ["Bounty hunting has been great, but I can't wait to retire.", '赏金猎人的日子不错，但我已经迫不及待想退休了。'],
+  ['My wife will appreciate not having to wash blood out of my clothes anymore.', '我妻子会很高兴再也不用洗掉我衣服上的血了。'],
+  ['Nothing can help you.', '没人能救得了你。'], ['Death is my middle name!', '死亡就是我的代名词！'], ["I've slain countless dragons!", '我杀过数不清的龙！'],
+  ['You will die!', '你会死的！'], ['Die, fool!', '去死吧，蠢货！'], ['Run!', '快跑！'],
+  ['Stop!', '站住！'], ['Come here!', '过来！'], ['You cannot escape!', '你逃不掉的！'],
+  ['You cannot hide!', '你藏不住的！'], ['I will destroy you!', '我会毁了你！'],
+  ['Your end is near!', '你的末日近了！'], ['Prepare to die!', '受死吧！'],
+  ['You shall not pass!', '你休想通过！'], ['Begone!', '滚开！'], ['Away with you!', '滚开！'],
+  ['Flee, mortal!', '逃吧，凡人！'], ['You dare?', '你竟敢？'], ['Never!', '绝不！'],
+  ['No escape!', '无路可逃！'], ['Suffer!', '受苦吧！'], ['Pathetic!', '真可悲！'],
+  ['Foolish mortal!', '愚蠢的凡人！'], ['Your soul is mine!', '你的灵魂归我了！'],
+  ['I hunger!', '我饿了！'], ['Fresh meat!', '新鲜的肉！'], ['Blood for the blood god!', '以鲜血献祭血神！'],
+  ['What am I doing here?', '我在这里做什么？'], ['Why is the world spinning?', '为什么天旋地转？'],
+  ['Help me!', '救救我！'], ['Please help me!', '请救救我！'], ['Help!', '救命！'], ['Mercy!', '饶命！'],
+  ['Please!', '求求你！'], ['Please spare me!', '求你饶我一命！'], ['Please do not kill me!', '求你别杀我！'],
+  ['Please do not hurt me!', '求你别伤害我！'], ['I have a lot of children!', '我有很多孩子！'],
+  ['Of all the rotten luck!', '真是倒霉透顶！'], ['Damn and blast!', '该死，真糟糕！'],
+  ['I like you, cousin!', '我喜欢你，表亲！'], ['It is nice to have friends.', '有朋友真好。'],
+  ['It\'s nice to have friends.', '有朋友真好。'], ['You and me, we\'re family.', '你和我是一家人。'],
+  ['Family always sticks together.', '一家人就该团结在一起。'], ['Run! I\'ll cover you!', '快跑！我来掩护你！'],
+  ['Die, monster!', '死吧，怪物！'], ['Be careful!', '小心！'], ['I\'ll never leave you.', '我永远不会离开你。'],
+  ['No mercy! Kill them all!', '不留活口！杀光他们！'], ['Don\'t worry. I\'m here with you.', '别担心，我在你身边。'],
+  ['Beware of monsters!', '小心怪物！'], ['I have defeated monsters you have never seen.', '我打败过你从未见过的怪物。'],
+  ['My insurmountable tactics guarantee your defeat.', '我无懈可击的战术必将确保你落败。'],
+  ['Are you willing to die fighting? I was!', '你愿意战死吗？我愿意！'], ['Do you call that fighting?', '这也叫战斗？'],
+  ['It\'s not the size of the blade that matters, it\'s how you use it.', '重要的不是刀刃有多长，而是你怎么用它。'],
+  ['You sneer at my short blade, I will sneer at your cold corpse.', '你嘲笑我的短刃，我就嘲笑你的冰冷尸体。'],
+  ['Live by the sword, die by the sword.', '以剑为生，因剑而死。'], ['I\'ll split you in two!', '我要把你劈成两半！'],
+  ['They all look like pillowcases to me...', '在我看来它们都像枕套……'], ['Try not to bleed too much.', '尽量别流太多血。'],
+  ['They\'ll have to sweep you off the floor after I\'m finished with you!', '等我收拾完你，他们就得把你从地上扫起来！'],
+  ['Your head on a pike would complement this floor nicely.', '把你的头插在长矛上，正好能装点这地板。'],
+  ['Your head would complement my pike nicely.', '你的脑袋插在我的长矛上一定很好看。'],
+  ['I excel at staving off weak adventurers.', '我最擅长打发弱小的冒险者。'], ['The bigger they are, the harder they fall!', '块头越大，摔得越狠！'],
+  ['You cannot hurt me!', '你伤不了我！'], ['I am invincible!', '我天下无敌！'], ['I am made of steel!', '我可是钢铁之躯！'],
+  ['Missed me!', '打不中我！'], ['Too high!', '太高了！'], ['Too slow!', '太慢了！'],
+  ['You can hit me, but you can\'t hurt me.', '你能打中我，却伤不了我。'], ['Only the weak need weapons.', '只有弱者才需要武器。'],
+  ['I break bones and crack skulls... with my bare hands.', '我徒手就能打断骨头、敲碎头骨……'],
+  ['I have spells for any situation.', '我有应对任何情况的法术。'], ['I am proof that knowledge is power.', '我就是知识即力量的证明。'],
+  ['Watch and be amazed!', '看好了，惊叹吧！'], ['I practised a lot since I died.', '自从死后，我练习了很久。'],
+  ['I am smarter than you!', '我比你聪明！'], ['I will blast you to bits.', '我会把你炸成碎片。'], ['Attack!', '进攻！'],
+  ['Death will end your pain.', '死亡会结束你的痛苦。'], ['After I kill you, I will kill you again.', '杀了你之后，我还会再杀你一次。'],
+  ['I need your bones for a spell of mine.', '我施法需要你的骨头。'], ['I love the smell of burning flesh.', '我喜欢烧焦血肉的气味。'],
+  ['Would you like to be cremated?', '你想被火化吗？'], ['Don\'t worry, you\'ll be warm in a moment.', '别担心，你很快就会暖和起来。'],
+  ['Resistance is futile!', '抵抗是徒劳的！'], ['All of the earth is under my command.', '大地尽在我的掌控之中。'],
+  ['Go ahead. Run away.', '跑吧，尽管逃。'], ['It doesn\'t matter if you kill me. You\'ll still die.', '杀不杀我都无所谓，你反正还是会死。'],
+  ['I don\'t need to breathe anymore, but you do!', '我已经不需要呼吸了，可你还需要！'], ['Bah, the gods are useless!', '呸，诸神毫无用处！'],
+  ['So much for the promised afterlife.', '所谓承诺的来世，也不过如此。'], ['Form is emptiness; emptiness is form.', '色即是空，空即是色。'],
+  ['Look on my works and despair!', '看着我的杰作，绝望吧！'], ['My constructs will outlast you.', '我的构装体会比你活得更久。'],
+  ['Life is a curse, you will soon understand.', '生命就是诅咒，你很快就会明白。'], ['Your future is not even bleak.', '你的未来甚至称不上黯淡。'],
+  ['You will be nailed to the ground forevermore.', '你将永远被钉在地上。'], ['I will read your future in your entrails.', '我要从你的内脏中读出你的未来。'],
+  ['Nobody wants to follow a dead messiah!', '没人愿意追随一个死去的救世主！'], ['I used to walk on water. Now I just fly over it.', '我以前能在水上行走，现在只是在水面上飞过。'],
+  ['I don\'t need an army to kill you!', '杀你不需要一支军队！'], ['What\'s the hurry? You\'ll die anyway.', '急什么？反正你都要死。'],
+  ['You can run, but you can\'t hide!', '你可以逃，但藏不起来！'], ['I shall send you to the shadows!', '我将把你送入阴影！'],
+  ['Just let the darkness consume you.', '就让黑暗吞噬你吧。'], ['I walk in shadow, and soon so shall you.', '我行走于阴影之中，你很快也会如此。'],
+  ['In life, I might have healed you instead.', '如果还活着，我或许会治愈你。'], ['Killing is much more fun than I thought it would be.', '杀人比我想象的有趣多了。'],
+  ['Why did I trust plants to save my life?', '我为什么要相信植物能救我的命？'], ['You will make such fine fertiliser.', '你会成为上好的肥料。'],
+  ['You\'re as good as gold.', '你真是个宝贝。'], ['I guess you can\'t buy your way into a good afterlife.', '看来好来世不是花钱就能买到的。'],
+  ['I burned twice as bright, and look where it got me...', '我曾燃烧得比别人亮两倍，看看这让我落得什么下场……'],
+  ['Ashes to ashes... so for me, and next for you!', '尘归尘，土归土……我已如此，接下来轮到你！'],
+  ['Still so attached to shiny items?', '你还是这么迷恋闪亮的东西吗？'], ['Foolish people, craving for loot.', '愚蠢的人啊，竟如此渴求战利品。'],
+  ['I was going to become a lich, but this is almost as good.', '我本打算成为巫妖，不过这样也差不多。'],
+  ['Death will always conquer life.', '死亡终将战胜生命。'], ['You would make a fine zombie.', '你会成为一具不错的僵尸。'],
+  ['I wish I had corrupted all of this!', '真希望我当初把这里全都腐化了！'], ['I won\'t need demonic support against you.', '对付你，我不需要恶魔帮忙。'],
+  ['I died to destroy people like you for fun.', '我死后就是为了取乐而消灭你这种人。'], ['Destruction is an occupation beyond life.', '毁灭是超越生死的事业。'],
+  ['First you will suffer, then you will die.', '你先受苦，然后死去。'], ['I survived the Crucible of Flesh! I fear nothing now!', '我从血肉熔炉中活了下来！如今我无所畏惧！'],
+  ['I will deal out your death!', '我将赐你一死！'], ['I was once a great warrior, and I still am!', '我曾是伟大的战士，现在依然如此！'],
+  ['Ah, a second chance to prove myself in battle!', '啊，又有一次在战斗中证明自己的机会！'], ['You\'re just another problem to be solved.', '你不过是又一个待解决的问题。'],
+  ['Spells? Hah! My gadgets will show what real magic is!', '法术？哈！我的小玩意会让你见识真正的魔法！'], ['A storm is coming...', '风暴就要来了……'],
+  ['Let nature run its course against you!', '让自然之力来对付你吧！'], ['The earth shall destroy you!', '大地将把你毁灭！'],
+  ['I sacrificed my body for ultimate power!', '我牺牲肉身，换取至高力量！'], ['I\'ll show you the great annihilating truth!', '我会让你见识彻底湮灭的真理！'],
+  ['None of this matters. None of this is real!', '这一切都无关紧要，这一切都不是真的！'],
+  ['Death is but another step down the path of knowledge.', '死亡不过是求知之路上的又一步。'], ['I have plenty of time to study, now.', '现在我有大把时间研究了。'],
+  ['I was promised divine protection. So much for that.', '他们答应给我神佑，结果就这？'], ['In life I battled great evil. Now I just battle.', '活着时我与大恶战斗，如今我只是战斗。'],
+  ['They say chivalry is dead. Well, so am I.', '人们说骑士精神已死。嗯，我也死了。'], ['I have become one of them.', '我已经成为他们的一员。'],
+  ['We raided the strongholds of evil. Now I walk alone.', '我们曾突袭邪恶堡垒，如今只剩我独行。'], ['No lamp to guide me anymore...', '再也没有明灯为我指引……'],
+  ['Who would have thought, even in death it is a pleasure to sever!', '谁能想到，死后斩杀也如此痛快！'],
+  ['As in life, so in death: Kill! Kill!! Kill!!!', '生亦如此，死亦如此：杀！杀！！杀！！！'],
+  ['It\'s your last dance!', '这是你的最后一舞！'], ['Let me show you true rhythm.', '让我为你展现真正的节奏。'],
+  ['You either stomp with the beat or get stomped.', '要么踩着节拍跺脚，要么被人踩扁。'], ['Finally, a proper audience!', '终于来了像样的观众！'],
+  ['I\'m fresh out of hellfire, but you will end anyway.', '我的地狱之火刚好用完，不过你还是死定了。'],
+  ['The agents of utter destruction are not stopped by death.', '彻底毁灭的使者不会被死亡阻挡。'],
+  ['You lack the discipline to defeat me.', '你缺乏打败我的纪律性。'], ['Let\'s see how well you move.', '让我看看你的身手如何。'],
+  ['I\'m much more flexible now that I\'m not limited by flesh.', '不再受血肉束缚后，我灵活多了。'],
+  ['I laugh when killing. So smile when dying. SMILE!', '杀人时我会笑，所以临死时也笑一个。笑！'],
+  ['You\'re an easy kill, but not a fun one.', '杀你轻而易举，却没什么乐趣。'], ['I miss the gifts and the pranks.', '我怀念那些礼物和恶作剧。'],
+  ['I had a jolly good time in life, and I have a jolly good time now!', '我活着时过得很开心，现在也一样开心！'],
+  ['I need scissors! I think I chipped a nail somewhere...', '我需要剪刀！我好像在哪儿弄裂了一片指甲……'],
+  ['Your soul may be of use to me.', '你的灵魂也许对我有用。'], ['First you will die, then you will suffer.', '你先死，然后再受苦。'],
+  ['I died poor and in vain, but not as a freak.', '我死得贫穷又徒劳，但至少没变成怪胎。'],
+  ['For all the tithing, I expected a more glorious afterlife than this.', '交了那么多什一税，我还以为死后的世界会更辉煌呢。'],
+  ['There\'s no hope.', '没有希望了。'], ['They lied to you. The Dungeon just goes down and down forever.', '他们骗了你。地牢只会永远向下延伸。'],
+  ['You will join me soon!', '你很快就会加入我！'], ['You must not succeed where I failed!', '你不能在我失败的地方取得成功！'],
+  ['There is no future for you.', '你没有未来。'], ['I was like you once.', '我曾经也和你一样。'],
+  ['Very impressive. But it won\'t help. Nothing will.', '真令人印象深刻，但这没有用，什么都没用。'],
+  ['I have seen your future, and it is all used up.', '我看见了你的未来——已经消耗殆尽。'], ['Do you think the gods will protect you?', '你觉得诸神会保护你吗？'],
+  ['Death is liberation.', '死亡即解脱。'], ['Death is your only future!', '死亡是你唯一的未来！'], ['Meet the emptiness of death!', '感受死亡的虚无吧！'],
+  ['There is no future for me!', '我没有未来！'], ['They\'re coming for you...', '他们来找你了……'], ['Trust me. Just give in.', '相信我，放弃抵抗吧。'],
+  ['To die, to sleep, no more.', '死亡，即沉睡，再无其他。'], ['Everlasting silence awaits you...', '永恒的寂静正等着你……'],
+  ['Death doesn\'t hurt. What you feel is life.', '死亡并不痛苦，你感受到的是生命。'], ['You will understand me better in a moment.', '你很快就会更理解我。'],
+  ['It is all a dream - a grotesque and foolish dream.', '这一切都是梦——一个荒诞愚蠢的梦。'], ['Soon you will have time, lots of time...', '很快你就有时间了，大把的时间……'],
+  ['You must not fail where I succeeded!', '你不能在我成功的地方失败！'], ['Feeling sleepy?', '困了吗？'], ['I wasn\'t actually sleeping!', '我其实没有睡着！'],
+  ['I\'ll haunt your nightmares!', '我会纠缠你的噩梦！'], ['Sweet dreams!', '做个好梦！'], ['Everybody has to sleep sometimes.', '每个人总有需要睡觉的时候。'],
+  ['Fancy a snooze?', '想打个盹吗？'], ['They said they\'d gotten someone better!', '他们说找到了比我更好的人！'],
+  ['Replaced! How does it feel to be replaced?', '被取代了！被取代是什么感觉？'],
+  ['No job prospects! Who wants sleepy Aizul to guard their treasure?', '没有工作机会了！谁会想让爱睡觉的艾祖尔守护宝藏？'],
+  ['You dishonour your ancestors.', '你让祖先蒙羞。'], ['I despise a dishonourable opponent.', '我鄙视不光彩的对手。'],
+  ['It is my duty to kill you, but also my pleasure.', '杀你既是我的职责，也是我的乐趣。'], ['I never trained for this.', '我可没受过这种训练。'],
+  ['You will find the Path of Peace easy to follow, in death.', '死后，你会发现和平之道很容易遵循。'], ['The ORB is mine by right.', '宝珠理应归我。'],
+  ['I will kick you around like a rattan ball!', '我要像踢藤球一样把你踢来踢去！'], ['Have you seen my kris anywhere?', '你看见我的波刃匕首了吗？'],
+  ['I could really go for a good breadfruit right now.', '我现在真想吃个好吃的面包果。'], ['May you follow the Path of Peace in your next life.', '愿你来世走上和平之道。'],
+  ['Your soul will be trapped in ice for ten thousand years.', '你的灵魂将被困在冰中一万年。'], ['You think you\'re better than me?', '你觉得自己比我强吗？'],
+  ['Afraid of a little sting?', '怕这小小的刺痛吗？'], ['They said I was special. Look at me now!', '他们说我很特别。看看我现在的样子！'],
+  ['Demons are the only companions you can really rely on.', '恶魔才是唯一真正可靠的伙伴。'], ['Need some antivenom? Don\'t worry, you can trust me.', '要解毒剂吗？别担心，你可以相信我。'],
+  ['Once I find the ORB, I\'ll be cured. I\'ll be normal again!', '只要找到宝珠，我就能治好病，恢复正常！'],
+  ['Eyes close, heart stop, nighty-night for you...', '闭上双眼，心跳停止，晚安啦……'], ['Follow my lead, little ones.', '跟着我，小家伙们。'],
+  ['I will not be driven out again.', '我不会再被赶走了。'], ['Come closer, little fly.', '靠近点，小飞虫。'],
+  ['I\'m done suffering for art; you can suffer instead.', '我不再为艺术受苦了；换你来受苦吧。'], ['My silk is a match for both steel and spell.', '我的蛛丝足以抗衡钢铁与法术。'],
+  ['I will spin a new home for us all.', '我要为我们所有人织造一个新家。'],
+  ['This is my domain now; anyone trespasses at their own peril!', '这里如今是我的领地；擅闯者自担风险！'],
+  ['Makhleb has given me powers of destruction.', '马科列布赐予了我毁灭之力。'], ['No maze can contain me.', '没有迷宫困得住我。'],
+  ['My mother, she was a queen.', '我的母亲曾是一位女王。'],
+  ['There is no escape!', '无处可逃！'], ['You cannot escape me!', '你逃不出我的手掌心！'],
+  ['You shall die!', '你必死无疑！'], ['I will kill you!', '我会杀了你！'],
+  ['You will pay for this!', '你会为此付出代价！'], ['This is the end!', '一切到此为止！'],
+  ['I will have your head!', '我要砍下你的头！'], ['Your death is certain!', '你必死无疑！'],
+  ['You are mine!', '你是我的了！'], ['You cannot stop me!', '你阻止不了我！'],
+  ['Be careful!', '小心！'], ['Watch out!', '当心！'], ['Look out!', '小心！'],
+  ["I'll never leave you.", '我永远不会离开你。'], ["I'll never let you go.", '我绝不会放你走。'],
+  ['Did all the warriors here go to shield school or something?', '这里的战士是不是都上过盾牌学校？'],
+  ['So, why is that serpent talking?', '那条蛇怎么会说话？'],
+  ["What sort of name is 'naga' anyway? They're not even good at nagging.", '娜迦这名字到底是什么意思？它们又不擅长唠叨。'],
+  ["At least there aren't any garudas. I hate garudas.", '至少这里没有迦楼罗。我讨厌迦楼罗。'],
+  ["You'd think there'd be more pits. I haven't seen any.", '我还以为这里会有更多坑洞呢，一个都没看见。'],
+  ["I'm sick of this place. Or maybe that's poison...", '我受够这个地方了。又或者是中毒了……'],
+  ['I hate mutated serpents.', '我讨厌变异蛇类。'],
+  ["So, nagas are stealthy? Don't make me laugh.", '娜迦很擅长潜行？别逗我笑了。'],
+  ["I wish they'd hurry up and stop blocking the corridors.", '真希望他们快点让开，别再堵着走廊了。'],
+  ['Man, snails must be faster than these guys.', '天哪，蜗牛肯定都比这些家伙快。'],
+  ['How does a snake shoot lightning, anyway?', '蛇到底是怎么射出闪电的？'],
+  ["First nagas, now salamanders. What's next, crocodiles with mirrors on their heads?", '先是娜迦，现在又是火蜥蜴。接下来是什么，头上顶着镜子的鳄鱼吗？'],
+  ['The Vaults? They should\'ve called it the Dumps.', '宝库？我看叫垃圾场更合适。'],
+  ["Don't bother, there's only junk at the bottom.", '别费劲了，底下只有垃圾。'],
+  ['I asked the warden where the rune was. She slammed the door in my face.', '我问典狱长符文在哪儿，她竟把门摔在我脸上。'],
+  ["I don't remember getting an invitation to a convocation.", '我不记得自己收到过召集令啊。'],
+  ["Who designed this place? It's just a bunch of weird little rooms stuck together.", '这地方是谁设计的？简直就是一堆奇怪的小房间拼在一起。'],
+  ['This is an awful lot of space just to hold some junk.', '为了放点破烂，居然占了这么大地方。'],
+  ['I saw some yaktaurs earlier, but I bolted.', '我刚才看到几个半人马，但立刻就逃了。'],
+  ['I saw a dragon earlier, but I didn\'t get too close - it seemed pretty mercurial.', '我刚才看到一条龙，但没敢靠近——它看起来喜怒无常。'],
+  ["Why are there poltergeists guarding this place, but not the Crypt?", '为什么是骚灵守着这里，而不是守墓地？'],
+  ['Zombies are pretty boring.', '僵尸真无聊。'], ['Man, I can\'t wait until I find the rune.', '我等不及要找到符文了。'],
+  ['They must\'ve been making zombies for centuries to fill this place.', '他们一定花了几百年制造僵尸，才把这里填满。'],
+  ['My neck hurts.', '我脖子疼。'], ['Is it cursed, or does it curse? I can never tell.', '它是被诅咒了，还是会诅咒别人？我总是分不清。'],
+  ['Curse skulls, curse toes... What next?', '诅咒之颅、诅咒之趾……接下来呢？'],
+  ['This isn\'t even all that spooky.', '这里也没那么吓人。'], ['This place is pretty cryptic.', '这地方真够神秘的。'],
+  ['Skeletons give me the creeps.', '骷髅让我毛骨悚然。'], ['I hate skeletons.', '我讨厌骷髅。'],
+  ['I hate draugr.', '我讨厌尸鬼。'], ['I hate zombies.', '我讨厌僵尸。'], ['I hate vampires.', '我讨厌吸血鬼。'],
+  ['That ghoul gave me heartburn.', '那个食尸鬼害我胃灼热。'], ["What sort of name is 'necrophage', anyway?", '死灵吞噬者这名字到底是什么意思？'],
+  ['Where are all the doors?', '门都去哪儿了？'], ['You know, I thought there\'d be more coffins in a crypt...', '我还以为墓穴里会有更多棺材呢……'],
+  ['Have you seen a sarcophagus full of treasure around? Me neither.', '你看见附近有装满财宝的石棺吗？我也没看见。'],
+  ['I just hope the loot isn\'t guarded by liches. I hate liches.', '但愿战利品不是由巫妖看守的。我讨厌巫妖。'],
+  ['That mummy wasn\'t so great.', '那具木乃伊也没多厉害。'],
+  ['This place has the same junk as everywhere else. I hate that.', '这里的破烂和别处一样多，我讨厌这样。'],
+  ['Why is it so quiet?', '为什么这么安静？'], ['So much for the uneasy undead.', '还说什么令人不安的亡灵呢。'],
+  ['They don\'t shamble much, do they? I hate that.', '它们好像不怎么蹒跚呢，真讨厌。'], ['They don\'t even play music.', '它们甚至都不放音乐。'],
+  ['Some mausoleum.', '这算什么陵墓。'], ['I saw a sphinx earlier. I hate that.', '我刚才看到一只斯芬克斯，真讨厌。'],
+  ['The Crypt, the Tomb, what\'s next? The Coffin?', '墓穴、陵墓，接下来是什么？棺材吗？'],
+  ['All these vampires have me hopping mad!', '这些吸血鬼把我气疯了！'],
+  ['I hate revenants, but I forget why! And I hate that, too!', '我讨厌亡魂，可我忘了为什么！这也让我讨厌！'],
+  ['I got a splinter from a draugr. I hate that.', '我被尸鬼扎了根刺，真讨厌。'],
+  ['But I don\'t want to have to go deeper!', '可我不想再往深处走了！'], ["What does 'eldritch' mean, anyway?", '“古怪恐怖”到底是什么意思？'],
+  ['I keep hearing this weird shrieking in my head. I hate that.', '我脑子里一直听见奇怪的尖叫声，真讨厌。'],
+  ['I\'ve never heard of a star cursing anything.', '我从没听说过星辰会诅咒什么东西。'],
+  ['I\'ve never heard of a star spawning anything.', '我从没听说过星辰会孵化什么东西。'],
+  ['I hate wrenching sensations.', '我讨厌那种撕扯般的感觉。'],
+  ['What\'s so abyssal about tentacles and stars?', '触手和星星有什么深渊特色？'],
+  ['Screaming refractions? What\'s next, yodelling boulders?', '尖叫的折射体？接下来是不是要有高歌的巨石？'],
+  ['I saw a draconian who kept changing colours. Some people are so indecisive.', '我见过一条不停变颜色的龙人，有些人真是优柔寡断。'],
+  ['How come everyone is wearing a cloak down here?', '为什么这里每个人都穿着斗篷？'],
+  ['I offered a draconian some spare armour, but he said it didn\'t fit.', '我给一个龙人送了件多余的盔甲，可他说不合身。'],
+  ['I keep feeling something staring at me. Is it you?', '我总觉得有什么东西在盯着我。是你吗？'],
+  ['How do you make a golem out of electricity?', '怎么用电做出一个魔像？'], ["What's an 'Orb Guardian', anyway?", '“宝珠守卫”到底是什么？'],
+  ['Orbs of fire, orbs of destruction, the Orb of Zot... what\'s with all the orbs?', '火焰法球、毁灭法球、佐特宝珠……怎么到处都是宝珠？'],
+  ['I hate orbs.', '我讨厌法球。'], ['I hate clowns.', '我讨厌小丑。'], ['I hate draconians.', '我讨厌龙人。'],
+  ['I hate purple.', '我讨厌紫色。'], ['Are they setting up a circus down here?', '他们是在这里开马戏团吗？'],
+  ['This place probably doesn\'t see many tourists.', '这里大概没什么游客光顾。'],
+  ['Oh, so that\'s what those runes are for!', '噢，原来那些符文是这么用的！'],
+  ['Why do the walls change colour every floor? Did they keep running out of paint?', '为什么每层的墙都会变色？他们是不是老是把颜料用光？'],
+  ['What\'s stopping the guards from just stealing the Orb themselves?', '守卫为什么不干脆自己把宝珠偷走？'],
+  ['I hope I don\'t run into any orbs of ice down here!', '希望我不会在这里碰上冰之法球！'], ['Did you bring your rings of ice?', '你带冰之戒指了吗？'],
+  ['The Orb of Power is here? Where are the others, then?', '力量宝珠在这里？那其他宝珠在哪儿？'],
+  ['I saw some tasty-looking maize earlier, but it tried to eat me. I hate that.', '我刚才看到些看起来很好吃的玉米，可它居然想吃我，真讨厌。'],
+  ['Thanks for carrying the Orb of Power for me.', '谢谢你替我拿着力量宝珠。'], ['Isn\'t that thing heavy? I could take a turn.', '那东西不重吗？我可以替你拿一会儿。'],
+  ['Aren\'t you worried about radiation? You should put that down.', '你不担心辐射吗？你该把它放下。'], ['What are you going to do with that Orb?', '你打算拿那颗宝珠做什么？'],
+  ['Don\'t you think the Orb of Power was down there for a reason?', '你不觉得力量宝珠被放在下面是有原因的吗？'],
+  ['I heard that the world ends if you bring it to the surface.', '我听说你把它带到地面，世界就会毁灭。'], ['Someone is going to come looking for that Orb.', '会有人来找那颗宝珠的。'],
+  ['Are you sure that\'s the real Orb, and not some cheap imitation?', '你确定那是真的宝珠，不是什么廉价仿品吗？'], ['You have the Orb. Was it worth it?', '你拿到宝珠了。值得吗？'],
+  ['So much for spreading the word; you get punched in the face instead.', '说什么传播教义，结果反倒挨了一拳。'],
+  ['This pamphlet doesn\'t say what the point to Recitation is.', '这本小册子没说宣读教义到底有什么用。'],
+  ['I wanna be an adventurer, not a preacher!', '我想当冒险者，不想当传教士！'], ['What does Zin need our gold for, anyway?', '齐纳到底要我们的金币做什么？'],
+  ['Something seems a little bit odd about a God who wants to be paid.', '一个神明居然想收钱，这听起来有点奇怪。'],
+  ['I\'ve got two hundred gold pieces. Is that enough to cure these mutations?', '我有两百枚金币，够治好这些变异吗？'], ['Didn\'t you like your horns?', '你不喜欢自己的角吗？'],
+  ['Wouldn\'t you get more for your money with Gozag?', '信戈扎格的话，你的钱不是能发挥更大作用吗？'], ['I hate demons.', '我讨厌恶魔。'], ['I hate books.', '我讨厌书。'],
+  ['I hate spells.', '我讨厌法术。'], ['I hate magic.', '我讨厌魔法。'], ['I hate the gods.', '我讨厌诸神。'],
+  ['I hate this place.', '我讨厌这个地方。'], ['I hate you, too.', '我也讨厌你。'], ['My feet hurt.', '我的脚好疼。'],
+  ['My hands hurt, too.', '我的手也疼。'], ['I hate skeletons.', '我讨厌骷髅。'], ['I hate vampires.', '我讨厌吸血鬼。'],
+  ['Help!', '救命！'], ["I'm losing control!", '我快控制不住自己了！'], ['Yeah!', '耶！'],
+  ['I will not fail!', '我绝不会失败！'], ['This cannot be!', '这不可能！'],
+  ['Impossible!', '不可能！'], ['How dare you!', '你好大的胆子！'], ['What are you doing?', '你在做什么？'],
+  ['Go away!', '滚开！'], ['Help me!', '救救我！'], ['Do not resist!', '不要反抗！'],
   ['I am the angel of ZOT!!!', '我是佐特的天使！！！'],
   ['Only death can liberate you!', '唯有死亡才能让你解脱！'],
   ["You'll know eternity soon.", '你很快就会知道什么是永恒。'],
@@ -593,6 +946,17 @@ const monsterDialogue = new Map([
   ['You are a ghastly nuisance!', '你真是烦死人了！'],
   ['I believe in me!', '我相信我自己！'],
   ['You need a new perspective.', '你该换个角度看世界。'],
+  ['You will soon be helpless to avoid my power.', '你很快就会无力抵挡我的力量。'],
+  ['When I snap my fingers, you will think you are a chicken.', '我打个响指，你就会以为自己是只鸡。'],
+  ["It's dangerous to adventure alone.", '独自冒险很危险。'],
+  ["If I can't kill you now, I'll help my descendant do it later.", '如果我现在杀不了你，我会让我后代以后替我动手。'],
+  ["I'll give you a battle you'll never forget!", '我会让你经历一场永生难忘的战斗！'],
+  ["I'm committing your attacks to memory.", '我正在把你的招式记下来。'],
+  ['Try to look on the bright side. Your death will help put my children through school.', '往好处想，你的死能让我的孩子上学。'],
+  ["Bounty hunting has been great, but I can't wait to retire.", '赏金猎人的日子不错，但我已经迫不及待想退休了。'],
+  ['My wife will appreciate not having to wash blood out of my clothes anymore.', '我妻子会很高兴再也不用洗掉我衣服上的血了。'],
+  ['Nothing can help you.', '没人能救得了你。'], ['Death is my middle name!', '死亡就是我的代名词！'],
+  ["I've slain countless dragons!", '我杀过数不清的龙！'],
   ['Let me show you how many colours things can be!', '让我告诉你，万物能有多少种颜色！'],
   ['Beogh has given me so many different colours to drink.', '贝奥格赐给我好多种颜色，让我喝个够。'],
   ["I was weak before I became an orc, but now I'm strong. And I'll get stronger.", '变成兽人之前我很弱，现在我很强，而且还会更强。'],
@@ -610,9 +974,95 @@ const dialogueVerbs = new Map([
   ['says', '说道'], ['very coldly says', '冷冷地说'], ['shouts', '大喊'], ['yells', '大叫'],
   ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'],
   ['trumpets', '高声喊道'], ['sneers', '冷笑着说'], ['asks', '问道'], ['whispers', '低语'], ['giggles', '咯咯笑着说'],
-  ['mutters', '嘟囔道'],
+  ['mutters', '嘟囔道'], ['susurrates', '窃窃私语'], ['cries', '喊道'], ['cries out', '高喊'],
+  ['calls', '喊道'], ['calls out', '高喊'], ['begs', '哀求道'], ['pleads', '恳求道'],
+  ['exclaims', '喊道'], ['screeches', '尖叫道'], ['wails', '哀号道'], ['shrieks', '尖声喊道'],
+  ['howls', '嚎叫道'], ['mumbles', '含糊地说'], ['supplicates', '哀求道'], ['supplicates abjectly', '卑微地哀求道'],
+  ['sighs', '叹息道'], ['muses', '沉吟道'], ['rasps', '沙哑地说'], ['sings', '唱道'], ['growls', '低吼道'],
+  ['wonders', '疑惑道'], ['boasts', '吹嘘道'], ['moans', '呻吟道'], ['threatens', '威胁道'],
+  ['whines', '哀声说道'], ['bellows', '吼道'], ['grumbles', '抱怨道'],
+  ['barks', '厉声喝道'], ['booms', '洪声说道'], ['brags', '吹嘘道'], ['breathes', '轻声说道'],
+  ['cackles', '咯咯笑道'], ['caws', '嘎嘎叫道'], ['chants', '吟唱道'], ['cheerfully says', '高兴地说'],
+  ['claims', '声称'], ['complains', '抱怨道'], ['cowers and screams', '缩着身子尖叫'], ['declares', '宣称'],
+  ['despairs', '绝望地喊道'], ['dodges and says', '闪身说道'], ['ducks and says', '低头躲闪着说'],
+  ['flexes and says', '绷起肌肉说道'], ['frowns', '皱眉说道'], ['gasps', '喘着气说道'],
+  ['gibbers softly', '低声胡言乱语'], ['grins and says', '咧嘴笑着说'], ['grins wickedly and says', '坏笑着说'],
+  ['grins', '咧嘴笑道'], ['groans', '呻吟道'], ['grunts', '哼道'], ['hisses', '嘶声说道'],
+  ['innocently whispers', '天真地低语'], ['laughs', '笑道'], ['makes a face at you and exclaims', '冲你做了个鬼脸，喊道'],
+  ['ponders', '沉思道'], ['presages', '预言道'], ['promises', '保证道'], ['proudly claims', '自豪地宣称'],
+  ['queries', '问道'], ['raves', '狂言道'], ['remarks', '说道'], ['reminisces', '回忆道'], ['rumbles', '闷声说道'],
+  ['says happily', '高兴地说'], ['says in a calm gravelly voice', '用平静而沙哑的声音说'],
+  ['says regretfully', '遗憾地说'], ['says very slowly', '慢吞吞地说'], ['says with laughter', '笑着说'],
+  ['scoffs', '嗤笑道'], ['screams in a voice full of rage', '怒不可遏地尖叫'], ['screams in joy', '高兴地尖叫'],
+  ['shouts triumpantly', '得意地大喊'], ['shouts triumphantly', '得意地大喊'], ['shouts wrathfully', '愤怒地大喊'],
+  ['sighs and says', '叹了口气说道'], ['sings off-key', '跑着调唱道'], ['smirks at the air and says', '对着空气得意地一笑，说道'],
+  ['sobs', '抽泣道'], ['squints and says', '眯起眼睛说道'], ['squints and screams', '眯起眼睛尖叫'],
+  ['squints, then shrugs and mutters', '眯了眯眼，接着耸耸肩嘟囔道'], ['states', '说道'], ['tells you', '对你说'],
+  ['twaddles', '唠叨道'], ['utters an oath', '咒骂道'], ['utters', '说道'], ['warns', '警告道'], ['wonders wistfully', '怅然地问道'],
+  ['points at you and yells', '指着你大叫'], ['affirms to himself', '对自己肯定地说'],
+  ['whispers to himself', '对自己低语'], ['mutters to himself', '自言自语道'], ['boasts with wailing echoes', '夸耀道，声音带着哀号般的回响'],
+  ['bows and submits to you', '向你鞠躬投降。'], ['squints around', '眯着眼四下张望。'],
+  ['eyes you carefully', '仔细端详着你。'], ['winks at you and says', '朝你眨眨眼，说道'],
+  ['frowns at you and says', '对着你皱起眉头，说道'], ['smirks', '得意地一笑。'],
+  ['points at you', '指着你。'], ['looks you up and down', '上下打量着你。'], ['shudders', '打了个哆嗦。'],
+  ['fumbles a card and drops it', '手一滑，掉了一张牌。'],
 ])
-const monsterSpeech = new RegExp(`^(.+?) (${[...dialogueVerbs.keys()].join('|')})(?: (?:at |to )?(you))?[,.] "([^"]+)"$`)
+for (const pronoun of ['his', 'her', 'its', 'their']) {
+  dialogueVerbs.set(`gasps with ${pronoun} dying breath`, '弥留之际喘息道')
+  dialogueVerbs.set(`gasps with ${pronoun} last breath`, '用最后一口气说道')
+  dialogueVerbs.set(`throws up ${pronoun} hands and says`, '举起双手说道')
+  dialogueVerbs.set(`covers ${pronoun} ears`, '捂住耳朵。')
+  dialogueVerbs.set(`shakes ${pronoun} head, saying`, '摇摇头说道')
+  dialogueVerbs.set(`shakes ${pronoun} head sadly`, '悲伤地摇头说道')
+  dialogueVerbs.set(`looks down at ${pronoun} mortal wounds and cries`, '低头看着致命伤，喊道')
+  dialogueVerbs.set(`holds ${pronoun} sides and says`, '捂着肚子说道')
+}
+for (const reflexive of ['herself', 'itself', 'themself', 'themselves']) {
+  for (const verb of ['affirms', 'whispers', 'mutters']) {
+    dialogueVerbs.set(`${verb} to ${reflexive}`, dialogueVerbs.get(`${verb} to himself`)!)
+  }
+}
+const speechCards = new Map([
+  ['Degeneration', '退化'], ['the Orb', '法球'], ['Pain', '痛苦'], ['the Storm', '风暴'], ['Vitriol', '强酸'],
+  ['Wild Magic', '狂野魔法'], ['the Cloud', '云雾'], ['the Elixir', '灵药'], ['Exile', '放逐'], ['the Tomb', '坟墓'],
+  ['Velocity', '速度'], ['the Dance', '舞蹈'], ['the Elements', '元素'], ['the Illusion', '幻象'], ['the Pentagram', '五芒星'],
+  ['the Rangers', '游侠'], ['the Swarm', '虫群'], ['the Swine', '猪'], ['Torment', '折磨'], ['the Wraith', '怨灵'], ['Wrath', '神怒'],
+])
+for (const [card, zh] of speechCards) dialogueVerbs.set(`draws ${card}`, `抽出了「${zh}」牌。`)
+const monsterSpeech = new RegExp(
+  String.raw`^(.+?)\s+(${[...dialogueVerbs.keys()].sort((a, b) => b.length - a.length).join('|')})(\s+(?:(?:at|to) )?(?:you|the player))?[,.:]?\s+"([^"\r\n]+)"$`,
+)
+const importedQuotes = new Map(Object.entries(monsterLogZh.quotes))
+const actorEffects = new Map(Object.entries(monsterLogZh.actorEffects))
+const monsterEffects = new Map(Object.entries(monsterLogZh.effects))
+
+/** Fixed engine dialogue requires both a known speaker and an exact quote. */
+export function translateMonsterSpeech(line: string): string | null {
+  if (!isZh() || !matcher) return null
+  const speech = monsterSpeech.exec(line)
+  if (!speech) return null
+  const [, subject, verb, recipient, quote] = speech
+  if (/^(?:you|it|he|she|they|something)$/i.test(subject)) return null
+  const copy = monsterDialogue.get(quote) ?? importedQuotes.get(quote)
+  const speaker = copy && translateCombatActor(subject)
+  if (!speaker) return null
+  const action = dialogueVerbs.get(verb)!
+  return `${speaker}${recipient ? '对你' : ''}${action}${action.endsWith('。') ? '' : '：'}“${copy}”`
+}
+
+function translateMonsterEffect(line: string): string | null {
+  const fixed = monsterEffects.get(line)
+  if (fixed) return fixed
+  if (!/[.!?]$/.test(line)) return null
+  const words = line.split(' ')
+  for (let i = 1; i < words.length; i++) {
+    const effect = actorEffects.get(words.slice(i).join(' '))
+    if (!effect) continue
+    const actor = translateCombatActor(words.slice(0, i).join(' '))
+    if (actor) return actor + effect
+  }
+  return null
+}
 
 function effectTarget(raw: string): string {
   const clause = /^(.*?)(?:\s+(but does no damage|terribly))?$/.exec(raw)!
@@ -777,6 +1227,8 @@ function translateOne(text: string): string | null {
   if (/^The air around you briefly surges with heat, but it (?:quickly )?dissipates\.$/.test(line)) {
     return `你周围的空气骤然一热，但热浪${line.includes('quickly') ? '很快' : ''}消散了。`
   }
+  const speech = translateMonsterSpeech(line)
+  if (speech) return speech
   const dismount = /^You dismount your ([^.!?]+)\.([!?]?)$/i.exec(line)
   if (dismount) return `你从${translateCapture(`your ${dismount[1]}`)}身上下来。`.replace(/。。$/, '。').replace(/。([!?])$/, '！')
   const petCombat = /^(Your [^.!?]+?)\s+(?:(barely|closely|completely)\s+)?(bites|hits|misses|claws|pecks|stings|poisons|burns|freezes)\s+((?:the|an?|your)\s+[^.!?]+?)(,?\s+but (?:does|do) no damage)?([.!]+)$/i.exec(line)
@@ -846,11 +1298,6 @@ function translateOne(text: string): string | null {
   if (batReturn) {
     const subject = translateCapture(batReturn[2])
     if (subject !== batReturn[2]) return `${batReturn[1] === 'bat shimmers' ? '蝙蝠闪烁了一下' : '蝙蝠群重新聚在一起'}，${subject}在一团虹彩雾气中重新出现。`
-  }
-  const talk = monsterSpeech.exec(line)
-  if (talk) {
-    const copy = monsterDialogue.get(talk[4])
-    if (copy) return `${translateCapture(talk[1])}${talk[3] ? '对你' : ''}${dialogueVerbs.get(talk[2])}：“${copy}”`
   }
   const begins = /^(.+?) begins (.+)\.$/.exec(line)
   if (begins) {
@@ -1267,7 +1714,7 @@ function translateOne(text: string): string | null {
   }
   // Generic labels must not swallow subsequent events as an untranslated tail.
   // Let t() translate each complete sentence instead.
-  if (splitSentences(plainText).length > 1) return null
+  if (splitSentences(plainText).length > 1) return translateMonsterEffect(plainText)
   let r = lookup(matcher!, text, { allowLabels: true })
   if (r && r.args && r.tmpl) {
     // A capture that swallowed whole clauses means a generic template matched
@@ -1337,7 +1784,7 @@ function translateOne(text: string): string | null {
       .join('\n')
     if (changed) r = { out: joined, key: 'lines' }
   }
-  return r ? r.out : null
+  return r ? r.out : translateMonsterEffect(line)
 }
 
 /** Whole-string translation of a game line (message log, menu row, title). */

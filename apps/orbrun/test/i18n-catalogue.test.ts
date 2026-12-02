@@ -10,7 +10,7 @@ import { settingGroups, rowHint, settingValue } from '../src/settings-rows'
 import { defaultSettings } from '../src/settings'
 import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
-import { gameMessageText } from '../src/i18n/messages'
+import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { monsterQuotePane, monsterStatusPane, monsterTitle } from '../src/i18n/monster-detail'
 
 const han = /\p{Script=Han}/u
@@ -177,6 +177,47 @@ it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster title
   }
   console.info('Pinned monster catalogue counts:', { titles: titles.length, monsters: monsters.length, statuses: statuses.length, quotes: quotes.length })
   expect(unresolved).toEqual({ titles: [], encounters: [], monsters: [], statuses: [], quotes: [] })
+})
+
+const monsterLogDirs = [process.env.I18N_STABLE_LOG_DAT, process.env.I18N_TRUNK_LOG_DAT].filter((dir): dir is string => !!dir)
+
+it.skipIf(!monsterLogDirs.length)('covers fixed monster dialogue and actor effects in pinned databases', async () => {
+  await setLang('zh')
+  const lines = new Set<string>()
+  const dynamic = /[@<>\[\]{}%]/
+  for (const dir of monsterLogDirs) {
+    for (const file of ['monspeak.txt', 'monspell.txt', 'shout.txt']) {
+      for (const raw of readFileSync(join(dir, 'database', file), 'utf8').split(/\r?\n/)) {
+        const line = raw.trim().replace(/^(?:VISUAL:|SOUND:|TALK:)\s*/, '')
+        const speech = /^@(?:The_monster|Subjective)@ (.*?)"([^"]+)"$/.exec(line)
+        if (speech && !dynamic.test(speech[2])) {
+          const introduction = speech[1].trim()
+            .replace(/@(?:at_foe|at@ @foe)@/g, 'at you')
+            .replace(/@to_foe@/g, 'to you')
+            .replace(/@foe,@/g, 'you,')
+            .replace(/@foe@/g, 'you')
+            .replace(/@possessive@/g, 'his')
+            .replace(/@reflexive@/g, 'himself')
+          // Randomised introductions still count toward fixed quote coverage.
+          const spoken = !introduction || dynamic.test(introduction) ? 'says,' : introduction
+          lines.add(`Sigmund ${spoken} "${speech[2]}"`)
+        } else if (line.startsWith('@The_monster@ ') && /[.!?]$/.test(line) && !dynamic.test(line.slice(14)) && !line.includes('"')) {
+          lines.add('Sigmund ' + line.slice(14))
+        } else if (line.startsWith('You hear ') && !dynamic.test(line)) {
+          lines.add(line)
+        }
+      }
+    }
+  }
+  expect(lines.size).toBeGreaterThan(1000)
+  const misses = [...lines].filter(line => {
+    const styled = `<lightgrey>${line}</lightgrey>`
+    const translated = gameMessageText(styled, 0)
+    return !han.test(translated) || !translated.startsWith('<lightgrey>') || !translated.endsWith('</lightgrey>')
+      || translateMessageHistory(` ${styled}`) !== ` ${translated}`
+  })
+  console.info(`Pinned fixed monster logs: ${lines.size - misses.length}/${lines.size} translated`)
+  expect(misses).toEqual([])
 })
 
 it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('localizes each paragraph of the pinned religion descriptions', async () => {
