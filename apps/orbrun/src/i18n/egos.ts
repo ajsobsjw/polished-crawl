@@ -24,6 +24,8 @@ export const EGO_PROSE: Record<string, string> = {
   'It grants you temporary protection after it strikes (+7 AC).': '它命中后会暂时保护你（护甲 +7）。',
   'Any living, holy, or demonic foe damaged by it may be temporarily reanimated upon death as a friendly spectral, with an increasing chance as more damage is dealt.': '受到它伤害的活体、神圣或恶魔敌人死亡时，可能暂时复生为友方幽魂；它造成的伤害越多，概率越高。',
   'It shields the wearer if their last action was a melee attack (+10 SH) and redirects blocked melee attacks to other nearby enemies.': '若佩戴者的上一个动作是近战攻击，它会提供防护（盾挡 +10），并将挡下的近战攻击转向附近其他敌人。',
+  'It provides +5 SH for each of five conditions: You have at least 20 intelligence; at least 25 base EV; at least 15 base Invocations skill; at least +++++ stealth; your Staves skill is your highest skill, or is at the maximum skill level.': '以下五项条件每满足一项，盾挡就增加 5 点：智力至少 20；基础闪避至少 25；基础祈神技能至少 15；潜行评级至少为 +++++；杖类技能是你等级最高的技能，或已达到满级。',
+  'If you meet at least three of the five conditions, it provides reflection and an extra maximum block per turn.': '若满足五项条件中的至少三项，它会赋予反射效果，并使每回合的格挡次数上限增加 1 次。',
   "When you attack with it, this weapon's spirit leaps out and launches a second, slightly weaker strike. The spirit shares part of any damage it takes with you.": '你用它攻击时，武器之灵会跃出，追加一次稍弱的攻击。武器之灵受到的部分伤害会由你承担。',
   'Attacks with it are significantly faster.': '它的攻击速度显著提高。',
   'After you perform multiple consecutive attacks, its next attack will deal greatly increased damage and also cleave into targets an extra space away.': '连续攻击多次后，它的下一次攻击会造成大幅提高的伤害，并顺劈到额外一格距离内的目标。',
@@ -108,6 +110,7 @@ export const WEAPON_EGO_LABELS: Record<string, string> = {
 }
 
 const EGO_LABELS: Record<string, string> = {
+  virtuesh: '五德格挡', virtuerefl: '五德反射',
   air: '气系', archery: '箭术', attunement: '调谐', command: '统御', death: '死亡',
   earth: '土系', energy: '能量', fire: '火系', glass: '玻璃化', guile: '诡计', harm: '伤害',
   hurling: '投掷', hurl: '投掷', ice: '冰系', infusion: '灌魔', infuse: '灌魔',

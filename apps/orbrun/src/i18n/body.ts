@@ -492,7 +492,7 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
     const ego = translateEgoProse(plain)
     if (ego) return keepColor(ego)
     const weapon = translateWeaponCategory(plain)
-    if (weapon) return weapon
+    if (weapon) return keepColor(weapon)
     const computed = translateComputedLine(line)
     if (computed) return computed
     if (line.includes('\u0001')) {
@@ -545,10 +545,12 @@ function spellDefence(value: string): string {
 }
 
 function translateWeaponCategory(text: string): string | null {
-  const match = /^This weapon falls into the [‘’'"](.+?)[‘’'"] category\.\s*(.*)$/.exec(text)
+  const match = /^This (.+?) falls into the [‘’'"](.+?)[‘’'"] category\.\s*(.*)$/.exec(text)
   if (!match) return null
-  const skill = t(match[1])
-  if (skill === match[1]) return null
+  const [, weapon, category, tail] = match
+  const skill = t(category)
+  if (skill === category) return null
+  const name = t(weapon)
   const fragments: Record<string, string> = {
     'It is extremely good for stabbing helpless or unaware enemies.': '它极其擅长刺杀无力反抗或毫无察觉的敌人。',
     'It is good for stabbing helpless or unaware enemies.': '它擅长刺杀无力反抗或毫无察觉的敌人。',
@@ -560,10 +562,10 @@ function translateWeaponCategory(text: string): string | null {
     'It hits all enemies adjacent to the wielder, dealing less damage to those not targeted.': '它攻击持用者相邻的所有敌人，对非主要目标造成较低伤害。',
     'It hits all enemies adjacent to the wielder.': '它攻击持用者相邻的所有敌人。',
   }
-  const sentences = match[2].trim() ? match[2].trim().split(/(?<=\.)\s+/) : []
+  const sentences = tail.trim() ? tail.trim().split(/(?<=\.)\s+/) : []
   const translated = sentences.map((s) => fragments[s] ?? (t(s) !== s ? t(s) : null))
   if (translated.some((s) => s === null)) return null
-  return `这把武器属于“${skill}”类别。${translated.join('')}`
+  return `这把${name === weapon ? '武器' : name}属于“${skill}”类别。${translated.join('')}`
 }
 
 const MISCAST_EFFECTS: Record<string, string> = {

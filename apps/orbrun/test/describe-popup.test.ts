@@ -297,6 +297,29 @@ describe('describe popup', () => {
     expect(translated).not.toContain('It makes you')
   })
 
+  it('localizes the staff of Five Virtues effects and named weapon category in the item popup', async () => {
+    await setLang('zh')
+    const { ov, st, host } = setup()
+    const search = '{inventory} {artefact} {artifact} {Staves} {two-handed} {rebuke} {melee weapon}'
+    const body = [
+      'VirtueSH:  It provides +5 SH for each of five conditions: You have at least 20 intelligence;',
+      '           at least 25 base EV; at least 15 base Invocations skill; at least +++++ stealth;',
+      '           your Staves skill is your highest skill, or is at the maximum skill level.',
+      'VirtueRefl: If you meet at least three of the five conditions, it provides reflection and an extra maximum block per turn.',
+      '', "This lajatang falls into the 'Staves' category. It is a two-handed weapon.",
+      '', `Stash search prefixes: ${search}`,
+    ].join('\n')
+    reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'staff of Five Virtues', body })
+    ov.update(st)
+    const detail = host.querySelector('.popup .body')!.textContent
+    expect(detail).toContain('五德格挡：以下五项条件每满足一项，盾挡就增加 5 点')
+    expect(detail).toContain('基础祈神技能至少 15；潜行评级至少为 +++++')
+    expect(detail).toContain('五德反射：若满足五项条件中的至少三项')
+    expect(detail).toContain('这把双头杖属于“杖类”类别。这是一把双手武器。')
+    expect(detail).toContain(search)
+    expect(detail).not.toMatch(/VirtueSH|VirtueRefl|falls into/)
+  })
+
   it('translates parameterized ego property variants', async () => {
     await setLang('zh')
     expect(translateBody('rElec: It insulates you from electricity.')).toContain('它能使你免受电击。')
