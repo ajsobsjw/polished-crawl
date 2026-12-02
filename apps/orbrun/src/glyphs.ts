@@ -45,6 +45,13 @@ export function settingsGlyph(): SVGSVGElement {
     n('circle', { cx: 12, cy: 12, r: 3.2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }))
 }
 
+export function editGlyph(): SVGSVGElement {
+  return svg(24, 24, n('path', {
+    d: 'm3 21 1.7-6.2L16.5 3 21 7.5 9.2 19.3ZM15 4.5 19.5 9',
+    fill: 'currentColor', stroke: '#18141f', 'stroke-width': 2, 'stroke-linejoin': 'round',
+  }))
+}
+
 function text(x: number, y: number, s: string, size = 12, weight = 700): SVGElement {
   // no font of its own: the letter is set in whatever the prompt around it uses (the HUD's mono, a sheet's sans)
   const t = n('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': weight, fill: 'currentColor' })

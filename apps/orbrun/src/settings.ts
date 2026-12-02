@@ -6,6 +6,17 @@ import { LAYOUT_PRESETS, type LayoutPreset } from './grid/layout'
 import type { HintMode } from './gamepad-hints'
 
 export const VISIBILITY_MODES = ['Auto', 'Show', 'Hide'] as const
+export const SHORTCUT_DRAWER_DIRECTIONS = ['Down', 'Up', 'Left', 'Right'] as const
+export const SHORTCUT_DRAWER_VISIBLE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
+export const SHORTCUT_SIZE_PERCENT = { min: 50, max: 200, step: 5 }
+export const SHORTCUT_SPACING = { min: 0, max: 24, step: 1 }
+export const SHORTCUT_BACKGROUND_OPACITY = { min: 0, max: 100, step: 1 }
+export const SHORTCUT_CONTENT_OPACITY = { min: 20, max: 100, step: 1 }
+export const CHARACTER_PANEL_SCALE = { min: 0.6, max: 1.5 }
+export const MESSAGE_HISTORY_TEXT_SCALE = { min: 0.6, max: 2 }
+export const LOW_HEALTH_VIGNETTE_INTENSITY = { min: 0, max: 1.5, default: 1 }
+export const LOW_HEALTH_VIGNETTE_DURATION = { min: 1, max: 10, default: 5.6 }
+export type ShortcutDrawerDirection = typeof SHORTCUT_DRAWER_DIRECTIONS[number]
 
 export interface Settings {
   audioEnabled: boolean
@@ -38,6 +49,9 @@ export interface Settings {
   minibarPosition: MinibarPosition
   showMoreCue: boolean
   showLevelUpAnimation: boolean
+  lowHealthVignetteIntensity: number
+  /** Total duration of the low-health vignette in seconds. */
+  lowHealthVignetteDuration: number
   meleeBumpStrength: number
   meleeBumpSpeed: number
   meleeBumpSnap: number
@@ -56,10 +70,19 @@ export interface Settings {
   menuFooters: typeof VISIBILITY_MODES[number]
   swapTouchControls: boolean
   hideEditTouchLayout: boolean
+  shortcutDrawerDirection: ShortcutDrawerDirection
+  shortcutDrawerVisibleCount: number
+  shortcutDrawerSize: number
+  shortcutDrawerSpacing: number
+  shortcutDrawerBackgroundOpacity: number
+  shortcutDrawerContentOpacity: number
   showActionPanel: boolean
   characterPanelScale: number
+  pinchPanelText: boolean
+  messageHistoryTextScale: number
   touchMovementWidth: number
   touchActionsWidth: number
+  /** Zero follows the viewport. Positive values are explicit height multipliers. */
   touchControlHeight: number
   showCharacterPortrait: boolean
   showNearbyMonsters: boolean
@@ -73,6 +96,8 @@ export interface Settings {
   hints: HintMode
   swipeToMove: boolean
   tapToMove: boolean
+  tapCharacterPanel: boolean
+  tapMessageLog: boolean
 }
 
 const HINT_MODES: readonly string[] = ['adaptive', 'contextual', 'off']
@@ -118,6 +143,8 @@ export const defaultSettings: Settings = {
   ...DEFAULT_MINIBAR_APPEARANCE,
   showMoreCue: true,
   showLevelUpAnimation: true,
+  lowHealthVignetteIntensity: LOW_HEALTH_VIGNETTE_INTENSITY.default,
+  lowHealthVignetteDuration: LOW_HEALTH_VIGNETTE_DURATION.default,
   meleeBumpStrength: 1.75,
   meleeBumpSpeed: bumpTiming().duration / 0.21,
   meleeBumpSnap: 0.7,
@@ -136,11 +163,19 @@ export const defaultSettings: Settings = {
   menuFooters: 'Show',
   swapTouchControls: false,
   hideEditTouchLayout: false,
+  shortcutDrawerDirection: 'Down',
+  shortcutDrawerVisibleCount: 3,
+  shortcutDrawerSize: 100,
+  shortcutDrawerSpacing: 4,
+  shortcutDrawerBackgroundOpacity: 65,
+  shortcutDrawerContentOpacity: 100,
   showActionPanel: true,
   characterPanelScale: 1,
+  pinchPanelText: true,
+  messageHistoryTextScale: 1,
   touchMovementWidth: 0,
   touchActionsWidth: 0,
-  touchControlHeight: 1,
+  touchControlHeight: 0,
   showCharacterPortrait: false,
   showNearbyMonsters: true,
   confirmStairs: false,
@@ -153,6 +188,8 @@ export const defaultSettings: Settings = {
   hints: 'adaptive',
   swipeToMove: false,
   tapToMove: true,
+  tapCharacterPanel: true,
+  tapMessageLog: true,
 }
 
 /**
@@ -176,6 +213,8 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   depthFoliageSway: { min: 0, max: 2 },
   liquidMotion: { min: 0, max: 2 },
   depthMovementSway: { min: 0, max: 2 },
+  lowHealthVignetteIntensity: LOW_HEALTH_VIGNETTE_INTENSITY,
+  lowHealthVignetteDuration: LOW_HEALTH_VIGNETTE_DURATION,
   meleeBumpStrength: BUMP_STRENGTH,
   meleeBumpSpeed: BUMP_SPEED,
   meleeBumpSnap: { min: 0, max: 1 },
@@ -190,10 +229,16 @@ const numericDomains: Record<NumericSetting, { min: number; max: number; integer
   combatVfxVariation: BURST_VARIATION,
   uiScale: { min: 0.85, max: 1.5 },
   minimapBackgroundOpacity: { min: 0, max: 1 },
-  characterPanelScale: { min: 0.6, max: 1 },
+  characterPanelScale: CHARACTER_PANEL_SCALE,
+  messageHistoryTextScale: MESSAGE_HISTORY_TEXT_SCALE,
   touchMovementWidth: { min: 1, max: 100, integer: true, auto: true },
   touchActionsWidth: { min: 1, max: 100, integer: true, auto: true },
-  touchControlHeight: { min: 1, max: 2 },
+  touchControlHeight: { min: 1, max: 2, auto: true },
+  shortcutDrawerVisibleCount: { min: SHORTCUT_DRAWER_VISIBLE_COUNTS[0], max: SHORTCUT_DRAWER_VISIBLE_COUNTS.at(-1)!, integer: true },
+  shortcutDrawerSize: { ...SHORTCUT_SIZE_PERCENT, integer: true },
+  shortcutDrawerSpacing: { ...SHORTCUT_SPACING, integer: true },
+  shortcutDrawerBackgroundOpacity: { ...SHORTCUT_BACKGROUND_OPACITY, integer: true },
+  shortcutDrawerContentOpacity: { ...SHORTCUT_CONTENT_OPACITY, integer: true },
   messageLines: { min: 2, max: 20, integer: true, auto: true },
 }
 
@@ -211,11 +256,18 @@ function normalizeSettings(value: unknown): Settings {
   if (!LAYOUT_PRESETS.includes(s.layoutPreset)) s.layoutPreset = defaultSettings.layoutPreset
   if (!VISIBILITY_MODES.includes(s.keyboardHints)) s.keyboardHints = defaultSettings.keyboardHints
   if (!VISIBILITY_MODES.includes(s.menuFooters)) s.menuFooters = defaultSettings.menuFooters
+  if (!SHORTCUT_DRAWER_DIRECTIONS.includes(s.shortcutDrawerDirection)) s.shortcutDrawerDirection = defaultSettings.shortcutDrawerDirection
   if (!MINIMAP_ALIGNMENTS.includes(s.minimapAlignment)) s.minimapAlignment = defaultSettings.minimapAlignment
   // Preserve an explicit opt-in from the earlier three-way lighting control.
   if (saved.depthLighting === 'On') s.depthLighting = true
   // Older saves selected the outer frame and viewport rectangle together.
   if (typeof saved.minimapOutline === 'string') s.minimapOutline = saved.minimapOutline === 'Both' || saved.minimapOutline === 'Frame only'
+  const drawerTransparency = saved.shortcutDrawerTransparency
+  if (typeof drawerTransparency === 'number' && drawerTransparency >= 0 && drawerTransparency <= 80) {
+    const opacity = (100 - drawerTransparency) / 100
+    if (saved.shortcutDrawerBackgroundOpacity === undefined) s.shortcutDrawerBackgroundOpacity *= opacity
+    if (saved.shortcutDrawerContentOpacity === undefined) s.shortcutDrawerContentOpacity *= opacity
+  }
   // Earlier versions stored a single movement share with an implicit complementary action share.
   const split = saved.touchMovementPercent
   if (saved.touchMovementWidth === undefined && saved.touchActionsWidth === undefined &&

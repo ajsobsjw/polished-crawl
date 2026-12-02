@@ -1,5 +1,24 @@
 # What's new
 
+## 0.1.5-hotfix.2 — 2026-12-01
+
+- The main menu shows separate character summaries for confirmed ongoing runs, including when you have both a Stable and a Trunk run. Play Offline checks the saves on your device even when an engine installation record is missing.
+
+## 0.1.5-hotfix.1 — 2026-12-01
+
+- **Customize your spell bar.** The touch layout editor has a Spells tab with tile size and spacing sliders and a matching preview. Detached spell drawers open when first detached and remember whether they were open. You can hold the toggle to open the editor in place of the edit button at the end of the drawer.
+- **Make the floating action drawer easier to read.** Set the button size and spacing, and adjust the opacity of the backgrounds separately from the icons and labels. The toggle and Add button use muted gray.
+- You can turn off the character panel and message log tap shortcuts independently under Settings → Interface → Touch controls.
+
+## 0.1.5 — 2026-12-01
+
+- **Make the spell bar your own.** Reorder spells, choose one or two rows, or detach the bar into a movable drawer. Open the layout editor from the spell bar or Settings → Interface.
+- **Put touch shortcuts within reach.** Move the shortcut drawer, choose which actions it holds, and assign two extra shortcuts to the portrait HUD. Tall portrait screens get taller controls by default.
+- **Find your way on the map.** Highlight a tile for context actions, toggle remembered terrain, and reopen recent item searches. The touch HUD also opens character abilities and message history.
+- Pinch the character stats or message history to resize its text. Touch scrolling stays responsive when WebTiles refreshes a menu, and command names are clearer in menus and shortcut settings.
+- Force-attack in a direction with keyboard or touch shortcuts. Spell targeting uses Crawl's target feedback, and refused casts show the server's message.
+- Adjust the low-health vignette's intensity and duration in Settings → View. Low-health flashes no longer trigger stray fire effects.
+
 ## 0.1.4-hotfix.2 — 2026-11-29
 
 - Death size scaling now defaults to 60% under Settings → Combat → Death particles. Your saved choice still applies.

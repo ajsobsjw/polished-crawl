@@ -3,9 +3,29 @@ import { resolveLayout } from './grid/layout'
 import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchRowHeight, type TouchControlSpace } from './grid/mobile'
 import { h } from './dom'
 import { shellText as tr } from './i18n/shell'
-import { defaultSettings, getSettings, saveSettings } from './settings'
+import { defaultSettings, getSettings, type Settings } from './settings'
 import { TOUCH_SIZE_ROWS } from './settings-rows'
 import { TILE_POSITIONS, type Arrangement } from './touch-arrangement'
+
+export function layoutSlider(label: string, range: { min: number; max: number; step: number }, value: number, unit: string, onInput?: (value: number) => void) {
+  const input = h('input', { type: 'range', ...range, value })
+  const readout = h('span', { class: 'size-value', 'aria-hidden': 'true' })
+  function refresh() {
+    const text = input.value + unit
+    readout.textContent = text
+    input.setAttribute('aria-valuetext', text)
+  }
+  input.addEventListener('input', () => {
+    refresh()
+    onInput?.(input.valueAsNumber)
+  })
+  refresh()
+  return {
+    element: h('label', { class: 'size-control' }, h('span', null, label), readout, input),
+    input,
+    set(value: number) { input.valueAsNumber = value; refresh() },
+  }
+}
 
 /** Sizing belongs to the device. Commit only edited fields when the layout dialog is saved. */
 export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: () => TouchControlSpace | undefined) {
@@ -56,7 +76,7 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
     const movementPercent = Math.round(100 * banks.movement / (banks.movement + banks.actions))
     movementLabel.textContent = tr('Movement') + (space.portrait ? ` · ${movementPercent}%` : '')
     actionsLabel.textContent = tr('Actions') + (space.portrait ? ` · ${100 - movementPercent}%` : '')
-    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space.availableHeight, draft.touchControlHeight)) + 'cqw')
+    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space, draft.touchControlHeight)) + 'cqw')
     diagram.style.setProperty('--size-gap', percentOfDeck(MOBILE_GAP) + 'cqw')
     actions.replaceChildren(...TILE_POSITIONS[arrangement()].map(({row, col, size}) =>
       h('i', { style: { gridArea: row + ' / ' + col + ' / span ' + size + ' / span ' + size } })))
@@ -68,14 +88,12 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
       for (const {key} of TOUCH_SIZE_ROWS) draft[key] = defaultSettings[key]
       refresh()
     },
-    save() {
+    apply(current: Settings) {
       const changed = TOUCH_SIZE_ROWS.filter(({key}) => draft[key] !== initial[key])
       const swapChanged = swap.checked !== initial.swapTouchControls
       if (!changed.length && !swapChanged) return false
-      const current = getSettings()
       if (swapChanged) current.swapTouchControls = swap.checked
       for (const {key} of changed) current[key] = draft[key]
-      saveSettings(current)
       return true
     },
   }

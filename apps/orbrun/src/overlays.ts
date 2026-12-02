@@ -30,6 +30,8 @@ import { fits, menuColumns } from './menu-columns'
 import { consoleHtml } from './console-text'
 import { rowLength } from './grid/rows'
 import { attachSwipe } from './swipe'
+import { attachPinchZoom } from './pinch-zoom'
+import { getSettings, MESSAGE_HISTORY_TEXT_SCALE, saveSettings } from './settings'
 import { TabLean } from './tab-lean'
 import { WindowTransitions } from './ui-motion'
 import { ACTION_TABS, actionNeighbour, actionTabOf, type ActionTabId } from './action-tabs'
@@ -106,6 +108,7 @@ export interface OverlayHooks {
   swipe?(step: 1 | -1): void
   /** a letter went into a field typed in the message log (`typedInLog`), which the pane shows */
   typed?(): void
+  onItemSearchSubmitted?(query: string): void
 }
 
 export interface TileRef {
@@ -680,6 +683,7 @@ const histories: Record<string, string[]> = {}
 // ------------------------------------------------------------------ overlays
 
 type ClientOverlayKind = 'choices' | 'palette' | 'system' | 'bindings' | 'settings' | 'actions'
+type Choice = { label: string; key?: string; sub?: string; tile?: string; icon?: SVGElement; sep?: boolean; run(): void }
 
 /** Categories of one key-table section, catalogue order, 'all' first. */
 function categoriesFor(mode: string): string[] {
@@ -727,6 +731,7 @@ const PHONE_UPRIGHT = '(max-width: 600px)'
 export class Overlays {
   root: HTMLElement
   private hooks: OverlayHooks
+  private state: GameState | null = null
   private lastUiRev = -1
   private lastSuppressedPopup: Popup | undefined
   /** the skills screen as last laid out, for a resize to lay it out again when its room changes (`crtLayout`) */
@@ -768,6 +773,7 @@ export class Overlays {
   /** the top popup's element and state, for its scroller */
   private popupEl: HTMLElement | null = null
   private popupTop: Popup | null = null
+  private cancelHistoryPinch: (() => void) | null = null
   /**
    * Scroll position of each server overlay's body, by the state object it
    * draws, so a rebuild (an `update_menu_items` chunk, a `ui-state`, a
@@ -804,6 +810,7 @@ export class Overlays {
   /** the seed-selection popup's field, wired when the matching init_input is up */
   private seedInput: HTMLInputElement | null = null
   private textPrompt: { state: TextInputState; el: HTMLElement; target: OskTarget } | null = null
+  private submittedSearchPrompt?: TextInputState
   private actions: PopupAction[] = []
   private gen = 0
   /** the focus layer's cursor over the top server overlay, or over the prompt strip */
@@ -896,6 +903,10 @@ export class Overlays {
     return true
   }
 
+  markSearchSubmitted(prompt: TextInputState) {
+    this.submittedSearchPrompt = prompt
+  }
+
   get sectionedSettingsOpen(): boolean {
     return this.clientOverlay?.el.classList.contains('sectioned-settings') ?? false
   }
@@ -943,6 +954,7 @@ export class Overlays {
   }
 
   update(state: GameState, suppressedPopup?: Popup) {
+    this.state = state
     if (state.rev.ui === this.lastUiRev && suppressedPopup === this.lastSuppressedPopup) return
     this.lastUiRev = state.rev.ui
     this.lastSuppressedPopup = suppressedPopup
@@ -954,6 +966,8 @@ export class Overlays {
     const ti = this.hooks.watching() ? null : state.textInput
     const retainedPrompt = ti && ti.type !== 'seed-selection' && this.textPrompt?.state === ti ? this.textPrompt : null
     const retainedKeyboard = retainedPrompt && this.osk.input === retainedPrompt.target.input
+    this.cancelHistoryPinch?.()
+    this.cancelHistoryPinch = null
     // remember where the reader was in the overlays about to be rebuilt
     this.memoScroll()
     this.windows.retain([
@@ -1742,7 +1756,8 @@ export class Overlays {
     if (this.scrollTimer) return
     this.scrollTimer = window.setTimeout(() => {
       this.scrollTimer = null
-      if (!this.menuEl) return
+      // Crawl can close the menu before the next render removes its element.
+      if (!this.menuEl || !this.state || topMenu(this.state) !== this.menuTop) return
       const vis = this.menuVisible()
       if (!this.hooks.watching()) this.hooks.send(cm.menuScroll(vis.first, vis.last, this.hovered))
     }, 100)
@@ -2151,19 +2166,26 @@ export class Overlays {
     switch (p.type) {
       case 'formatted-scroller': {
         // the character overview (`%`, output.cc `print_overview_screen`) is "resists": styles.css dims the world behind it
-        if (str('tag')) el.dataset.tag = str('tag')
-        header(str('title'))
+        const tag = str('tag')
+        const title = str('title')
+        if (tag) el.dataset.tag = tag
+        header(title)
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
-        const history = /^(messages|message_history)$/.test(str('tag')) || (!str('tag') && !!d.start_at_end && !str('title'))
-        const body = str('tag') === 'resists'
+        const history = /^(messages|message_history)$/.test(tag) || (!tag && (!!d.start_at_end && !title || formattedStringToText(title) === 'Message History'))
+        const html = tag === 'resists'
           ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text))
           : formattedStringToHtml(history ? translateMessageHistory(text) : text)
-        el.append(h('div', { class: 'body', html: body }))
+        const body = h('div', { class: 'body', html })
+        el.append(body)
+        if (history) {
+          body.style.fontSize = `${getSettings().messageHistoryTextScale * 100}%`
+          if (top) this.attachHistoryPinch(body)
+        }
         if (str('more')) el.append(h('div', { class: 'more menu-footer', html: formattedStringToHtml(str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
-        actions(scrollerActions(str('tag'), text, str('text')), false)
+        actions(scrollerActions(tag, text, str('text')), false)
         break
       }
       case 'describe-spell': {
@@ -3010,6 +3032,31 @@ export class Overlays {
     return this.popupEl ? this.scrollBodyOf(this.popupEl) : null
   }
 
+  private attachHistoryPinch(body: HTMLElement) {
+    const resize = (scale: number) => {
+      const size = `${scale * 100}%`
+      if (body.style.fontSize === size) return
+      const maxScroll = body.scrollHeight - body.clientHeight
+      const atEnd = maxScroll > 0 && body.scrollTop >= maxScroll - 1
+      const topLine = body.scrollTop / this.lineHeightOf(body)
+      body.style.fontSize = size
+      if (atEnd) body.scrollTop = body.scrollHeight - body.clientHeight
+      else this.scrollToLine(body, topLine)
+    }
+    this.cancelHistoryPinch = attachPinchZoom(body, {
+      scale: () => {
+        const settings = getSettings()
+        return settings.pinchPanelText && !this.hasClientOverlay ? settings.messageHistoryTextScale : null
+      },
+      range: MESSAGE_HISTORY_TEXT_SCALE,
+      preview: resize,
+      finish: (scale, changed) => {
+        resize(scale)
+        if (changed) saveSettings({ ...getSettings(), messageHistoryTextScale: scale })
+      },
+    })
+  }
+
   /** ui-layouts.js scroller_line_height: the height of one line of the body's text. */
   private lineHeightOf(body: HTMLElement): number {
     const cs = getComputedStyle(body)
@@ -3063,6 +3110,8 @@ export class Overlays {
 
   /** Stop presentation and scroll work when the screen leaves. */
   destroy() {
+    this.cancelHistoryPinch?.()
+    this.cancelHistoryPinch = null
     this.windows.destroy()
     if (this.scrollTimer) clearTimeout(this.scrollTimer)
     this.scrollTimer = null
@@ -3212,11 +3261,14 @@ export class Overlays {
         ev.preventDefault()
       } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && special(ev.key)) ev.preventDefault()
     })
-    setTimeout(() => {
-      input.focus()
-      input.setSelectionRange(input.value.length, input.value.length)
-      if (ti.select_prefill || ti.select) input.select()
-    }, 20)
+    // An automatic reply is already on its way. Leave the phone keyboard closed while Crawl processes it.
+    if (ti !== this.submittedSearchPrompt) {
+      setTimeout(() => {
+        input.focus()
+        input.setSelectionRange(input.value.length, input.value.length)
+        if (ti.select_prefill || ti.select) input.select()
+      }, 20)
+    }
     return target
   }
 
@@ -3247,6 +3299,7 @@ export class Overlays {
       this.hooks.send(cm.key(11))
     }
     this.hooks.send(cm.textInput(text + String.fromCharCode(finalChar)))
+    if (tag === 'stash_search' && finalChar === 13) this.hooks.onItemSearchSubmitted?.(text)
   }
 
   /**
@@ -3287,7 +3340,7 @@ export class Overlays {
     this.hooks.onClientOverlayChange()
   }
 
-  private openClientOverlay(kind: ClientOverlayKind, el: HTMLElement, items: HTMLElement[], back?: () => void) {
+  private openClientOverlay(kind: ClientOverlayKind, el: HTMLElement, items: HTMLElement[], back?: () => void, directTap: readonly HTMLElement[] = []) {
     this.closeClientOverlay()
     el.dataset.client = '1'
     this.root.append(el)
@@ -3298,7 +3351,9 @@ export class Overlays {
     // a finger lights a row of the command lists first, since a row can spend a turn; Polished Crawl's
     // menus (system, settings, the shortcuts sheet) take a tap at once, as the front end's do
     if (kind === 'choices' || kind === 'palette') {
-      items.forEach((it, i) => tapLights(it, () => this.clientOverlay?.items === items && this.clientOverlay.focus === i, () => this.setClientFocus(i, false)))
+      items.forEach((it, i) => {
+        if (!directTap.includes(it)) tapLights(it, () => this.clientOverlay?.items === items && this.clientOverlay.focus === i, () => this.setClientFocus(i, false))
+      })
     }
     this.setClientFocus(0)
     this.hooks.onClientOverlayChange()
@@ -3493,10 +3548,9 @@ export class Overlays {
 
   /**
    * Small controller menus. Opening, highlighting and backing out never send a
-   * game key. `remember` names the cursor memory (the title by default), so
-   * screens that share a title can still each keep their own row.
+   * game key. Clicking a row runs its action and saves its position in the menu.
    */
-  private choiceRows(choices: { label: string; key?: string; sub?: string; tile?: string; icon?: SVGElement; sep?: boolean; run(): void }[]): HTMLElement[] {
+  private choiceRows(choices: readonly Choice[]): HTMLElement[] {
     const gd = this.hooks.gamedata()
     const pictures = choices.map(choice => {
       if (choice.icon) return h('span', { class: 'tile menu-glyph', 'aria-hidden': 'true' }, choice.icon)
@@ -3592,15 +3646,19 @@ export class Overlays {
     return device === 'pad' || (device === 'touch' && !!t.numpad)
   }
 
-  showChoices(title: string, choices: { label: string; key?: string; sub?: string; tile?: string; sep?: boolean; run(): void }[], back?: () => void, remember = title) {
-    const el = h('div', { class: 'popup menu game command-menu', dataset: { remember } })
-    const items = this.choiceRows(choices)
-    el.append(h('div', { class: 'title' }, title), h('div', { class: 'body' }, h('ol', null, ...items)))
+  showChoices(title: string, choices: readonly Choice[], back?: () => void, recent?: { title: string; choices: readonly Choice[] }) {
+    const el = h('div', { class: 'popup menu game command-menu', dataset: recent ? {} : { remember: title } })
+    const primary = this.choiceRows(choices)
+    const history = recent ? this.choiceRows(recent.choices) : []
+    const items = [...primary, ...history]
+    const body = h('div', { class: 'body' }, h('ol', null, ...primary))
+    if (recent) body.append(h('h2', { class: 'choice-section-title' }, recent.title), h('ol', { class: 'choice-history', 'aria-label': recent.title }, ...history))
+    el.append(h('div', { class: 'title' }, title), body)
     const hint = this.clientHint(items)
     if (hint) el.append(hint)
     el.append(this.clientFooter(false))
-    this.openClientOverlay('choices', el, items, back)
-    this.setClientFocus(this.choiceAt.get(remember) ?? 0)
+    this.openClientOverlay('choices', el, items, back, history)
+    if (!recent) this.setClientFocus(this.choiceAt.get(title) ?? 0)
   }
 
   private commandChoices(entries: CommandEntry[], run: (action: Action) => void) {

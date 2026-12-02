@@ -1,12 +1,14 @@
 import type { TouchControlSpace } from './grid/mobile'
 import type { TouchCell } from './bindings'
-import { touchLayoutSizing } from './touch-layout-sizing'
-import { touchShortcutIcon } from './touch-shortcut-icon'
+import { layoutSlider, touchLayoutSizing } from './touch-layout-sizing'
+import { showTouchActionDialog, touchActionPicker } from './touch-action-picker'
 import { h } from './dom'
 import { controlText } from './i18n/controls'
 import { shellText as tr } from './i18n/shell'
+import { defaultSettings, getSettings, saveSettings, SHORTCUT_DRAWER_DIRECTIONS, SHORTCUT_DRAWER_VISIBLE_COUNTS, SHORTCUT_SIZE_PERCENT, SHORTCUT_SPACING, SHORTCUT_BACKGROUND_OPACITY, SHORTCUT_CONTENT_OPACITY } from './settings'
+import { spellLayoutPanel } from './spell-layout'
 import { ARRANGEMENTS, SLOT_CELLS, TILE_POSITIONS, type Arrangement } from './touch-arrangement'
-import { BUILTIN_PRESETS, defaultShortcutHold, defaultTouchLayout, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
+import { BUILTIN_PRESETS, defaultShortcutHold, deleteTouchPreset, SHORTCUTS, sameTouchLayout, shortcutHold, showsQuiveredArt, loadTouchPresets, saveTouchPreset, type TouchLayout } from './touch-shortcuts'
 
 const TIP_DISMISSED_KEY = 'orbrun.touch-layout-tip-dismissed'
 let tipDismissedForPage = false
@@ -16,8 +18,12 @@ function tipDismissed() {
   catch { return tipDismissedForPage }
 }
 
-/** A draft belongs to this dialog. The game sees it only when Save is pressed. */
-export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void, controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, sizingChanged: boolean) => void) {
+/** Keep edits in the dialog until it closes. */
+export function editTouchLayout(
+  host: HTMLElement, current: TouchLayout, renderTile: (button: HTMLElement, id: string, cell: TouchCell, hold?: string | null) => void,
+  controlSpace: () => TouchControlSpace | undefined, save: (layout: TouchLayout, settingsChanged: boolean) => void,
+  spells = spellLayoutPanel(),
+) {
   const draft = [...current.slots]
   let holds = { ...current.holds }
   let arrangement = current.arrangement
@@ -27,8 +33,25 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
   const selectedHold = () => shortcutHold({ slots: draft, arrangement, holds }, selected)
   const dialog = h('dialog', { class: 'touch-layout-editor', 'aria-label': tr('Edit touch layout') })
   const preview = h('div', { class: 'layout-preview', role: 'group', 'aria-label': tr('Button positions') })
-  const search = h('input', { id: 'touch-layout-search', type: 'search', placeholder: tr('Search actions'), 'aria-label': tr('Search actions'), autocomplete: 'off' })
-  const list = h('div', { class: 'layout-options', 'aria-label': tr('Available actions'), role: 'group' })
+  const quiverSample = h('span')
+  const picker = touchActionPicker(() => {
+    const pinned = TILE_POSITIONS[arrangement].map(p => draft[p.index])
+    const hold = selectedHold()
+    if (editingHold && hold && !pinned.includes(hold)) pinned.push(hold)
+    return { selected: editingHold ? hold : draft[selected], pinned, pinnedGroup: 'On your layout',
+      swap: !editingHold, clearLabel: editingHold ? 'No hold action' : undefined }
+  }, id => {
+    renderTile(quiverSample, id, SLOT_CELLS[selected], null)
+    return quiverSample.querySelector('canvas')
+  }, id => {
+    const from = id === null ? -1 : draft.indexOf(id)
+    if (editingHold) setHold(selected, id === defaultShortcutHold(draft[selected]) ? undefined : id)
+    else if (from >= 0) swapSlots(from, selected)
+    else if (id) draft[selected] = id
+    refresh()
+    const target = editingHold ? holdToggle.button : slotButtons[selected]
+    target.focus({ preventScroll: true })
+  })
   function actionToggle(hold: boolean) {
     const value = h('span', { class: 'assignment-value' })
     const icon = h('span', { class: 'assignment-icon' })
@@ -36,7 +59,7 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     const button = h('button', { type: 'button', 'aria-label': label, onclick: () => {
       if (editingHold === hold) return
       editingHold = hold
-      search.value = ''
+      picker.clearSearch()
       refresh()
     } }, icon, label, value)
     return { button, value, icon }
@@ -82,8 +105,6 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
   function showNaming(naming: boolean) {
     nameForm.hidden = !naming
     presetRow.hidden = naming
-    restore.disabled = naming
-    saveLayout.disabled = naming
   }
   function finishNaming() {
     showNaming(false)
@@ -103,7 +124,7 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     holds = { ...layout.holds }
     arrangement = layout.arrangement
     showPositions()
-    search.value = ''
+    picker.clearSearch()
     refresh()
   }
   presetSelect.addEventListener('change', () => {
@@ -126,14 +147,14 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     }
   })
   dialog.addEventListener('cancel', ev => {
-    if (nameForm.hidden) return
     ev.preventDefault()
-    finishNaming()
+    if (nameForm.hidden) close()
+    else finishNaming()
   })
   populatePresets()
   const slotButtons = SLOT_CELLS.map((_, i) => h('button', { type: 'button', class: 'tb', onclick: () => {
     selected = i
-    search.value = ''
+    picker.clearSearch()
     refresh()
   }}))
   const patterns = h('div', { class: 'tile-patterns', role: 'group', 'aria-label': tr('Tile arrangement') })
@@ -210,7 +231,7 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     if (to < 0 || to === from) return
     swapSlots(from, to)
     selected = to
-    search.value = ''
+    picker.clearSearch()
     refresh()
     slotButtons[to].focus({ preventScroll: true })
   }
@@ -218,66 +239,6 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
   preview.addEventListener('pointercancel', endDrag)
   preview.addEventListener('lostpointercapture', endDrag)
 
-  function actionGroups(visible: string[]): Record<string, readonly string[]> {
-    const groups: Record<string, string[]> = { 'On your layout': visible }
-    for (const { id, group } of SHORTCUTS.values()) {
-      if (!visible.includes(id)) (groups[group] ??= []).push(id)
-    }
-    return groups
-  }
-  const quiverOptionIcons = new Map<string, HTMLElement>()
-  const quiverSample = h('span')
-  function actionIcon(id: string) {
-    if (showsQuiveredArt(id)) {
-      renderTile(quiverSample, id, SLOT_CELLS[selected], null)
-      const readied = quiverSample.querySelector('canvas')
-      if (readied) return readied
-    }
-    return touchShortcutIcon(id)
-  }
-  function optionIcon(id: string) {
-    const icon = h('span', { class: 'option-icon' }, actionIcon(id))
-    if (showsQuiveredArt(id)) quiverOptionIcons.set(id, icon)
-    return icon
-  }
-  function showOptions() {
-    const scrollTop = list.scrollTop
-    quiverOptionIcons.clear()
-    const query = search.value.trim().toLowerCase()
-    const groups = new Map<string, HTMLElement[]>()
-    const visible = TILE_POSITIONS[arrangement].map(p => draft[p.index])
-    const hold = selectedHold()
-    const choose = (id: string | null, from: number) => {
-      if (editingHold) setHold(selected, id === defaultShortcutHold(draft[selected]) ? undefined : id)
-      else if (from >= 0) swapSlots(from, selected)
-      else if (id) draft[selected] = id
-      refresh()
-      const target = editingHold ? holdToggle.button : slotButtons[selected]
-      target.focus({ preventScroll: true })
-    }
-    const available = editingHold && hold && !visible.includes(hold) ? [...visible, hold] : visible
-    for (const [group, ids] of Object.entries(actionGroups(available))) {
-      for (const id of ids) {
-        const from = draft.indexOf(id)
-        const s = SHORTCUTS.get(id)!
-        const shown = controlText(s.label)
-        const shownGroup = tr(group)
-        const shownCategory = tr(s.group)
-        if (query && ![s.label, s.aliases, group, s.key, s.group, shown, shownGroup, shownCategory].some(v => v?.toLowerCase().includes(query))) continue
-        const selectedOption = editingHold ? hold === id : from === selected
-        const assigned = !editingHold && visible.includes(id)
-        const right = selectedOption ? tr('Selected') : assigned ? tr('Swap') : s.key || ''
-        const button = h('button', { type: 'button', disabled: selectedOption, onclick: () => choose(id, from) }, optionIcon(id), h('span', null, shown), h(assigned || selectedOption ? 'small' : 'kbd', null, right))
-        if (!groups.has(group)) groups.set(group, [])
-        groups.get(group)!.push(button)
-      }
-    }
-    const sections = [...groups]
-    list.replaceChildren(...sections.map(([group, options]) => h('section', null, h('h3', null, tr(group)), options)))
-    if (!sections.length) list.append(h('p', null, tr('No matching actions.')))
-    if (editingHold) list.prepend(h('button', { type: 'button', class: 'clear-hold', disabled: hold === null, onclick: () => choose(null, -1) }, optionIcon('no-hold'), tr('No hold action')))
-    list.scrollTop = scrollTop
-  }
   function paintSlots(include: (id: string) => boolean = () => true) {
     TILE_POSITIONS[arrangement].forEach(({ index: i, label, size }) => {
       if (!include(draft[i])) return
@@ -297,8 +258,8 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     if (!matches.some(p => p.value === presetSelect.value)) presetSelect.value = matches[0]?.value ?? ''
     remove.hidden = !presetSelect.value.startsWith('personal:')
     const hold = selectedHold()
-    tapToggle.icon.replaceChildren(actionIcon(draft[selected]))
-    holdToggle.icon.replaceChildren(actionIcon(hold ?? 'no-hold'))
+    tapToggle.icon.replaceChildren(picker.actionIcon(draft[selected]))
+    holdToggle.icon.replaceChildren(picker.actionIcon(hold ?? 'no-hold'))
     tapToggle.value.textContent = controlText(SHORTCUTS.get(draft[selected])!.label)
     holdToggle.value.textContent = hold ? controlText(SHORTCUTS.get(hold)!.label) : tr('None')
     for (const { button, value } of [tapToggle, holdToggle]) button.setAttribute('aria-description', value.textContent)
@@ -306,11 +267,32 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     holdToggle.button.setAttribute('aria-pressed', String(editingHold))
     paintSlots()
     status.textContent = ''
-    showOptions()
+    picker.refresh()
   }
 
-  const close = () => dialog.close()
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
+  const initial = getSettings()
+  const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
+  direction.value = initial.shortcutDrawerDirection
+  const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
+  visibleCount.value = String(initial.shortcutDrawerVisibleCount)
+  const drawerSliders = ([
+    ['shortcutDrawerSize', 'Drawer button size', SHORTCUT_SIZE_PERCENT, '%'],
+    ['shortcutDrawerSpacing', 'Drawer button spacing', SHORTCUT_SPACING, ' px'],
+    ['shortcutDrawerBackgroundOpacity', 'Button background opacity', SHORTCUT_BACKGROUND_OPACITY, '%'],
+    ['shortcutDrawerContentOpacity', 'Icon and text opacity', SHORTCUT_CONTENT_OPACITY, '%'],
+  ] as const).map(([key, label, range, unit]) => ({ key, slider: layoutSlider(label, range, initial[key], unit) }))
+  const resetButton = (reset: () => void) => h('button', { type: 'button', class: 'layout-reset', onclick: reset }, 'Reset to defaults')
+  sizing.panel.append(resetButton(sizing.reset))
+  const drawer = h('section', { class: 'layout-drawer-options', id: 'touch-layout-drawer', hidden: true },
+    h('label', null, 'Shortcut drawer direction', direction),
+    h('label', null, 'Visible shortcut buttons', visibleCount),
+    drawerSliders.map(({ slider }) => slider.element),
+    resetButton(() => {
+      direction.value = defaultSettings.shortcutDrawerDirection
+      visibleCount.value = String(defaultSettings.shortcutDrawerVisibleCount)
+      for (const { key, slider } of drawerSliders) slider.set(defaultSettings[key])
+    }))
   const tip = h('p', { class: 'layout-help', hidden: tipDismissed() },
     tr('Tap to assign. Drag to swap.') + ' ',
     h('button', { type: 'button', onclick: () => {
@@ -321,16 +303,26 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     } }, tr('Dismiss tip')))
   const workspace = h('div', { class: 'layout-workspace', id: 'touch-layout-tiles' },
     h('div', { class: 'layout-slots' }, presetRow, nameForm, presetError, patterns, tip, preview, status),
-    h('div', { class: 'layout-picker' }, assignments, search, list))
-  const restore = h('button', { type: 'button', onclick: () => {
-    if (!sizing.panel.hidden) return sizing.reset()
-    presetSelect.value = ''
-    applyLayout(defaultTouchLayout())
-  } }, tr('Restore defaults'))
-  const saveLayout = h('button', { type: 'button', class: 'layout-save', onclick: () => {
-    save(snapshot(), sizing.save())
-    close()
-  } }, tr('Save layout'))
+    h('div', { class: 'layout-picker' }, assignments, picker.row, picker.list))
+  function close() {
+    if (!dialog.open) return
+    spells.cancelDrag()
+    dialog.close()
+    const settings = getSettings()
+    const sizingChanged = sizing.apply(settings)
+    const selectedDirection = SHORTCUT_DRAWER_DIRECTIONS.find(value => value === direction.value)
+    const directionChanged = selectedDirection !== undefined && selectedDirection !== initial.shortcutDrawerDirection
+    const selectedCount = Number(visibleCount.value)
+    const countChanged = selectedCount !== initial.shortcutDrawerVisibleCount
+    if (directionChanged) settings.shortcutDrawerDirection = selectedDirection
+    if (countChanged) settings.shortcutDrawerVisibleCount = selectedCount
+    const changedSliders = drawerSliders.filter(({ key, slider }) => slider.input.valueAsNumber !== initial[key])
+    for (const { key, slider } of changedSliders) settings[key] = slider.input.valueAsNumber
+    const settingsChanged = sizingChanged || directionChanged || countChanged || changedSliders.length > 0
+    if (settingsChanged) saveSettings(settings)
+    const layout = snapshot()
+    if (settingsChanged || !sameTouchLayout(layout, current)) save(layout, settingsChanged)
+  }
   function layoutTab(label: string, panel: HTMLElement) {
     const id = panel.id + '-tab'
     panel.setAttribute('role', 'tabpanel')
@@ -341,6 +333,7 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
       onclick: () => {
         if (panel.hidden) {
           if (!nameForm.hidden) finishNaming()
+          spells.cancelDrag()
           for (const item of tabs) {
             const active = item.tab === tab
             item.panel.hidden = !active
@@ -348,24 +341,26 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
             item.tab.setAttribute('aria-selected', String(active))
           }
           if (panel === sizing.panel) sizing.refresh()
-          restore.textContent = tr(panel === sizing.panel ? 'Reset size' : 'Restore defaults')
         }
         tab.focus({ preventScroll: true })
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       },
     }, tr(label))
     return { tab, panel }
   }
-  const tiles = layoutTab('Edit tiles', workspace)
-  const size = layoutTab('Edit size', sizing.panel)
-  const tabs = [tiles, size]
-  const tabList = h('div', { class: 'layout-tabs', role: 'tablist', 'aria-label': tr('Touch layout editor') }, tiles.tab, size.tab)
+  const tiles = layoutTab('Tiles', workspace)
+  const size = layoutTab('Size', sizing.panel)
+  spells.panel.id = 'touch-layout-spells'
+  spells.panel.hidden = true
+  const tabs = [tiles, size, layoutTab('Drawer', drawer), layoutTab('Spells', spells.panel)]
+  const tabList = h('div', { class: 'layout-tabs', role: 'tablist', 'aria-label': tr('Touch layout editor') }, ...tabs.map(({ tab }) => tab))
   tabList.addEventListener('keydown', ev => {
     const current = tabs.findIndex(({ tab }) => tab === ev.target)
     if (current < 0) return
     let next: number
     switch (ev.key) {
-      case 'ArrowLeft':
-      case 'ArrowRight': next = 1 - current; break
+      case 'ArrowLeft': next = (current + tabs.length - 1) % tabs.length; break
+      case 'ArrowRight': next = (current + 1) % tabs.length; break
       case 'Home': next = 0; break
       case 'End': next = tabs.length - 1; break
       default: return
@@ -374,44 +369,24 @@ export function editTouchLayout(host: HTMLElement, current: TouchLayout, renderT
     tabs[next].tab.click()
   })
   dialog.append(
-    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Cancel changes'), onclick: close }, '×')),
-    workspace, sizing.panel,
-    h('footer', null, restore, saveLayout),
+    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Close'), onclick: close }, '×')),
+    ...tabs.map(({ panel }) => panel),
   )
-  search.addEventListener('input', showOptions)
-  const viewport = window.visualViewport
-  function fitKeyboard() {
-    if (!viewport) return
-    // Mobile browsers can overlay the keyboard without changing the layout viewport.
-    const cover = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-    dialog.style.setProperty('--keyboard-cover', cover + 'px')
-    dialog.style.setProperty('--viewport-top', viewport.offsetTop + 'px')
-    dialog.classList.toggle('typing', cover > 80)
-  }
-  viewport?.addEventListener('resize', fitKeyboard)
-  viewport?.addEventListener('scroll', fitKeyboard)
-  fitKeyboard()
-  dialog.addEventListener('close', () => {
-    viewport?.removeEventListener('resize', fitKeyboard)
-    viewport?.removeEventListener('scroll', fitKeyboard)
-    dialog.remove()
-  }, { once: true })
-  host.append(dialog)
   refresh()
-  dialog.showModal()
-  slotButtons[0].focus({ preventScroll: true })
+  showTouchActionDialog(host, dialog, slotButtons[0])
   return {
     dialog,
+    close,
     refreshSize() {
       if (!sizing.panel.hidden) sizing.refresh()
     },
     refreshQuiveredArt() {
       paintSlots(showsQuiveredArt)
-      for (const [id, icon] of quiverOptionIcons) icon.replaceChildren(actionIcon(id))
+      picker.refreshQuiveredArt()
       const tap = draft[selected]
       const hold = selectedHold()
-      if (showsQuiveredArt(tap)) tapToggle.icon.replaceChildren(actionIcon(tap))
-      if (hold && showsQuiveredArt(hold)) holdToggle.icon.replaceChildren(actionIcon(hold))
+      if (showsQuiveredArt(tap)) tapToggle.icon.replaceChildren(picker.actionIcon(tap))
+      if (hold && showsQuiveredArt(hold)) holdToggle.icon.replaceChildren(picker.actionIcon(hold))
     },
   }
 }
