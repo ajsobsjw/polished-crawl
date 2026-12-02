@@ -251,6 +251,22 @@ describe('Chinese preview', () => {
     expect(gameMessageText('Sigmund flickers, as though insubstantial.', 0)).toContain('闪烁了一下，仿佛没有实体。')
   })
 
+  it('localizes Blorkula’s split, failed transformation and return in live and historical combat logs', async () => {
+    await setLang('zh')
+    const messages = [
+      ['Blorkula the Orcula attempts to avoid another deathblow, but is too exhausted to transform.', '兽人布洛库拉试图再次躲过致命一击，却因精疲力竭而无法变身。'],
+      ['Blorkula the Orcula attempts to avoid the deathblow, but fails!', '兽人布洛库拉试图躲过致命一击，却失败了！'],
+      ['Blorkula the Orcula avoids the killing blow by scattering into a rainbow of bats!', '兽人布洛库拉化作一群虹彩蝙蝠四散飞去，躲过了致命一击！'],
+      ['The bats swarm back together and Blorkula the Orcula reappears in a puff of iridescent mist.', '蝙蝠群重新聚在一起，兽人布洛库拉在一团虹彩雾气中重新出现。'],
+      ['Blorkula the Orcula mutters, "Such pretty colours everywhere..."', '兽人布洛库拉嘟囔道：“到处都是好漂亮的颜色……”'],
+    ]
+    for (const [source, translated] of messages) {
+      const styled = `<lightgrey>${source}</lightgrey>`
+      expect(gameMessageText(styled, 0)).toBe(`<lightgrey>${translated}</lightgrey>`)
+      expect(translateMessageHistory(`_${styled}`)).toBe(`_<lightgrey>${translated}</lightgrey>`)
+    }
+  })
+
   it('localizes dynamic equipment danger prompts and parchment item names', async () => {
     await setLang('zh')
     expect(tTitle('Spend multiple turns changing equipment while an orc is nearby?'))

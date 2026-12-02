@@ -439,6 +439,10 @@ const combatEvents = new Map([
   ['is severely damaged.', '严重受损。'], ['is chilled terribly!', '受到了猛烈的冰寒冲击！'],
   ['is engulfed in a cloud of scalding steam.', '被一团滚烫的蒸汽吞没了。'], ['seems to speed up.', '似乎加快了速度。'],
   ['laughs darkly.', '阴沉地笑了。'], ['looks at you with fury.', '怒视着你。'],
+  ['attempts to avoid another deathblow, but is too exhausted to transform.', '试图再次躲过致命一击，却因精疲力竭而无法变身。'],
+  ['attempts to avoid the deathblow, but fails!', '试图躲过致命一击，却失败了！'],
+  ['avoids the killing blow by scattering into a rainbow of bats!', '化作一群虹彩蝙蝠四散飞去，躲过了致命一击！'],
+  ['grins serenely.', '平静地咧嘴一笑。'],
   ['flickers, as though insubstantial.', '闪烁了一下，仿佛没有实体。'],
   ['breathes a few words.', '低声念了几句。'], ['gestures wildly.', '疯狂地打着手势。'],
   ['grins evilly.', '邪恶地咧嘴一笑。'], ['mumbles something strange.', '低声嘟囔着古怪的话。'],
@@ -587,11 +591,26 @@ const monsterDialogue = new Map([
   ["I don't like beings like you!", '我不喜欢你这种家伙！'],
   ["Stop bothering me, or I'll kill you!", '别再烦我，否则我就杀了你！'],
   ['You are a ghastly nuisance!', '你真是烦死人了！'],
+  ['I believe in me!', '我相信我自己！'],
+  ['You need a new perspective.', '你该换个角度看世界。'],
+  ['Let me show you how many colours things can be!', '让我告诉你，万物能有多少种颜色！'],
+  ['Beogh has given me so many different colours to drink.', '贝奥格赐给我好多种颜色，让我喝个够。'],
+  ["I was weak before I became an orc, but now I'm strong. And I'll get stronger.", '变成兽人之前我很弱，现在我很强，而且还会更强。'],
+  ["Everything's been so different since that missionary gave me these suspenders.", '自从那个传教士送了我这副吊带，一切都不一样了。'],
+  ['Such pretty colours everywhere...', '到处都是好漂亮的颜色……'],
+  ["What are you like inside? I'll break you open and find out!", '你里面是什么样的？把你掰开就知道了！'],
+  ["It's all true! You just have to believe!", '全都是真的！你只要相信就行！'],
+  ['Look beyond the surface! Nothing is what it seems!', '别只看表面！没有一样东西像看起来那么简单！'],
+  ["I'll make you see things how they really are!", '我要让你看清万物的真面目！'],
+  ["There's so much colour in the world. Let me show it to you.", '这世界有那么多颜色，让我指给你看。'],
+  ['The problem is, you see everything in terms of black and white.', '问题就在于，你看什么都只有黑和白。'],
+  ['Things are no longer grey! Not since my great insight!', '一切都不再是灰色的了！自从我顿悟之后就不是了！'],
 ])
 const dialogueVerbs = new Map([
   ['says', '说道'], ['very coldly says', '冷冷地说'], ['shouts', '大喊'], ['yells', '大叫'],
   ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'],
   ['trumpets', '高声喊道'], ['sneers', '冷笑着说'], ['asks', '问道'], ['whispers', '低语'], ['giggles', '咯咯笑着说'],
+  ['mutters', '嘟囔道'],
 ])
 const monsterSpeech = new RegExp(`^(.+?) (${[...dialogueVerbs.keys()].join('|')})(?: (?:at |to )?(you))?[,.] "([^"]+)"$`)
 
@@ -822,6 +841,11 @@ function translateOne(text: string): string | null {
   if (thrown) {
     const coatings: Record<string, string> = { poison: '淬毒', curare: '箭毒', atropa: '颠茄', datura: '曼陀罗' }
     return `投掷：${coatings[thrown[2]]}飞镖 ×${thrown[1]}`
+  }
+  const batReturn = /^The (bat shimmers|bats swarm back together) and (.+) reappears in a puff of iridescent mist\.$/.exec(line)
+  if (batReturn) {
+    const subject = translateCapture(batReturn[2])
+    if (subject !== batReturn[2]) return `${batReturn[1] === 'bat shimmers' ? '蝙蝠闪烁了一下' : '蝙蝠群重新聚在一起'}，${subject}在一团虹彩雾气中重新出现。`
   }
   const talk = monsterSpeech.exec(line)
   if (talk) {
