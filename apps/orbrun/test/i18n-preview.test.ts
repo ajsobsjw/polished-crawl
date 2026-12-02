@@ -236,6 +236,21 @@ describe('Chinese preview', () => {
     expect(view.title).toContain('UJETIK GOTHANY')
   })
 
+  it('localizes wrapped item warnings, pickup categories and unique monster dialogue', async () => {
+    await setLang('zh')
+    const warning = 'Really equip e - the +5 staff of Five Virtues {rebuke, VirtueSH\nVirtueRefl\n^Fragile Will+}?'
+    expect(promptText(warning)).toMatch(/确定要装备「e - .*\+5.*五德之杖.*反击.*五德格挡.*五德反射.*脆弱.*意志\+.*」吗？/)
+    expect(promptText('Really remove and destroy the +5 ring of evasion? (y/N)')).toMatch(/^确定要摘下并摧毁.*闪避戒指.*吗？ \(y\/N\)$/)
+    expect(menuLabel('Hand Weapons   (select all with <blue>)</blue>)', '', 'pickup')).toBe('近战武器   （按键全选：<blue>)</blue>）')
+    expect(menuLabel('Armour   (select all with <blue>[</blue>)', '', 'pickup')).toBe('护甲   （按键全选：<blue>[</blue>）')
+    expect(tMore('[Enter] accept (1 chosen)  [top]')).toBe('[Enter] 确认（已选 1 项）  [顶部]')
+    expect(tMore('[!] equip|wield|wear|<white>put on</white>  [tab] equip|unequip')).toBe('[!] 装备|持握|穿戴|<white>戴上</white>  [tab] 装备|卸下')
+    const speech = '<lightgrey>Sigmund whispers to you, "You\'ll know eternity soon."</lightgrey>'
+    expect(gameMessageText(speech, 0)).toBe('<lightgrey>西格蒙德对你低语：“你很快就会知道什么是永恒。”</lightgrey>')
+    expect(translateMessageHistory(` ${speech}`)).toBe(` ${gameMessageText(speech, 0)}`)
+    expect(gameMessageText('Sigmund flickers, as though insubstantial.', 0)).toContain('闪烁了一下，仿佛没有实体。')
+  })
+
   it('localizes dynamic equipment danger prompts and parchment item names', async () => {
     await setLang('zh')
     expect(tTitle('Spend multiple turns changing equipment while an orc is nearby?'))

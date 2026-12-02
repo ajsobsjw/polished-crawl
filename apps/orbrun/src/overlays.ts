@@ -1244,7 +1244,7 @@ export class Overlays {
         })
       } else text.innerHTML = formattedStringToHtml(menuLabel(it.text || '', rawTitle, menu.tag))
       if ((it.level ?? 2) === 2 && it.hotkeys?.length) markHotkeyPrefix(text.querySelector<HTMLElement>(':scope > .col') ?? text, it.hotkeys)
-      if ((it.level ?? 2) < 2) markKeyboardHints(text, /[ \t]*(?:\(go to first with .*\)|（按(?:键跳至首项：.*|快捷键跳至首项)）)$/gi)
+      if ((it.level ?? 2) < 2) markKeyboardHints(text, /[ \t]*(?:\((?:go to first|select all) with .*\)|（按(?:键跳至首项：.*|快捷键跳至首项|键全选：.*)）)$/gi)
       li.append(text)
       const selectable = (it.level ?? 2) === 2 && (menu.tag === 'use_item' || (it.hotkeys && it.hotkeys.length) || arrows)
       if (selectable) {

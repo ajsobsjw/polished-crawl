@@ -125,6 +125,15 @@ const legacySpecies = new Map([
   ['Armataur', '甲尾人'], ['Lava Orc', '熔岩兽人'], ['Vampire', '吸血鬼'],
 ])
 
+const itemWarningActions: Record<string, string> = {
+  equip: '装备', unequip: '卸下', wield: '持握', unwield: '收起', wear: '穿戴',
+  'take off': '脱下', 'put on': '戴上', remove: '摘下', drop: '丢下',
+  'pick up': '拾取', read: '阅读', quaff: '饮用', drink: '喝下', evoke: '发动',
+  zap: '发动', fire: '发射', throw: '投掷', use: '使用', quiver: '设为预备',
+  'remove and destroy': '摘下并摧毁',
+}
+const itemWarningPattern = new RegExp(`^Really (${Object.keys(itemWarningActions).sort((a, b) => b.length - a.length).join('|')})\\s+([\\s\\S]+?)\\?$`)
+
 /** Presentation only: option labels and key extraction must use the original prompt. */
 export function promptText(text: string): string {
   if (!isZh()) return text
@@ -142,6 +151,19 @@ export function promptText(text: string): string {
   if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
   const reason = spellReason(text, t)
   if (reason) return reason
+  const nearby = /^Really (read|quaff) with monsters nearby while wearing (.+)\?$/.exec(text)
+  if (nearby) return `附近有怪物。确定要在穿戴「${tItem(nearby[2])}」时${itemWarningActions[nearby[1]]}吗？`
+  const berserk = /^Really go berserk while wielding (.+)\?$/.exec(text)
+  if (berserk) return `确定要在持握「${tItem(berserk[1])}」时进入狂暴吗？`
+  const cast = /^Really cast (.+)\?$/.exec(text)
+  if (cast) return `确定要施放「${t(cast[1])}」吗？`
+  // Inscription warnings may hard-wrap the visible item name and artefact traits.
+  const itemWarning = itemWarningPattern.exec(text.trim())
+  if (itemWarning) {
+    const [, action, item] = itemWarning
+    const name = item.replace(/\s+/g, ' ').trim()
+    return `确定要${itemWarningActions[action]}「${tItem(name)}」吗？`
+  }
   const changing = /^Spend multiple turns changing equipment while (?:an?|the) (.+?) is nearby\?$/i.exec(text)
   if (changing) return `更换装备期间附近有${tItem(`a ${changing[1]}`)}，要消耗多个回合吗？`.replace(/^([^，]+)（/, '$1（')
   const purchase = /^Purchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?$/.exec(text)

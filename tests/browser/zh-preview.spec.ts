@@ -449,6 +449,43 @@ for (const touch of [false, true]) {
       await page.screenshot({ path: test.info().outputPath('divine-exegesis.png') })
     })
 
+    test('localizes pickup, equipment switches and warnings without changing commands', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle, undefined, { timeout: 30_000 })
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'menu', tag: 'pickup', flags: 4,
+        title: { text: 'Pick up what?' }, total_items: 2,
+        alt_more: '[Enter] accept (1 chosen)  [XXX]',
+        items: [{ text: 'Hand Weapons   (select all with <blue>)</blue>)', level: 1 },
+          { text: 'a + a dagger', hotkeys: [97], level: 2 }],
+      }))
+      await expect(page.locator('.menu_pickup .level1')).toContainText('近战武器')
+      await expect(page.locator('.menu_pickup .more')).toContainText('确认（已选 1 项）  [顶部]')
+      await page.evaluate(() => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'close_menu' })
+        game.receive({ msg: 'menu', tag: 'use_item', flags: 0, total_items: 1,
+          title: { text: 'Put on or remove which jewellery?' },
+          alt_more: '[!] equip|wield|wear|<white>put on</white>  [tab] equip|unequip',
+          items: [{ text: 'd - a +5 ring of evasion (worn)', hotkeys: [100], level: 2 }],
+        })
+      })
+      const toggle = page.locator('.menu_use_item .more-hot').filter({ hasText: '装备|持握|穿戴|戴上' })
+      if (touch) await toggle.tap()
+      else await toggle.click()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('!'))
+      await page.evaluate(mode => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'close_menu' })
+        game.receive({ msg: 'msgs', messages: [{ text: 'Really equip e - the +5 staff of Five Virtues {rebuke, VirtueSH\nVirtueRefl\n^Fragile Will+}? (y/N)', channel: 2, turn: 1 }] })
+        game.receive({ msg: 'input_mode', mode })
+      }, MouseMode.YESNO)
+      await expect(page.locator('.prompt-card .text')).toContainText(/确定要装备.*五德之杖.*五德反射/)
+      const no = page.locator('.prompt-card .chip').filter({ hasText: '否' })
+      if (touch) await no.tap()
+      else await no.click()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('N'))
+    })
+
     test('localizes a shop and confirmation without changing its answer key', smoke, async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle)

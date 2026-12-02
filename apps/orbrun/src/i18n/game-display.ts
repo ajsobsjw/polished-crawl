@@ -89,16 +89,16 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
       return shown
     }
   }
-  if (kind === 'inventory' || kind === 'drop' || kind === 'pickup' || kind === 'pick_up') {
+  if (/^(inventory|drop|pickup|pick_up|use_item)$/.test(kind)) {
     const heading = plain.trim()
     const label = inventorySections.get(heading)
     if (label) return formattedLabel(text, () => label, heading)
-    const bulk = /^(Hand Weapons|Missiles|Armour|Comestibles|Carrion|Wands|Scrolls|Jewellery|Potions|Books|Magical Staves|Rods|Miscellaneous)\s+\(select all with \[([^\]]+)\]\)$/.exec(plain)
-    if (bulk) {
-      const category = inventorySections.get(bulk[1]) ?? bulk[1]
+    const bulk = /^(.+?)\s+\(select all with .+\)$/.exec(heading)
+    const category = bulk && inventorySections.get(bulk[1])
+    if (bulk && category) {
       let shown = formattedLabel(text, () => category, bulk[1])
       shown = formattedLabel(shown, () => '（按键全选：', '(select all with ')
-      return formattedLabel(shown, () => `${bulk[2]}）`, `[${bulk[2]}])`)
+      return shown.replace(/\)(?=(?:<\/?[a-z]+>|\s)*$)/i, '）')
     }
   }
   // Replace only a contiguous run so formatted key prefixes and any coloured

@@ -168,7 +168,7 @@ const PROP_BASE: Record<string, string> = {
 const PROP_LABELS: Record<string, string> = {
   '*Rats': '鼠群', '*Silence': '沉默', '*Corrode': '腐蚀', '*Contam': '污染',
   '*Drain': '汲取', '*Slow': '迟缓', '*Noise': '噪音', '*Tele': '传送',
-  Ponderous: '笨重',
+  Ponderous: '笨重', rebuke: '反击', VirtueSH: '五德格挡', VirtueRefl: '五德反射', '^Fragile': '^脆弱',
   Umbra: '幽影', SInv: '看见隐形', '+Inv': '可隐身', Fly: '飞行', '+Fly': '可飞行',
   Forge: '锻造', Stlth: '潜行', Arm: '护甲', Dodg: '闪避', Tloc: '传送',
   Shape: '变形', Melee: '近战', Range: '远程', Evo: '释放', Conj: '咒法',
@@ -524,8 +524,8 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     ? m.exact.get(`${base} of ${parts.paren}`.toLowerCase())
     : undefined
   if (subtype) parts.paren = ''
-  const canonical = !quoted && /^(?:ring|amulet|wand) of /i.test(base)
-    ? m.exact.get(base.toLowerCase())
+  const canonical = !quoted && !scroll && / of /i.test(base)
+    ? m.exact.get(base) ?? (/^(?:ring|amulet|wand) of /i.test(base) ? m.exact.get(base.toLowerCase()) : undefined)
     : typedName ? m.exact.get(`${typedName[1]} of ${typedName[2]}`.toLowerCase()) : subtype
   const ofIdx = canonical ? -1 : base.toLowerCase().indexOf(' of ')
   if (ofIdx > 0) {

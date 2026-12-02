@@ -438,6 +438,12 @@ const combatEvents = new Map([
   ['gestures.', '做了个手势。'], ['gestures at you.', '朝你做了个手势。'], ['casts a spell at you.', '对你施放了法术。'],
   ['is severely damaged.', '严重受损。'], ['is chilled terribly!', '受到了猛烈的冰寒冲击！'],
   ['is engulfed in a cloud of scalding steam.', '被一团滚烫的蒸汽吞没了。'], ['seems to speed up.', '似乎加快了速度。'],
+  ['laughs darkly.', '阴沉地笑了。'], ['looks at you with fury.', '怒视着你。'],
+  ['flickers, as though insubstantial.', '闪烁了一下，仿佛没有实体。'],
+  ['breathes a few words.', '低声念了几句。'], ['gestures wildly.', '疯狂地打着手势。'],
+  ['grins evilly.', '邪恶地咧嘴一笑。'], ['mumbles something strange.', '低声嘟囔着古怪的话。'],
+  ['is no longer paralysed.', '不再麻痹了。'], ['is no longer petrified.', '解除了石化。'],
+  ['is no longer weakened.', '不再虚弱了。'], ['is no longer dazed.', '不再恍惚了。'],
   ['roars deafeningly!', '发出震耳欲聋的咆哮！'], ['roars!', '咆哮起来！'], ['barks!', '吠叫起来！'], ['convulses!', '抽搐起来！'],
   ['draws vitality from your injuries!', '从你的伤口汲取生命力！'],
   ['bursts into living lightning!', '化作一道活体闪电！'],
@@ -560,8 +566,34 @@ const monsterDialogue = new Map([
   ['Take thy face hence whilst thou art whole!', '趁你还完好无损，快从我眼前消失！'],
   ['Go! Away!', '走！开！'],
   ['Thy gizzard shall be my breakfast!', '我要拿你的内脏当早餐！'],
+  ['Your kind have come here before. I understand now why. You desire death...', '你这种人以前也来过这里。我现在明白了：你一心求死……'],
+  ["Now you see me, now you don't...", '现在你看得见我，下一刻就看不见了……'],
+  ["Don't worry, I'll kill you fast.", '别担心，我会让你死得很快。'],
+  ['You will soon forget everything.', '你很快就会忘记一切。'],
+  ['Look into my eyes.', '看着我的眼睛。'],
+  ["I'm your fate.", '我就是你的命运。'],
+  ['Die, monster!', '死吧，怪物！'],
+  ["Don't try to resist!", '别想反抗！'],
+  ['Time to reap what you sow.', '该自食其果了。'],
+  ['Do you like me?', '你喜欢我吗？'],
+  ['You will never... NEVER!!!', '你永远不会……永远不会！！！'],
+  ['I am the angel of ZOT!!!', '我是佐特的天使！！！'],
+  ['Only death can liberate you!', '唯有死亡才能让你解脱！'],
+  ["You'll know eternity soon.", '你很快就会知道什么是永恒。'],
+  ["You're disturbing me! I'll have to kill you!", '你打扰到我了！看来我得杀了你！'],
+  ['Why did you come here?', '你为什么要来这里？'],
+  ["I'm really upset.", '我真的很生气。'],
+  ['I hate your company.', '我讨厌你待在这儿。'],
+  ["I don't like beings like you!", '我不喜欢你这种家伙！'],
+  ["Stop bothering me, or I'll kill you!", '别再烦我，否则我就杀了你！'],
+  ['You are a ghastly nuisance!', '你真是烦死人了！'],
 ])
-const dialogueVerbs = new Map([['shouts', '大喊'], ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'], ['trumpets', '高声喊道'], ['sneers', '冷笑着说']])
+const dialogueVerbs = new Map([
+  ['says', '说道'], ['very coldly says', '冷冷地说'], ['shouts', '大喊'], ['yells', '大叫'],
+  ['roars', '咆哮'], ['screams', '尖叫'], ['snarls', '低吼'], ['gurgles', '咕噜着说'],
+  ['trumpets', '高声喊道'], ['sneers', '冷笑着说'], ['asks', '问道'], ['whispers', '低语'], ['giggles', '咯咯笑着说'],
+])
+const monsterSpeech = new RegExp(`^(.+?) (${[...dialogueVerbs.keys()].join('|')})(?: (?:at |to )?(you))?[,.] "([^"]+)"$`)
 
 function effectTarget(raw: string): string {
   const clause = /^(.*?)(?:\s+(but does no damage|terribly))?$/.exec(raw)!
@@ -791,15 +823,10 @@ function translateOne(text: string): string | null {
     const coatings: Record<string, string> = { poison: '淬毒', curare: '箭毒', atropa: '颠茄', datura: '曼陀罗' }
     return `投掷：${coatings[thrown[2]]}飞镖 ×${thrown[1]}`
   }
-  const talk = /^(.+?) (shouts|roars|screams|snarls|gurgles|trumpets|sneers), "([^"]+)"$/.exec(line)
+  const talk = monsterSpeech.exec(line)
   if (talk) {
-    const copy = monsterDialogue.get(talk[3])
-    if (copy) return `${translateCapture(talk[1])}${dialogueVerbs.get(talk[2])}：“${copy}”`
-  }
-  const says = /^(.+?) says, "([^"]+)"$/.exec(line)
-  if (says) {
-    const copy = monsterDialogue.get(says[2])
-    if (copy) return `${translateCapture(says[1])}说道：“${copy}”`
+    const copy = monsterDialogue.get(talk[4])
+    if (copy) return `${translateCapture(talk[1])}${talk[3] ? '对你' : ''}${dialogueVerbs.get(talk[2])}：“${copy}”`
   }
   const begins = /^(.+?) begins (.+)\.$/.exec(line)
   if (begins) {
@@ -1447,6 +1474,16 @@ const SPELL_HEAD_ZH: Record<string, string> = {
   Type: '学派', Failure: '失败率', Level: '等级', Power: '威力', Damage: '伤害', Range: '射程', Noise: '噪音',
 }
 const MORE_WORDS: Array<[RegExp, string]> = [
+  [/\baccept\s*\((\d+) chosen\)/gi, '确认（已选 $1 项）'],
+  [/\bletters toggle\b/gi, '字母键切换'],
+  [/\bput on\b/gi, '戴上'],
+  [/\btake off\b/gi, '脱下'],
+  [/\bunequip\b/gi, '卸下'],
+  [/\bequip\b/gi, '装备'],
+  [/\bunwield\b/gi, '收起'],
+  [/\bwield\b/gi, '持握'],
+  [/\bwear\b/gi, '穿戴'],
+  [/\bremove\b/gi, '摘下'],
   [/\bChoose to examine item\b/gi, '选择要查看的物品'],
   [/\bchoose item\b/gi, '选择物品'],
   [/\bdescribe selected\b/gi, '查看所选项'],
@@ -1495,7 +1532,6 @@ const MORE_WORDS: Array<[RegExp, string]> = [
   [/\bbuy\b/gi, '购买'],
   [/\bsell\b/gi, '出售'],
   [/\btoggle\b/gi, '切换'],
-  [/\bletters toggle\b/gi, '字母切换'],
   [/\bsort\b/gi, '排序'],
   [/\bgold\b/gi, '金币'],
   [/\bitems\b/gi, '物品'],
@@ -1511,7 +1547,7 @@ export function tMore(text: string, tag?: string): string {
     const source = matches < 0 ? line : line.slice(0, matches)
     const query = matches < 0 ? '' : '匹配：' + line.slice(matches + 'Matches: '.length)
     return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\])/i).map((run, i) => {
-      if (i % 2) return run
+      if (i % 2) return run === '[top]' ? '[顶部]' : run === '[bot]' ? '[底部]' : run
       if (tag === 'actions') return run.replace(/\b(inventory|all spells|all abilities|focus mode|off|on)\b/g, word => QUIVER_HELP_ZH[word])
       return localizeMoreRun(run)
     }).join('') + query
