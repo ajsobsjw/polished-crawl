@@ -272,7 +272,7 @@ export function editTouchLayout(
 
   const sizing = touchLayoutSizing(() => arrangement, controlSpace)
   const initial = getSettings()
-  const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, value)))
+  const direction = h('select', null, ...SHORTCUT_DRAWER_DIRECTIONS.map(value => h('option', { value }, tr(value))))
   direction.value = initial.shortcutDrawerDirection
   const visibleCount = h('select', null, ...SHORTCUT_DRAWER_VISIBLE_COUNTS.map(value => h('option', { value: String(value) }, String(value))))
   visibleCount.value = String(initial.shortcutDrawerVisibleCount)
@@ -281,12 +281,12 @@ export function editTouchLayout(
     ['shortcutDrawerSpacing', 'Drawer button spacing', SHORTCUT_SPACING, ' px'],
     ['shortcutDrawerBackgroundOpacity', 'Button background opacity', SHORTCUT_BACKGROUND_OPACITY, '%'],
     ['shortcutDrawerContentOpacity', 'Icon and text opacity', SHORTCUT_CONTENT_OPACITY, '%'],
-  ] as const).map(([key, label, range, unit]) => ({ key, slider: layoutSlider(label, range, initial[key], unit) }))
-  const resetButton = (reset: () => void) => h('button', { type: 'button', class: 'layout-reset', onclick: reset }, 'Reset to defaults')
+  ] as const).map(([key, label, range, unit]) => ({ key, slider: layoutSlider(tr(label), range, initial[key], unit) }))
+  const resetButton = (reset: () => void) => h('button', { type: 'button', class: 'layout-reset', onclick: reset }, tr('Reset to defaults'))
   sizing.panel.append(resetButton(sizing.reset))
   const drawer = h('section', { class: 'layout-drawer-options', id: 'touch-layout-drawer', hidden: true },
-    h('label', null, 'Shortcut drawer direction', direction),
-    h('label', null, 'Visible shortcut buttons', visibleCount),
+    h('label', null, tr('Shortcut drawer direction'), direction),
+    h('label', null, tr('Visible shortcut buttons'), visibleCount),
     drawerSliders.map(({ slider }) => slider.element),
     resetButton(() => {
       direction.value = defaultSettings.shortcutDrawerDirection
@@ -369,7 +369,7 @@ export function editTouchLayout(
     tabs[next].tab.click()
   })
   dialog.append(
-    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Close'), onclick: close }, '×')),
+    h('header', null, tabList, h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Close layout editor'), onclick: close }, '×')),
     ...tabs.map(({ panel }) => panel),
   )
   refresh()

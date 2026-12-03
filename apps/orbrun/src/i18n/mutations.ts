@@ -97,6 +97,8 @@ export function isMutationMenu(title: string): boolean {
 }
 
 function translateShort(text: string): string {
+  if (text === 'Your third eye is open.') return '你的第三只眼已睁开。'
+  if (text === 'Your helmet, gloves and ring are melded.') return '你的头盔、手套和戒指已融入身体。'
   if (own(shortRows, text)) return shortRows[text]
   if (own(extraRows, text)) return extraRows[text]
   for (const [prefix, zh] of statPrefixes) {

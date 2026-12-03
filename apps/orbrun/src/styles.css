@@ -2227,6 +2227,10 @@ canvas.minimap { display: block; image-rendering: pixelated; }
  * uses its own dark backing so the dungeon shows between the controls.
  */
 .touchbar {
+  --mobile-left: 8px;
+  --mobile-right: 8px;
+  --mobile-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  --mobile-gap: 4px;
   left: 0;
   right: 0;
   bottom: 0;
@@ -2503,12 +2507,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   pointer-events: none;
 }
 .touchbar.context-controls {
-  --menu-button-width: min(
-    clamp(44px, (100% - 5 * var(--mobile-gap)) / 6, var(--tb-w)),
-    (100% - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
+  --control-cell: min(
+    var(--tb-h),
+    (var(--mobile-width, calc(100vw - 16px)) - (var(--menu-columns) - 1) * var(--mobile-gap)) / var(--menu-columns)
   );
-  grid-template-columns: repeat(var(--menu-columns), var(--menu-button-width));
-  grid-template-rows: repeat(var(--menu-rows), var(--tb-h));
+  grid-template-columns: repeat(var(--menu-columns), var(--control-cell));
+  grid-template-rows: repeat(var(--menu-rows), var(--control-cell));
 }
 .touchbar.context-controls > .tb {
   min-width: 0;
@@ -2517,11 +2521,12 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   justify-content: start;
 }
 .touchbar:is(.split, .menu-compass) {
-  --compass-rows: repeat(3, var(--mobile-row-height, var(--tb-h)));
+  --control-cell: var(--mobile-row-height, min(var(--tb-h), (100vw - 40px) / 7));
+  --compass-rows: repeat(3, var(--control-cell));
   grid-template-rows: var(--compass-rows);
-  --dpad-columns: repeat(3, calc((var(--mobile-dpad) - 2 * var(--mobile-gap)) / 3));
-  --bank-gap: calc(var(--mobile-separator) - 2 * var(--mobile-gap));
-  --command-columns: repeat(var(--action-columns, 3), minmax(0, 1fr));
+  --dpad-columns: repeat(3, var(--control-cell));
+  --bank-gap: minmax(0, 1fr);
+  --command-columns: repeat(var(--action-columns, 3), var(--control-cell));
   grid-template-columns: var(--dpad-columns) var(--bank-gap) var(--command-columns);
 }
 .touchbar:is(.split, .menu-compass).swapped {

@@ -1,6 +1,6 @@
 import { isPhone, viewportMetrics } from './grid/host'
 import { resolveLayout } from './grid/layout'
-import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchRowHeight, type TouchControlSpace } from './grid/mobile'
+import { MOBILE_GAP, mobileControlSpace, touchBankWidths, touchCellSize, type TouchControlSpace } from './grid/mobile'
 import { h } from './dom'
 import { shellText as tr } from './i18n/shell'
 import { defaultSettings, getSettings, type Settings } from './settings'
@@ -68,15 +68,18 @@ export function touchLayoutSizing(arrangement: () => Arrangement, controlSpace: 
     for (const draw of drawControls) draw()
     const space = controlSpace() ?? viewportSpace()
     const banks = touchBankWidths(space, draft.touchMovementWidth, draft.touchActionsWidth)
-    const gap = Math.max(0, space.availableWidth - banks.movement - banks.actions)
+    const cell = touchCellSize(space, banks, draft.touchControlHeight)
+    const movementWidth = 3 * cell + 2 * MOBILE_GAP
+    const actionsWidth = 4 * cell + 3 * MOBILE_GAP
+    const gap = Math.max(0, space.availableWidth - movementWidth - actionsWidth)
     const percentOfDeck = (pixels: number) => 100 * pixels / space.availableWidth
-    const widths = swap.checked ? [banks.actions, gap, banks.movement] : [banks.movement, gap, banks.actions]
+    const widths = swap.checked ? [actionsWidth, gap, movementWidth] : [movementWidth, gap, actionsWidth]
     diagram.classList.toggle('swapped', swap.checked)
     diagram.style.gridTemplateColumns = widths.map(width => percentOfDeck(width) + '%').join(' ')
     const movementPercent = Math.round(100 * banks.movement / (banks.movement + banks.actions))
     movementLabel.textContent = tr('Movement') + (space.portrait ? ` · ${movementPercent}%` : '')
     actionsLabel.textContent = tr('Actions') + (space.portrait ? ` · ${100 - movementPercent}%` : '')
-    diagram.style.setProperty('--size-row', percentOfDeck(touchRowHeight(space, draft.touchControlHeight)) + 'cqw')
+    diagram.style.setProperty('--size-row', percentOfDeck(cell) + 'cqw')
     diagram.style.setProperty('--size-gap', percentOfDeck(MOBILE_GAP) + 'cqw')
     actions.replaceChildren(...TILE_POSITIONS[arrangement()].map(({row, col, size}) =>
       h('i', { style: { gridArea: row + ' / ' + col + ' / span ' + size + ' / span ' + size } })))

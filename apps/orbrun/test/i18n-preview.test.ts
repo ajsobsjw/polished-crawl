@@ -14,6 +14,23 @@ import inventoryFixture from './fixtures/menus/menu-inventory-1.json'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes the reported Ice Thorns logs and fixed opening quote in live messages and history', async () => {
+    await setLang('zh')
+    const samples = [
+      ['<white>Thorns of ice sprout around the jackal.</white>', '<white>豺狼周围长出了冰棘。</white>'],
+      ['The ice thorns skewer the jackal.', '冰棘刺中了豺狼。'],
+      ['<darkgrey>The ice thorns skewer the jackal but do no damage.</darkgrey>', '<darkgrey>冰棘刺中了豺狼，但没有造成伤害。</darkgrey>'],
+      [`<yellow>"Hmm... If I were the Orb of Zot, I'd be down here."</yellow>`, '<yellow>“唔……如果我是佐特宝珠，我也会待在这下面。”</yellow>'],
+      [`<yellow>"If I were the Orb of Zot, I'd be a player quote."</yellow>`, `<yellow>"If I were the Orb of Zot, I'd be a player quote."</yellow>`],
+    ]
+    for (const [source, expected] of samples) {
+      expect(gameMessageText(source, 0)).toBe(expected)
+      expect(translateMessageHistory('_' + source)).toBe('_' + expected)
+    }
+    expect(menuLabel('<green>Your third eye is open.</green>', 'Innate Abilities, Weirdness & Mutations', '')).toBe('<green>你的第三只眼已睁开。</green>')
+    expect(menuLabel('<red>Your helmet, gloves and ring are melded.</red>', 'Innate Abilities, Weirdness & Mutations', '')).toBe('<red>你的头盔、手套和戒指已融入身体。</red>')
+  })
+
   it('translates newly added item and spell gameplay messages in colour-safe form', async () => {
     const keyPrompt = '(<w>?</w> for menu, <w>Esc</w> to cancel)'
     await setLang('zh')

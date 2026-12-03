@@ -329,16 +329,16 @@ export class Hud {
   private drawerKey = ''
   private drawerEditable = false
   private drawerToggle = h('button', {
-    type: 'button', class: 'shortcut-drawer-toggle', title: 'Shortcuts', 'aria-label': 'Shortcuts',
-    'aria-description': 'Drag to move the shortcut drawer.',
+    type: 'button', class: 'shortcut-drawer-toggle', title: shellText('Shortcuts'), 'aria-label': shellText('Shortcuts'),
+    'aria-description': shellText('Drag to move the shortcut drawer.'),
     'aria-expanded': 'true', 'aria-controls': 'canvas-shortcuts',
   })
   private drawerAdd = h('button', {
-    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': 'Add shortcut', 'aria-haspopup': 'dialog', disabled: true,
-  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Add'))
+    type: 'button', class: 'tb shortcut-drawer-add', 'aria-label': shellText('Add shortcut'), 'aria-haspopup': 'dialog', disabled: true,
+  }, h('span', { class: 'shortcut-plus', 'aria-hidden': 'true' }), h('span', { class: 'label' }, shellText('Add')))
   private drawerList = h('div', { class: 'shortcut-drawer-list' }, this.drawerAdd)
   private drawerPanel = h('div', {
-    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': 'Canvas shortcuts',
+    id: 'canvas-shortcuts', class: 'shortcut-drawer-panel', role: 'group', 'aria-label': shellText('Canvas shortcuts'),
   }, this.drawerList)
   private shortcutDrawer = h('div', { class: 'shortcut-drawer', hidden: true }, this.drawerToggle, this.drawerPanel)
   private drawerPosition = new ShortcutDrawerPosition(this.shortcutDrawer, this.drawerToggle,
@@ -566,7 +566,7 @@ export class Hud {
       preview(button, id, SLOT_CELLS[0], null)
       button.classList.add('drawer-shortcut')
       button.setAttribute('aria-label', slot + ': ' + SHORTCUTS.get(id)!.label)
-      if (editable) button.setAttribute('aria-description', 'Hold or press Shift+Enter to change or remove the action.')
+      if (editable) button.setAttribute('aria-description', shellText('Hold or press Shift+Enter to change or remove the action.'))
       else button.removeAttribute('aria-description')
     })
     if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
@@ -800,7 +800,7 @@ export class Hud {
       css.setProperty('--map-action-bottom', (mobile.portrait ? mobile.barTop - viewPx.top - viewPx.height + MOBILE_GAP : MOBILE_GAP) + 'px')
       css.setProperty('--map-action-right', Math.max(0, mobile.right - viewPx.left - viewPx.width + MOBILE_GAP) + 'px')
       css.setProperty('--mobile-row-height', mobile.rowHeight + 'px')
-      css.setProperty('--mobile-dpad', mobile.dpadWidth + 'px')
+      css.setProperty('--mobile-width', mobile.controlSpace.availableWidth + 'px')
       css.setProperty('--mobile-actions', mobile.actionWidth + 'px')
       css.setProperty('--mobile-separator', mobile.bankGap + 'px')
       css.setProperty('--mobile-right-bank', mobile.rightBankWidth + 'px')
@@ -1997,7 +1997,7 @@ export class Hud {
       const layout = touchMenuLayout(actions, columns, menuCompass, more)
       this.touchbar.style.setProperty('--menu-columns', String(columns))
       this.touchbar.style.setProperty('--menu-rows', String(layout.rows))
-      this.touchbar.style.setProperty('--menu-overflow-rows', 'var(--tb-h) '.repeat(Math.max(0, layout.rows - 3)))
+      this.touchbar.style.setProperty('--menu-overflow-rows', 'var(--control-cell) '.repeat(Math.max(0, layout.rows - 3)))
       const cellRows: readonly (readonly TouchCell[])[] = TOUCH_CELLS
       for (const { label, row, col, width, height } of layout.places) {
         const cells = label.span ? cellRows.find(cells => cells.includes(label.cell)) : undefined

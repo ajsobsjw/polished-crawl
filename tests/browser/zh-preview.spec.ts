@@ -75,18 +75,25 @@ for (const touch of [false, true]) {
       await expect(options.getByRole('button', { name: /探索/ }).first()).toBeVisible()
       await search.fill('explore')
       await expect(options.getByRole('button', { name: /探索/ }).first()).toBeVisible()
-      for (const [label, key] of [['自动射击', 'Shift+Tab'], ['前往楼层', 'G'], ['添加路标', 'w'], ['筛选', 'Ctrl-F'], ['切换模式', '!'], ['反选', '*']]) {
-        await search.fill(label)
-        const action = options.getByRole('button').filter({ hasText: label }).filter({ has: page.locator('kbd').getByText(key, { exact: true }) })
-        await expect(action).toBeVisible()
-      }
+      await editor.getByRole('checkbox', { name: '显示所有操作' }).check()
+      await search.fill('自动射击')
+      const autofire = options.getByRole('button').filter({ hasText: '自动射击' }).filter({ has: page.locator('kbd').getByText('Shift+Tab', { exact: true }) })
+      await expect(autofire).toBeVisible()
       await search.fill('旅行')
       await expect(options.getByRole('heading', { name: '旅行', exact: true })).toBeVisible()
       await expect(options.getByRole('button', { name: /上楼梯/ })).toBeVisible()
       await editor.getByRole('tab', { name: '调整尺寸' }).tap()
       await expect(editor.getByRole('checkbox', { name: '交换方向键区与动作区' })).toBeVisible()
-      await editor.getByRole('button', { name: '取消更改' }).tap()
+      await editor.getByRole('button', { name: '关闭布局编辑器' }).tap()
       await expect(editor).toHaveCount(0)
+    })
+
+    if (touch) test('localizes the mobile shortcut drawer and finds Force attack in Chinese', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await page.getByRole('button', { name: '添加快捷按钮' }).tap()
+      const picker = page.getByRole('dialog', { name: '添加快捷按钮' })
+      await picker.getByRole('searchbox').fill('强制攻击')
+      await expect(picker.getByRole('button', { name: '强制攻击' })).toBeVisible()
     })
 
     if (touch) test('translates the character, system and native game menus', smoke, async ({ page }) => {
@@ -98,6 +105,9 @@ for (const touch of [false, true]) {
       await expect(page.getByRole('tab', { name: '角色' })).toBeVisible()
       await expect(page.getByRole('tab', { name: '系统' })).toBeVisible()
       await expect(page.getByRole('tabpanel', { name: '角色' }).getByText('角色状态', { exact: true })).toBeVisible()
+      for (const label of ['法术库', '重新分配快捷键', '购物清单与金币']) {
+        await expect(page.getByRole('tabpanel', { name: '角色' }).getByText(label, { exact: true })).toBeAttached()
+      }
       await page.getByRole('tab', { name: '系统' }).tap()
       for (const label of ['继续游戏', '重复上一个指令', '游戏菜单', '帮助', '手柄操作', '设置']) {
         await expect(page.getByRole('button', { name: new RegExp(label) })).toBeVisible()

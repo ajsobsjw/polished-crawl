@@ -1224,6 +1224,14 @@ function splitSentences(text: string): string[] {
 /** One attempt, no cache: used for a whole line and for each of its sentences. */
 function translateOne(text: string): string | null {
   const line = text.trim()
+  if (line === `"Hmm... If I were the Orb of Zot, I'd be down here."` || line === `Hmm... If I were the Orb of Zot, I'd be down here.`) return '“唔……如果我是佐特宝珠，我也会待在这下面。”'
+  const iceThorns = /^(Thorns of ice sprout around|The ice thorns skewer) (.+?)( but do no damage)?([.!])$/.exec(line)
+  if (iceThorns) {
+    const target = translateCombatActor(iceThorns[2])
+    if (!target) return null
+    const effect = iceThorns[1] === 'Thorns of ice sprout around' ? `${target}周围长出了冰棘` : `冰棘刺中了${target}`
+    return effect + (iceThorns[3] ? '，但没有造成伤害' : '') + (iceThorns[4] === '!' ? '！' : '。')
+  }
   if (/^The air around you briefly surges with heat, but it (?:quickly )?dissipates\.$/.test(line)) {
     return `你周围的空气骤然一热，但热浪${line.includes('quickly') ? '很快' : ''}消散了。`
   }

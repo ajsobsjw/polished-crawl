@@ -80,6 +80,13 @@ export function touchRowHeight({ portrait, availableHeight }: TouchControlSpace,
   return Math.min(maxRowHeight, TOUCH_BUTTON_H * (scale || defaultScale))
 }
 
+/** The width settings allocate space; the height setting limits the side of each square. */
+export function touchCellSize(space: TouchControlSpace, banks: ReturnType<typeof touchBankWidths>, scale: number) {
+  return Math.max(1, Math.min(touchRowHeight(space, scale),
+    (banks.movement - 2 * MOBILE_GAP) / 3,
+    (banks.actions - 3 * MOBILE_GAP) / 4))
+}
+
 export function mobileControlSpace(layout: TouchLayout, width: number, height: number, insets: GridHost['insets']) {
   const portrait = portraitLayout(layout)
   const tablet = tabletLayout(layout)
@@ -109,20 +116,24 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const { width, height, insets, grid } = host
   const { controlSpace, left, right, top, bottom, dungeonRight, statLeft, statWidth } = mobileControlSpace(layout, width, height, insets)
   const { availableWidth: usableWidth, availableHeight: usableHeight } = controlSpace
-  const rowHeight = touchRowHeight(controlSpace, options.controlScale)
+  const banks = touchBankWidths(controlSpace, options.movementWidth, options.actionsWidth)
+  const rowHeight = touchCellSize(controlSpace, banks, options.controlScale)
   const barHeight = rowHeight * 3 + MOBILE_GAP * 2
   const barTop = touch ? bottom - barHeight : bottom
-  const banks = touchBankWidths(controlSpace, options.movementWidth, options.actionsWidth)
-  const leftBankWidth = options.swapControls ? banks.actions : banks.movement
-  const rightBankWidth = options.swapControls ? banks.movement : banks.actions
+  const movementWidth = 3 * rowHeight + 2 * MOBILE_GAP
+  const actionWidth = 4 * rowHeight + 3 * MOBILE_GAP
+  const leftBankWidth = options.swapControls ? actionWidth : movementWidth
+  const rightBankWidth = options.swapControls ? movementWidth : actionWidth
   const rightBankLeft = right - rightBankWidth
   const bankGap = usableWidth - leftBankWidth - rightBankWidth
   const editInGap = !options.hideEditTouchLayout && bankGap >= TOUCH_BUTTON_H + 2 * MOBILE_GAP
   const gapButton = TOUCH_BUTTON_H + MOBILE_GAP
   const drawerLeft = options.swapControls ? rightBankLeft - gapButton : left + leftBankWidth + MOBILE_GAP
   // In short landscapes the spell rail uses the top of the gap. The editor sits at its foot.
-  const gapLeft = left + leftBankWidth + GUTTER
-  const gapWidth = bankGap - 2 * GUTTER
+  // Keep the short-screen rail near the action bank and within the width budget
+  // used before fitting the square controls, so it does not become a full-width strip.
+  const gapWidth = Math.min(bankGap, usableWidth - banks.movement - banks.actions) - 2 * GUTTER
+  const gapLeft = rightBankLeft - GUTTER - gapWidth
   const gapSpellHeight = !portrait && barTop - top < 125 && gapWidth >= 2 * TOUCH_BUTTON_H + MOBILE_GAP
     ? barHeight - (editInGap ? TOUCH_BUTTON_H : 0) : 0
   // A large two-row bar can outgrow the short landscape space above the controls.
@@ -225,7 +236,7 @@ export function mobileDungeonLayout(host: GridHost, layout: TouchLayout, options
   const landscapeShortcuts = drawerInGap ? { left: drawerLeft, top: drawerTop, bottom } : null
   return {
     cells, portrait, portraitMapHeight, fitHeight, text, statsFont, statsRow, statsCols, messageCols, messageGutter, lines,
-    left, right, bottom, barTop, rowHeight, dpadWidth: banks.movement, actionWidth: banks.actions, rightBankLeft, rightBankWidth, bankGap, swapped: options.swapControls, controlSpace,
+    left, right, bottom, barTop, rowHeight, actionWidth, rightBankLeft, rightBankWidth, bankGap, swapped: options.swapControls, controlSpace,
     sidebarChatHeight, chatLauncher, actionPanel, controlsLeft, editInGap, dockLeft, dockInteract, landscapeShortcuts,
     interactBottom: dockInteract ? barTop - spellTop + MOBILE_GAP : portrait ? barTop - viewHeight + 6 : MOBILE_GAP,
     spellTop, spellLeft, spellWidth, spellHeightLimit,

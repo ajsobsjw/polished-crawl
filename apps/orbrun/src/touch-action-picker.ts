@@ -112,8 +112,8 @@ export function showTouchActionDialog(host: HTMLElement, dialog: HTMLDialogEleme
 
 export function editDrawerShortcut(host: HTMLElement, slot: number | null, current: string | null, quiveredArt: (id: string) => HTMLElement | null, save: (id: string | null) => void) {
   const title = slot === null ? 'Add shortcut' : 'Shortcut ' + (slot + 1)
-  const dialog = h('dialog', { class: 'touch-layout-editor drawer-shortcut-picker', 'aria-label': slot === null ? title : 'Configure ' + title.toLowerCase() })
-  const close = h('button', { type: 'button', class: 'layout-close', 'aria-label': 'Cancel changes', onclick: () => dialog.close() }, '×')
+  const dialog = h('dialog', { class: 'touch-layout-editor drawer-shortcut-picker', 'aria-label': tr(slot === null ? title : 'Configure ' + title.toLowerCase()) })
+  const close = h('button', { type: 'button', class: 'layout-close', 'aria-label': tr('Cancel changes'), onclick: () => dialog.close() }, '×')
   const picker = touchActionPicker(() => ({
     selected: current, pinned: current ? [current] : [], pinnedGroup: 'Current action',
     clearLabel: current ? 'Unmap shortcut' : undefined,
@@ -122,8 +122,8 @@ export function editDrawerShortcut(host: HTMLElement, slot: number | null, curre
     dialog.close()
   })
   dialog.append(
-    h('header', null, h('h2', null, title), close),
-    h('div', { class: 'layout-picker' }, current ? h('p', null, 'Hold the shortcut to change or remove its action.') : null, picker.row, picker.list),
+    h('header', null, h('h2', null, tr(title)), close),
+    h('div', { class: 'layout-picker' }, current ? h('p', null, tr('Hold the shortcut to change or remove its action.')) : null, picker.row, picker.list),
   )
   picker.refresh()
   showTouchActionDialog(host, dialog, close)

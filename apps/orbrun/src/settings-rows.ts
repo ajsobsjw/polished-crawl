@@ -136,11 +136,11 @@ const widthSteps = Array.from({ length: 101 }, (_, i) => i)
 const widthValue = (v: number) => v === 0 ? 'Auto' : v + '%'
 export const TOUCH_SIZE_ROWS = [
   interfaceRow('Touch controls', 'D-pad width', 'touchMovementWidth', widthSteps,
-    'Adjust the width of the directional pad. In portrait it shares the available space with the action grid.', widthValue),
+    'Set the space available to the directional pad. In portrait it shares that space with the action grid.', widthValue),
   interfaceRow('Touch controls', 'Action grid width', 'touchActionsWidth', widthSteps,
-    'Adjust the width of the shortcut grid. In landscape the two groups can grow independently.', widthValue),
+    'Set the space available to the action grid. Both groups use the same square button size.', widthValue),
   interfaceRow('Touch controls', 'Button height', 'touchControlHeight', [0, ...percentSteps(100, 200, 1)],
-    'Auto uses 140% on tall portrait screens and 100% elsewhere. Short viewports limit the button height to leave room for the dungeon.',
+    'Set the maximum size of square buttons. Auto uses up to 140% on tall portrait screens and 100% elsewhere. Buttons shrink to fit the available space.',
     v => v === 0 ? 'Auto' : percent(v)),
 ] as const
 
