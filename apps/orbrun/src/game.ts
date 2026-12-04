@@ -841,6 +841,7 @@ export class GameScreen {
       const { left, right, top, bottom } = this.grid.insets
       // The camera stays centered on the canvas. Fit within the smaller half on each axis.
       this.renderer.setOptions({
+        quietTemple: this.grid.phone,
         fitSpan,
         fitWidth: phone ? Math.max(1, px.width - 2 * (phone.portrait ? Math.max(left, right) : left)) : null,
         fitHeight: phone ? Math.max(1, Math.min(phone.fitHeight, px.height - 2 * Math.max(top, phone.portrait ? 0 : bottom))) : null,

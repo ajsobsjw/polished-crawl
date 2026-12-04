@@ -374,6 +374,40 @@ describe('picking and visibility', () => {
     expect(r.animating).toBe(false)
   })
 
+  it('sleeps on an idle floor with static temple features and static light animation', () => {
+    const { r } = renderer()
+    const altar = cell(0, 0, { featureTile: 3, stance: 'upright', feature: { type: 'altar', god: 'zin' }, life: { motion: 'altar' } })
+    const stairs = cell(1, 0, { life: { motion: 'down' } })
+    const scene = sceneOf(altar, stairs)
+    scene.levelKey = 'Temple:1'
+    scene.billboards = [{ kind: 'player', tile: 2, height: 1, x: 0, y: 0 }]
+    r.setOptions({ dynamicLighting: false, quietTemple: true })
+    r.setScene(scene, 0)
+    r.render(0)
+    expect(r.animating).toBe(false)
+    r.spell({ x: 1, y: 0, kind: 'cold' }, 1)
+    r.render(1.1)
+    expect(r.animating).toBe(true)
+    r.render(2)
+    expect(r.animating).toBe(false)
+    r.setOptions({ quietTemple: false })
+    r.render(3)
+    expect(r.animating).toBe(true)
+    r.destroy()
+  })
+
+  it('keeps visible creatures and liquids animated after quiet terrain stops waking frames', () => {
+    const { r } = renderer()
+    const water = cell(0, 0, { flags: { water: true, lava: false, excluded: false, travelTrail: false, newStair: false, cursor: false, outOfRange: false, magicMapped: false } })
+    const scene = sceneOf(water)
+    scene.billboards = [{ kind: 'monster', tile: 2, height: 1, x: 0, y: 0, life: { motion: 'breath' } }]
+    r.setOptions({ dynamicLighting: false, idleIntensity: 1, foliageSway: 0, liquidMotion: 1 })
+    r.setScene(scene, 0)
+    r.render(0)
+    expect(r.animating).toBe(true)
+    r.destroy()
+  })
+
   it.each([-1, 1])('places the dust closer to the moving foot in direction %i', direction => {
     const { r, ctx } = renderer()
     r.setOptions({ idleIntensity: 0, center: { x: 0, y: 0 }, movementEasing: 'linear', movementDuration: 0.14 })

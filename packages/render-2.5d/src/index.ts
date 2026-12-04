@@ -45,6 +45,8 @@ export interface Render25dOptions extends MovementAppearance {
   lightIntensity?: number
   /** Animate light flicker and sparks. Short-lived spell glows still fade. */
   lightAnimation?: boolean
+  /** Suppress ambient effects in the Temple while retaining interactive animation. */
+  quietTemple?: boolean
   /** Amplitude of player and monster idle poses, from 0 to 2. */
   idleIntensity?: number
   /** Amplitude of tree and plant idle sway, from 0 to 2. */
@@ -116,7 +118,7 @@ export class Render25d implements MapRenderer {
     tilt: 50, zoom: 1, fitWidth: null, fitHeight: null, fitSpan: null, animate: true, center: null, minibars: null, filterScaling: false,
     ...DEFAULT_MINIBAR_APPEARANCE,
     corridorCutaway: true,
-    dynamicLighting: true, lightIntensity: LIGHT_INTENSITY.default, lightAnimation: true,
+    dynamicLighting: true, lightIntensity: LIGHT_INTENSITY.default, lightAnimation: true, quietTemple: false,
     visibilityFade: false,
     visibilityFadeDuration: VISIBILITY_FADE_DURATION.default,
     meleeBumpStrength: 1.75, meleeBumpSnap: 0.7,
@@ -448,7 +450,11 @@ export class Render25d implements MapRenderer {
     standing.sort((a, b) => a.depth - b.depth || a.x - b.x)
     this.life.tick(now)
     const { dynamicLighting, lightIntensity } = this.opts
-    const animateLights = this.opts.animate && this.opts.lightAnimation
+    // A dense, peaceful Temple should not repaint a phone canvas at display
+    // refresh rate for ambient effects alone. Movement and combat use their
+    // own clock and continue to request frames normally.
+    const ambient = this.opts.animate && !(this.opts.quietTemple && /^Temple(?::|$)/.test(this.scene.levelKey ?? ''))
+    const animateLights = ambient && this.opts.lightAnimation
     const emitters = dynamicLighting ? this.life.emitters(now) : []
     if (dynamicLighting) {
       for (const shot of [...projectiles, ...overlays]) {
@@ -477,8 +483,9 @@ export class Render25d implements MapRenderer {
       const layers: Layer[] = []
       const material = liquidMaterial(cell)
       if (material) {
-        this.tiles.drawLiquidFloor(ctx, material, cell, rect, this.darkness(cell), time, this.dpr, this.opts.liquidMotion)
-        if (this.opts.liquidMotion > 0) this.active = true
+        const motion = ambient && cell.visibility === 'visible' ? this.opts.liquidMotion : 0
+        this.tiles.drawLiquidFloor(ctx, material, cell, rect, this.darkness(cell), time, this.dpr, motion)
+        if (motion > 0) this.active = true
       } else if (p.tilt === null && cell.occluder) {
         layers.push({ tile: cell.wallTile ?? cell.featureTile ?? cell.floorTile })
         layers.push(...(cell.wallOverlays ?? []).map(tile => ({ tile })))
@@ -601,13 +608,13 @@ export class Render25d implements MapRenderer {
         const { billboard, cell } = entry
         if (p.tilt !== null && cell.occluder && cell.visibility === 'visible' && billboard.kind === 'monster' && !billboard.scenery && !billboard.lying) {
           wallMonsters.push({ ...entry, billboard, elevation: wallHeight(this.scene, cell, p.tilt, p.corridorCutaway) })
-        } else this.actor(ctx, p, cell, billboard, time, entry)
+        } else this.actor(ctx, p, cell, billboard, time, entry, ambient)
       }
       else if (entry.cell.occluder) this.wall(ctx, p, entry.cell, wallSplats.get(cellKey(entry.cell.x, entry.cell.y)))
-      else this.actor(ctx, p, entry.cell, { x: entry.cell.x, y: entry.cell.y, tile: entry.cell.featureTile!, height: 1, kind: 'doll', scenery: true, life: entry.cell.life }, time)
+      else this.actor(ctx, p, entry.cell, { x: entry.cell.x, y: entry.cell.y, tile: entry.cell.featureTile!, height: 1, kind: 'doll', scenery: true, life: entry.cell.life }, time, entry, ambient)
     }
     // Keep confirmed monsters on their wall caps above the surrounding wall geometry.
-    for (const entry of wallMonsters) this.actor(ctx, p, entry.cell, entry.billboard, time, entry)
+    for (const entry of wallMonsters) this.actor(ctx, p, entry.cell, entry.billboard, time, entry, ambient)
 
     if (dynamicLighting) {
       // Stairs and crystals can have decorative motes without casting light.
@@ -731,7 +738,7 @@ export class Render25d implements MapRenderer {
     return nativePlacement && !subpixel ? { x: this.snap(left), y: this.snap(top), size } : { x: left, y: top, size }
   }
 
-  private actor(ctx: Context2d, p: Projection, cell: SceneCell, b: Billboard, time: number, position: { x: number; y: number; moving?: boolean; contactBlend?: number; fade?: number; retiring?: boolean; elevation?: number } = b) {
+  private actor(ctx: Context2d, p: Projection, cell: SceneCell, b: Billboard, time: number, position: { x: number; y: number; moving?: boolean; contactBlend?: number; fade?: number; retiring?: boolean; elevation?: number }, ambient: boolean) {
     const s = p.scale, visible = cell.visibility === 'visible'
     if (b.kind === 'projectile') {
       if (!visible) return
@@ -751,7 +758,7 @@ export class Render25d implements MapRenderer {
     const life = b.life ?? { motion: cloud ? 'cloud' : creature ? 'breath' : undefined }
     const foliage = life.motion === 'plant' || life.motion === 'grass'
     const idleIntensity = foliage ? this.opts.foliageSway : creature ? this.opts.idleIntensity : 1
-    const animatedPose = idleIntensity > 0 && !b.lying && !life.held && this.opts.animate && visible && life.motion !== 'still'
+    const animatedPose = idleIntensity > 0 && !b.lying && !life.held && ambient && visible && life.motion !== 'still'
       && (!!life.motion || !!life.flying || !!life.weary || !!life.fleeing || !!life.wading)
     const animation = this.movement.animation(b, time)
     const pose = livingPose({ ...life, rate: 1 }, animation.x, animation.y, animation.time,
@@ -831,7 +838,10 @@ export class Render25d implements MapRenderer {
       ctx.moveTo(q.x, q.y - s * 0.28); ctx.lineTo(q.x, q.y - s * 0.16)
       ctx.stroke(); ctx.restore()
     }
-    if (this.opts.animate && visible && b.kind === 'doll' && cell.feature?.type === 'fountain' && !/dry/.test(cell.feature.kind)) this.fountain(ctx, p, cell, time)
+    if (ambient && visible && b.kind === 'doll' && cell.feature?.type === 'fountain' && !/dry/.test(cell.feature.kind)) {
+      this.fountain(ctx, p, cell, time)
+      this.active = true
+    }
     if (p.tilt !== null && !cloud && !b.lying) this.hits.push({ key: cellKey(cell.x, cell.y), left: x + size * 0.12, right: x + size * 0.88, top: y, bottom: q.y })
     // Badges and bars stay upright and do not breathe, so tiny text never shimmers.
     if (b.statusIcons?.length) {
@@ -895,7 +905,6 @@ export class Render25d implements MapRenderer {
   }
 
   private fountain(ctx: Context2d, p: Projection, cell: SceneCell, time: number) {
-    this.active = true
     const q = this.spriteFoot(p, cell.x, cell.y), s = p.scale
     const phase = cell.x * 1.31 + cell.y * 2.17
     ctx.save()
