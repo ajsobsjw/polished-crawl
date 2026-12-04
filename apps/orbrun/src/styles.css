@@ -4965,6 +4965,23 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   filter: brightness(0.4) saturate(0.6);
 }
 
+/* Keep phone overlays legible without blurring the animated dungeon behind them. */
+.game.touch-dungeon .overlay-stack::before {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color var(--ui-panel) ease;
+}
+.game.touch-dungeon .overlay-stack.dim::before,
+.game.touch-dungeon .overlay-stack:has(> .popup.sysmenu)::before {
+  background: rgba(3, 2, 6, 0.72);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.game.touch-dungeon .overlay-stack > .popup {
+  transition: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
 /*
  * The pause menu and the settings are drawn as the game draws its own
  * menus (the `.popup.menu` look of a server menu): a title line, a letter

@@ -54,6 +54,9 @@ const OFFLINE_ENTRY_NOTICE_MS = 30_000
 const SPELL_LOOK_STILL_MS = 500
 /** how long after the last thing that wanted a frame the loop keeps the display's rate before it parks (`awake`) */
 const ACTIVE_MS = 500
+/** On phones, pace purely ambient dungeon animations (~20 Hz) for a brief window, then park when idle or behind an overlay. */
+const PHONE_AMBIENT_STEP_MS = 50
+const PHONE_AMBIENT_PARK_MS = 2500
 
 /** Expire unechoed map cursor steps after one second. */
 const MAP_CURSOR_WINDOW_MS = 1000
@@ -181,6 +184,8 @@ export class GameScreen {
   private lastBody = 0
   /** when something last wanted a frame, for the run-on before the loop parks (ACTIVE_MS) */
   private lastActive = 0
+  /** when a phone ambient-only dungeon frame last rendered */
+  private lastAmbientRender = 0
   /** the settings as last read; cleared by `applySettings`, so a frame reads storage at most once */
   private settingsCache: Settings | null = null
   /** the context as last derived, and the key of what it was derived from */
@@ -268,7 +273,22 @@ export class GameScreen {
   private moveSwipe: { id: number; x: number; y: number } | null = null
   private messageTap: { id: number; drag: PointerDrag } | null = null
   private lastCursor: SceneCursor | null = null
-  private lastOptKey = ''
+  private rcStyleOptions?: GameState['options']
+  private flatOptions?: {
+    renderer: Render2d; presentation: GamePresentation; width?: number; height?: number; foot: number
+    cell: unknown; viewportScale: unknown; mapScale: unknown; displayMode: unknown; filterScaling: boolean; glyphFont: string
+  }
+  private minibarOptions?: {
+    renderer: Render2d | Render25d; hp: number; hpMax: number; mp: number; mpMax: number
+    showHp: boolean; showMp: boolean; filterScaling: boolean
+  }
+  private rendererCenter?: { renderer: MapRenderer; x?: number; y?: number }
+  private logInputPlaced = false
+  private cueBillboards?: Scene['billboards']
+  private cuePlayer?: Scene['billboards'][number]
+  private moreCueX?: number
+  private moreCueY?: number
+  private levelUpPlacement?: { view: NonNullable<GameScreen['viewPx']>; x: number; y: number; dpr: number }
   private drag: Drag | null = null
   private pinch: Pinch | null = null
   /** Lets go of a drag with no click behind it: the window lost focus, or the button was released out of sight. */
@@ -815,7 +835,7 @@ export class GameScreen {
         px.height += dt
       }
     }
-    // Size the backing store and the displayed canvas from the same device-pixel edges.
+    // Align the displayed canvas to physical pixels without changing its CSS-space geometry.
     const dpr = window.devicePixelRatio || 1
     const root = this.root.getBoundingClientRect()
     const x = root.left + px.left, y = root.top + px.top
@@ -847,7 +867,10 @@ export class GameScreen {
         fitHeight: phone ? Math.max(1, Math.min(phone.fitHeight, px.height - 2 * Math.max(top, phone.portrait ? 0 : bottom))) : null,
       })
     }
-    this.renderer.resize(px.width, px.height, dpr)
+    // The animated dungeon repaints far more often than the flat map. On high-density
+    // phones, limit just its backing store to reduce the pixels drawn each frame.
+    const renderDpr = this.grid.phone && this.renderer instanceof Render25d ? Math.min(dpr, 2) : dpr
+    this.renderer.resize(px.width, px.height, renderDpr)
     // what rides the view's edges keeps clear of the panes
     const free = map ?? cells.clear
     const desktopMenuTop = this.grid.px(free).top
@@ -945,7 +968,8 @@ export class GameScreen {
     this.attachPointer(c)
     this.renderer = this.makeRenderer()
     this.renderer.setCursor(this.lastCursor)
-    this.lastOptKey = ''
+    this.flatOptions = undefined
+    this.minibarOptions = undefined
     this.relayout(true)
     this.needsRender = true
     old.renderer.destroy()
@@ -974,6 +998,7 @@ export class GameScreen {
   }
 
   private onResize() {
+    this.overlays.invalidatePaging()
     this.wake()
     // the grid host watches the root too; a window resize is the sure signal on browsers without a ResizeObserver
     this.grid.fit()
@@ -1007,7 +1032,8 @@ export class GameScreen {
       // nothing to do and nothing moving: no frames until something happens (`wake`) or the safety tick
       cancelFrame(this.raf)
       this.raf = 0
-      this.idleTimer = window.setTimeout(this.idleTick, IDLE_TICK_MS)
+      const wait = this.phoneAmbientPaced(now) ? Math.max(16, PHONE_AMBIENT_STEP_MS - (now - this.lastAmbientRender)) : IDLE_TICK_MS
+      this.idleTimer = window.setTimeout(this.idleTick, wait)
       perf?.resume()
       return
     }
@@ -1019,7 +1045,12 @@ export class GameScreen {
       this.drawnRev = { map: rev.map, player: rev.player, ui: rev.ui }
       this.needsRender = true
     }
-    if (this.renderer.animating) this.needsRender = true
+    if (this.renderer.animating) {
+      if (!this.grid.phone || !this.ambientOnlyRenderer()) this._needsRender = true
+      else if (this.phoneAmbientPaced(now) && now - this.lastAmbientRender >= PHONE_AMBIENT_STEP_MS) {
+        this._needsRender = true
+      }
+    }
     const st = this.session.state
     // overlays first: the popup's parsed actions and the focus cursor feed the context and the action bar
     // the device first: the overlays decide what to bring up with a server prompt by who spoke last
@@ -1095,12 +1126,21 @@ export class GameScreen {
     const inset = this.hud.touchbarInset
     const overlayStyle = this.overlays.root.style
     const right = inset.right + 'px', bottom = inset.bottom + 'px'
-    if (overlayStyle.getPropertyValue('--touch-right') !== right) overlayStyle.setProperty('--touch-right', right)
-    if (overlayStyle.getPropertyValue('--touch-bottom') !== bottom) overlayStyle.setProperty('--touch-bottom', bottom)
+    const rightChanged = overlayStyle.getPropertyValue('--touch-right') !== right
+    const bottomChanged = overlayStyle.getPropertyValue('--touch-bottom') !== bottom
+    if (rightChanged || bottomChanged) {
+      if (rightChanged) overlayStyle.setProperty('--touch-right', right)
+      if (bottomChanged) overlayStyle.setProperty('--touch-bottom', bottom)
+      this.overlays.invalidatePaging()
+    }
     // a line typed in the log (bindings.ts typedInLog) stands on the phone's keyboard, and what Chrome lays over its top
-    const field = typedInLog(st.textInput) ? this.overlays.activeInput() : null
-    this.hud.liftLog(field && document.activeElement === field ? keyboardCover(this.root) : 0)
-    this.overlays.placeLogInput(() => this.hud.logRect())
+    const logInput = typedInLog(st.textInput)
+    if (logInput || this.logInputPlaced) {
+      const field = logInput ? this.overlays.activeInput() : null
+      this.hud.liftLog(field && document.activeElement === field ? keyboardCover(this.root) : 0)
+      this.overlays.placeLogInput(() => logInput ? this.hud.logRect() : null)
+      this.logInputPlaced = logInput
+    }
     this.root.classList.toggle('spectating', this.session.watching)
     this.systemMenu.hidden = !this.canOpenSystemMenu()
     const menuArt = this.session.watching ? null : this.session.gamedata
@@ -1124,16 +1164,13 @@ export class GameScreen {
     let rendered = false
     if (this.needsRender) {
       this.needsRender = false
-      // dungeon_renderer.js set_view_center: the 2D view sits on the server's view
-      // centre (`vgrdc`), the player in normal play and the map cursor while the
-      // level map is open, so the map scrolls under the cursor as WebTiles' does.
-      if (this.renderer instanceof Render2d) this.renderer.setOptions({ center: st.map.viewCenter })
       this.syncRendererScene(this.session.scene, now / 1000)
       if (!this.mapShown) {
         const weapon = st.player.inv[st.player.weapon_index]?.name
         presentCombat(this.renderer, this.session.scene, combat, spells, weapon, now, settings.meleeBumpSpeed, true)
       }
       this.renderer.render(now / 1000)
+      this.lastAmbientRender = now
       if (this.hud.minimapShown && this.renderer instanceof Render25d) {
         this.hud.setMinimapWindow(this.renderer.viewportBounds())
       }
@@ -1158,24 +1195,48 @@ export class GameScreen {
     const more = showMoreCue && !celebrating && visible && this.ctx.mode === 'more' && !closed && this.loading.root.style.display === 'none'
     let cueVisible = false
     if (view && visible && (more || celebrating)) {
-      const player = scene.billboards.find(b => b.kind === 'player')
-      const centre = this.renderer.project?.(scene.player.x, scene.player.y)
-      const right = this.renderer.project?.(scene.player.x + 1, scene.player.y)
-      // Upright sprites stand at y + 0.3 and are one projected tile tall.
-      const foot = this.renderer.project?.(scene.player.x, scene.player.y + 0.3)
-      const actor = player ? this.renderer.projectBillboard?.(player) ?? centre : centre
-      if (actor && centre && right && foot) {
-        const head = actor.y + foot.y - centre.y - Math.abs(right.x - centre.x)
-        const cue = more && player && (this.renderer instanceof Render25d ? this.renderer.playerSpriteAnchor : { x: actor.x, y: head })
-        if (cue && cue.x >= 0 && cue.x <= view.width && cue.y >= 0 && cue.y <= view.height) {
-          cueVisible = true
-          this.moreCue.style.left = `${view.left + cue.x}px`
-          this.moreCue.style.top = `${view.top + cue.y}px`
+      if (scene.billboards !== this.cueBillboards) {
+        this.cueBillboards = scene.billboards
+        this.cuePlayer = scene.billboards.find(b => b.kind === 'player')
+      }
+      const player = this.cuePlayer
+      let cue: { x: number; y: number } | null = null
+      if (more && this.renderer instanceof Render25d) {
+        // The drawn sprite includes camera easing and animation even on an unchanged scene.
+        if (player) cue = this.renderer.playerSpriteAnchor
+      } else {
+        const centre = this.renderer.project?.(scene.player.x, scene.player.y)
+        const right = this.renderer.project?.(scene.player.x + 1, scene.player.y)
+        // Upright sprites stand at y + 0.3 and are one projected tile tall.
+        const foot = this.renderer.project?.(scene.player.x, scene.player.y + 0.3)
+        const actor = player ? this.renderer.projectBillboard?.(player) ?? centre : centre
+        if (actor && centre && right && foot) {
+          const head = actor.y + foot.y - centre.y - Math.abs(right.x - centre.x)
+          if (more && player) cue = { x: actor.x, y: head }
+          if (celebrating) {
+            const x = actor.x, y = head - 6, dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1))
+            const last = this.levelUpPlacement
+            if (last?.view !== view || last.x !== x || last.y !== y || last.dpr !== dpr) {
+              this.levelUpPlacement = { view, x, y, dpr }
+              this.levelUp.place(view, { x, y })
+            }
+          }
         }
-        if (celebrating) this.levelUp.place(view, { x: actor.x, y: head - 6 })
+      }
+      if (cue && cue.x >= 0 && cue.x <= view.width && cue.y >= 0 && cue.y <= view.height) {
+        cueVisible = true
+        const x = view.left + cue.x, y = view.top + cue.y
+        if (x !== this.moreCueX) {
+          this.moreCueX = x
+          this.moreCue.style.left = `${x}px`
+        }
+        if (y !== this.moreCueY) {
+          this.moreCueY = y
+          this.moreCue.style.top = `${y}px`
+        }
       }
     }
-    this.moreCue.toggleAttribute('hidden', !cueVisible)
+    if (this.moreCue.hidden === cueVisible) this.moreCue.hidden = !cueVisible
     this.levelUp.render(now, visible)
   }
 
@@ -1208,7 +1269,15 @@ export class GameScreen {
   /** Deliver the view centre with the scene, including receipt-time observations before drawing. */
   private syncRendererScene(scene: Scene, now?: number, renderer = this.renderer) {
     if (!renderer) return
-    if (renderer instanceof Render25d) renderer.setOptions({ center: this.session.state.map.viewCenter })
+    if (renderer instanceof Render25d || renderer instanceof Render2d) {
+      const center = this.session.state.map.viewCenter
+      const last = this.rendererCenter
+      // `vgrdc` follows the player in the dungeon and the cursor on the level map.
+      if (last?.renderer !== renderer || last.x !== center?.x || last.y !== center?.y) {
+        renderer.setOptions({ center })
+        this.rendererCenter = { renderer, x: center?.x, y: center?.y }
+      }
+    }
     renderer.setScene(this.nearDeath.scene(scene), now)
   }
 
@@ -1233,7 +1302,11 @@ export class GameScreen {
   /** A reply may arrive after the last paint but before the next input poll.
    * Resolve that input against confirmed state now, without waiting for RAF. */
   private prepareInput() {
-    if (!this.inputContextDirty) return
+    if (!this.inputContextDirty) {
+      // Layout can change between paint and input without a server message.
+      if (this.ctx) this.ctx.pageable = this.overlays.pageable(this.ctx)
+      return
+    }
     this.session.flushScene()
     this.updateContext()
   }
@@ -1280,12 +1353,28 @@ export class GameScreen {
    * however many of them there are. So the loop holds the display's rate for
    * ACTIVE_MS past the last thing that wanted a frame, and only then parks.
    */
+  private overlayCoversWorld(): boolean {
+    const st = this.session.state
+    return !!(this.overlays.hasClientOverlay || st.menus.length || st.ui.length || st.dialog || st.uiState === UiState.CRT)
+  }
+
+  private ambientOnlyRenderer(): boolean {
+    return this.renderer instanceof Render25d && this.renderer.animatingAmbientOnly
+  }
+
+  private phoneAmbientPaced(now: number): boolean {
+    return this.grid.phone && this.ambientOnlyRenderer()
+      && !this.overlayCoversWorld()
+      && now - this.lastActive < PHONE_AMBIENT_PARK_MS
+  }
+
   private awake(now: number): boolean {
     if (this.busy()) {
       this.lastActive = now
       return true
     }
     if (now - this.lastActive < ACTIVE_MS) return true
+    if (this.phoneAmbientPaced(now) && now - this.lastAmbientRender >= PHONE_AMBIENT_STEP_MS) return true
     // the safety tick woke the loop: a frame's body, and then sleep again
     return now - this.lastBody >= IDLE_TICK_MS
   }
@@ -1293,7 +1382,8 @@ export class GameScreen {
   /** Something wants this frame: a message, an input, an easing, an animation, a hold. */
   private busy(): boolean {
     if (this.dirty || this._needsRender) return true
-    if (this.renderer.animating || this.nearDeath.active || this.levelUp.active) return true
+    const animating = this.renderer.animating && !(this.grid.phone && this.ambientOnlyRenderer())
+    if (animating || this.nearDeath.active || this.levelUp.active) return true
     return this.pressTimes.size > 0 || this.padHints.waiting || this.touchHints.waiting
   }
 
@@ -1303,81 +1393,91 @@ export class GameScreen {
    * level-map pane hiding, fonts. Cheap to call every frame; only acts on change.
    */
   private applyServerOptions() {
-    const st = this.session.state
-    const o = st.options
-    const p = st.player
-    const mapView = this.mapShown
-    const key = JSON.stringify([
-      this.presentation,
-      // the cell size is fitted to the view (`cellPixels`), so its size belongs to the key (`relayout` ran first in the frame)
-      this.viewPx?.width,
-      this.viewPx?.height,
-      this.mapFoot,
-      o.tile_cell_pixels,
-      o.tile_viewport_scale,
-      o.tile_map_scale,
-      o.tile_display_mode,
-      o.tile_filter_scaling,
-      o.tile_show_minihealthbar,
-      o.tile_show_minimagicbar,
-      p.hp,
-      p.hp_max,
-      p.mp,
-      p.mp_max,
-      o.tile_level_map_hide_messages,
-      o.tile_level_map_hide_sidebar,
-      o.glyph_mode_font,
-      o.tile_font_msg_family,
-      o.tile_font_msg_size,
-      o.tile_font_stat_family,
-      o.tile_font_stat_size,
-      o.tile_font_crt_family,
-      o.tile_font_crt_size,
-      o.tile_font_lbl_family,
-      o.tile_font_lbl_size,
-      o.custom_text_colours,
-    ])
-    if (key === this.lastOptKey) return
-    this.lastOptKey = key
-    // (the level map's pane hiding is the grid's: `relayout` and `levelMapSplit`)
+    const { options, player } = this.session.state
+    this.applyRcStyles(options)
+    this.applyFlatOptions(options)
+    this.applyMinibars(options, player)
+  }
+
+  private applyRcStyles(o: GameState['options']) {
+    const last = this.rcStyleOptions
+    const { tile_font_msg_family, tile_font_msg_size, tile_font_stat_family, tile_font_stat_size,
+      tile_font_crt_family, tile_font_crt_size, tile_font_lbl_family, tile_font_lbl_size,
+      custom_text_colours, glyph_mode_font } = o
+    if (last && last.tile_font_msg_family === tile_font_msg_family && last.tile_font_msg_size === tile_font_msg_size
+      && last.tile_font_stat_family === tile_font_stat_family && last.tile_font_stat_size === tile_font_stat_size
+      && last.tile_font_crt_family === tile_font_crt_family && last.tile_font_crt_size === tile_font_crt_size
+      && last.tile_font_lbl_family === tile_font_lbl_family && last.tile_font_lbl_size === tile_font_lbl_size
+      && last.custom_text_colours === custom_text_colours && last.glyph_mode_font === glyph_mode_font) return
+    this.rcStyleOptions = { tile_font_msg_family, tile_font_msg_size, tile_font_stat_family, tile_font_stat_size,
+      tile_font_crt_family, tile_font_crt_size, tile_font_lbl_family, tile_font_lbl_size, custom_text_colours, glyph_mode_font }
     // fonts: a family or size from the rc overrides the theme for text off the grid (CRT screens, labels);
     // WebTiles' default "monospace" maps to ours. The grid's own cells keep the one grid font (console-grid.md).
     const rs = document.documentElement.style
     const font = (fam: unknown, size: unknown, v: string) => {
-      if (typeof fam === 'string' && fam && fam !== 'monospace') rs.setProperty(`--font-${v}`, fam)
-      else rs.removeProperty(`--font-${v}`)
-      if (typeof size === 'number' && size > 0) rs.setProperty(`--font-${v}-size`, size + 'px')
-      else rs.removeProperty(`--font-${v}-size`)
-    }
-    font(o.tile_font_msg_family, o.tile_font_msg_size, 'msg')
-    font(o.tile_font_stat_family, o.tile_font_stat_size, 'stat')
-    font(o.tile_font_crt_family, o.tile_font_crt_size, 'crt')
-    font(o.tile_font_lbl_family, o.tile_font_lbl_size, 'lbl')
-    // game.js init_custom_text_colours: the rc may replace any of the 16 terminal colours
-    for (let i = 0; i < 16; i++) rs.removeProperty('--color-' + i)
-    if (Array.isArray(o.custom_text_colours)) {
-      for (const c of o.custom_text_colours as { index: number; r: number; g: number; b: number }[]) {
-        if (typeof c?.index === 'number') rs.setProperty('--color-' + c.index, `rgb(${c.r}, ${c.g}, ${c.b})`)
+      if (!last || fam !== last[`tile_font_${v}_family`]) {
+        if (typeof fam === 'string' && fam && fam !== 'monospace') rs.setProperty(`--font-${v}`, fam)
+        else rs.removeProperty(`--font-${v}`)
+      }
+      if (!last || size !== last[`tile_font_${v}_size`]) {
+        if (typeof size === 'number' && size > 0) rs.setProperty(`--font-${v}-size`, size + 'px')
+        else rs.removeProperty(`--font-${v}-size`)
       }
     }
-    // cell_renderer.js draw_minibars: the player's bars, when tile_show_minihealthbar / tile_show_minimagicbar allow
-    const minibars = { hp: p.hp, hpMax: p.hp_max, mp: p.mp, mpMax: p.mp_max, showHp: o.tile_show_minihealthbar !== false, showMp: o.tile_show_minimagicbar !== false }
-    if (this.renderer instanceof Render25d) this.renderer.setOptions({ minibars, filterScaling: o.tile_filter_scaling === true })
-    if (this.renderer instanceof Render2d) {
-      const num = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d)
-      const px = num(o.tile_cell_pixels, 32)
-      const scale = mapView ? num(o.tile_map_scale, 60) : num(o.tile_viewport_scale, 100)
-      const mode = o.tile_display_mode === 'glyphs' ? 'glyphs' : o.tile_display_mode === 'hybrid' ? 'hybrid' : 'tiles'
-      ;(this.renderer as Render2d).setOptions({
-        cellSize: this.cellPixels(Math.max(8, Math.round((px * scale) / 100)), mode),
-        mode,
-        living: !mapView,
-        foot: mapView ? this.mapFoot : 0,
-        filterScaling: o.tile_filter_scaling === true,
-        glyphFont: rcFont(o.glyph_mode_font),
-        minibars,
-      })
+    font(tile_font_msg_family, tile_font_msg_size, 'msg')
+    font(tile_font_stat_family, tile_font_stat_size, 'stat')
+    font(tile_font_crt_family, tile_font_crt_size, 'crt')
+    font(tile_font_lbl_family, tile_font_lbl_size, 'lbl')
+    // game.js init_custom_text_colours: the rc may replace any of the 16 terminal colours
+    if (!last || last.custom_text_colours !== custom_text_colours) {
+      const colours = new Map<number, string>()
+      if (Array.isArray(custom_text_colours)) {
+        for (const c of custom_text_colours) {
+          if (typeof c?.index === 'number') colours.set(c.index, `rgb(${c.r}, ${c.g}, ${c.b})`)
+        }
+      }
+      for (let i = 0; i < 16; i++) if (!colours.has(i)) rs.removeProperty('--color-' + i)
+      for (const [i, colour] of colours) rs.setProperty('--color-' + i, colour)
     }
+    this.overlays.invalidatePaging()
+    this.needsRender = true
+  }
+
+  private applyFlatOptions(o: GameState['options']) {
+    const { renderer, presentation, viewPx } = this
+    if (!(renderer instanceof Render2d)) return
+    const width = viewPx?.width, height = viewPx?.height, foot = this.mapFoot
+    const { tile_cell_pixels: cell, tile_viewport_scale: viewportScale, tile_map_scale: mapScale, tile_display_mode: displayMode } = o
+    const filterScaling = o.tile_filter_scaling === true, glyphFont = rcFont(o.glyph_mode_font)
+    const last = this.flatOptions
+    if (last?.renderer === renderer && last.presentation === presentation && last.width === width && last.height === height
+      && last.foot === foot && last.cell === cell && last.viewportScale === viewportScale && last.mapScale === mapScale
+      && last.displayMode === displayMode && last.filterScaling === filterScaling && last.glyphFont === glyphFont) return
+    this.flatOptions = { renderer, presentation, width, height, foot, cell, viewportScale, mapScale, displayMode, filterScaling, glyphFont }
+    const mapView = this.mapShown
+    const num = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d)
+    const scale = mapView ? num(mapScale, 60) : num(viewportScale, 100)
+    const mode = displayMode === 'glyphs' ? 'glyphs' : displayMode === 'hybrid' ? 'hybrid' : 'tiles'
+    renderer.setOptions({
+      cellSize: this.cellPixels(Math.max(8, Math.round((num(cell, 32) * scale) / 100)), mode),
+      mode, living: !mapView, foot: mapView ? foot : 0, filterScaling, glyphFont,
+    })
+    this.needsRender = true
+  }
+
+  private applyMinibars(o: GameState['options'], p: GameState['player']) {
+    const renderer = this.renderer
+    if (!(renderer instanceof Render25d || renderer instanceof Render2d)) return
+    const { hp, hp_max: hpMax, mp, mp_max: mpMax } = p
+    const showHp = o.tile_show_minihealthbar !== false, showMp = o.tile_show_minimagicbar !== false
+    const filterScaling = renderer instanceof Render25d && o.tile_filter_scaling === true
+    const last = this.minibarOptions
+    if (last?.renderer === renderer && last.hp === hp && last.hpMax === hpMax && last.mp === mp && last.mpMax === mpMax
+      && last.showHp === showHp && last.showMp === showMp && last.filterScaling === filterScaling) return
+    this.minibarOptions = { renderer, hp, hpMax, mp, mpMax, showHp, showMp, filterScaling }
+    const minibars = { hp, hpMax, mp, mpMax, showHp, showMp }
+    if (renderer instanceof Render25d) renderer.setOptions({ minibars, filterScaling })
+    else renderer.setOptions({ minibars })
     this.needsRender = true
   }
 

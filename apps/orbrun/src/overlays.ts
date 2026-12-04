@@ -848,6 +848,9 @@ export class Overlays {
    */
   private pointerLive = true
   private pointerAt = { x: -1, y: -1 }
+  private menuOverflow?: boolean
+  private popupOverflow?: boolean
+  private pagingBarRoom = ''
 
   /** the tab strip leaning under a swipe that has not lifted yet (tab-lean.ts); game.ts leans it for a swipe beside the menu too */
   readonly tabLean: TabLean
@@ -931,13 +934,34 @@ export class Overlays {
    * list (the skills screen, the new-game grid) longer than a page of it.
    */
   pageable(ctx: Context): boolean {
-    const over = (el: HTMLElement | null | undefined) => !!el && el.scrollHeight > el.clientHeight + 1
-    if (ctx.mode === 'menu' && ctx.menu?.menu.type !== 'crt') return over(this.menuBody()?.body)
+    if (ctx.mode === 'menu' || ctx.mode === 'popup' || ctx.mode === 'ended') {
+      // HUD.placeBar can resize the popup without changing the stack box.
+      const room = this.root.style.getPropertyValue('--bar-room')
+      if (room !== this.pagingBarRoom) {
+        this.pagingBarRoom = room
+        this.invalidatePaging()
+      }
+    }
+    if (ctx.mode === 'menu' && ctx.menu?.menu.type !== 'crt') {
+      if (this.menuOverflow === undefined) {
+        const body = this.menuEl?.querySelector('.body')
+        this.menuOverflow = !!body && body.scrollHeight > body.clientHeight + 1
+      }
+      return this.menuOverflow
+    }
     if (ctx.mode === 'popup' || ctx.mode === 'ended') {
-      if (over(this.popupScrollBody())) return true
+      if (this.popupOverflow === undefined) {
+        const body = this.popupScrollBody()
+        this.popupOverflow = !!body && body.scrollHeight > body.clientHeight + 1
+      }
+      if (this.popupOverflow) return true
     }
     const rows = this.nav.options.pageRows
     return !!rows && this.nav.count > rows
+  }
+
+  invalidatePaging() {
+    this.menuOverflow = this.popupOverflow = undefined
   }
 
   /** Actions the top popup offers, in pad order (A, X, Y, LT, RT). */
@@ -956,6 +980,7 @@ export class Overlays {
   update(state: GameState, suppressedPopup?: Popup) {
     this.state = state
     if (state.rev.ui === this.lastUiRev && suppressedPopup === this.lastSuppressedPopup) return
+    this.invalidatePaging()
     this.lastUiRev = state.rev.ui
     this.lastSuppressedPopup = suppressedPopup
     const popups = suppressedPopup ? state.ui.filter(p => p !== suppressedPopup) : state.ui
@@ -1520,6 +1545,7 @@ export class Overlays {
   }
 
   private updateMore(body: HTMLElement, more: HTMLElement, menu: MenuState) {
+    if (menu === this.menuTop) this.menuOverflow = undefined
     const overflow = body.scrollHeight > body.clientHeight + 1
     let shown = overflow ? menu.more : menu.alt_more
     const end = body.scrollHeight - body.clientHeight
@@ -1591,7 +1617,10 @@ export class Overlays {
   }
 
   setMenuFootersHidden(hidden: boolean) {
-    this.root.classList.toggle('hide-menu-footers', hidden)
+    if (this.root.classList.contains('hide-menu-footers') !== hidden) {
+      this.root.classList.toggle('hide-menu-footers', hidden)
+      this.invalidatePaging()
+    }
     if (hidden && this.menuFooterIndex >= 0) this.setFooterIndex(-1)
   }
 
@@ -2762,6 +2791,7 @@ export class Overlays {
 
   /** The overlay stack resized: where the skills screen's layout no longer fits its room, the next update builds it again. */
   private refitCrt() {
+    this.invalidatePaging()
     const f = this.crtFitted
     if (!f?.el.isConnected) return
     if (this.crtLayout(f.tag, f.lines)?.key !== f.key) this.lastUiRev = -1
@@ -2809,6 +2839,7 @@ export class Overlays {
    * `--more--` has no card at all (bindings.ts MORE).
    */
   updatePrompt(mode: Mode, prompt: ParsedPrompt | undefined, device: InputDevice = 'pad') {
+    if (mode !== 'prompt' && mode !== 'yesno' && !this.promptEl) return
     let screen = ''
     let chips: { label: string; hotkey: string; colour?: number; send: () => void; cancel?: boolean }[] = []
     let text = ''
@@ -3049,6 +3080,7 @@ export class Overlays {
       const atEnd = maxScroll > 0 && body.scrollTop >= maxScroll - 1
       const topLine = body.scrollTop / this.lineHeightOf(body)
       body.style.fontSize = size
+      this.invalidatePaging()
       if (atEnd) body.scrollTop = body.scrollHeight - body.clientHeight
       else this.scrollToLine(body, topLine)
     }
@@ -3627,6 +3659,7 @@ export class Overlays {
     const was = this.device
     this.device = device
     if (this.root.classList.contains(cls) && was === device) return
+    this.invalidatePaging()
     this.root.classList.remove('device-pad', 'device-keyboard')
     this.root.classList.add(cls)
     // a finger reads the touch bar, not the keyboard's hint line (styles.css .device-touch)

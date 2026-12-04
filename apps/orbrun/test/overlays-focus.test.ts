@@ -86,6 +86,35 @@ beforeEach(() => {
   document.body.innerHTML = ''
 })
 
+it('measures paging on the first frame and again when the popup or its available space changes', () => {
+  const { ov, st, host, frame } = setup()
+  const measure = (height: number) => {
+    let reads = 0
+    const body = host.querySelector('.popup .body')!
+    Object.defineProperties(body, {
+      scrollHeight: { get: () => (++reads, 150) },
+      clientHeight: { get: () => height },
+    })
+    return () => reads
+  }
+  reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'A robe', body: 'A robe.' })
+  // Install layout measurements before the first paging query (happy-dom does not lay out popups).
+  ov.update(st)
+  const reads = measure(100)
+  expect(frame().pageable).toBe(true)
+  const first = reads()
+  expect(frame().pageable).toBe(true)
+  expect(reads()).toBe(first)
+  ov.root.style.setProperty('--bar-room', '40px')
+  expect(frame().pageable).toBe(true)
+  expect(reads()).toBeGreaterThan(first)
+  reduce(st, { msg: 'ui-pop' })
+  reduce(st, { msg: 'ui-push', type: 'describe-item', title: 'A dagger', body: 'A dagger.' })
+  ov.update(st)
+  measure(150)
+  expect(frame().pageable).toBe(false)
+})
+
 describe('describe popup', () => {
   it('starts on the first verb; up reaches the spells, down comes back; A sends the lit one, down at the edge scrolls', () => {
     const { ov, st, sent, frame } = setup()

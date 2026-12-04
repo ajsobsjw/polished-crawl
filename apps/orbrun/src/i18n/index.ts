@@ -43,6 +43,7 @@ let lang: Lang = (() => {
 })()
 let matcher: Matcher | null = null
 let loading: Promise<void> | null = null
+let translationRevision = 0
 const cache = new Map<string, string | null>()
 const CACHE_MAX = 4000
 
@@ -52,6 +53,11 @@ export function getLang(): Lang {
 
 export function isZh(): boolean {
   return lang === 'zh'
+}
+
+/** Changes whenever language- or dictionary-dependent translations may change. */
+export function getTranslationRevision(): number {
+  return translationRevision
 }
 
 /** Load the dictionary (only when Chinese is on). Safe to call repeatedly. */
@@ -83,6 +89,7 @@ export function loadDict(): Promise<void> {
       // an unsuitable literal rendering in the message log.
       merged.set('You already know that spell!', '你已经掌握那个法术了！')
       matcher = compileDict(merged)
+      translationRevision++
     })
   }
   return loading
@@ -91,13 +98,12 @@ export function loadDict(): Promise<void> {
 export async function initI18n(): Promise<void> {
   if (lang === 'zh') {
     try {
-      await loadDict()
-      const { loadDescript } = await import('./describe')
-      await loadDescript()
+      await Promise.all([loadDict(), import('./describe').then(({ loadDescript }) => loadDescript())])
     } catch (error) {
       // A stale bundle or missing dictionary must not prevent offline play.
       console.warn('Could not load Chinese localization; using English.', error)
       lang = 'en'
+      translationRevision++
     }
   }
   if (typeof document !== 'undefined') {
@@ -109,13 +115,11 @@ export async function initI18n(): Promise<void> {
 export async function setLang(next: Lang): Promise<void> {
   if (next === lang) return
   if (next === 'zh') {
-    await loadDict()
-    // The describe dictionary is lazy-loaded in main.ts; a switch from English
-    // must load it too, or prose stays English until reload.
-    const { loadDescript } = await import('./describe')
-    await loadDescript()
+    // A switch from English must load the prose dictionary too.
+    await Promise.all([loadDict(), import('./describe').then(({ loadDescript }) => loadDescript())])
   }
   lang = next
+  translationRevision++
   try { localStorage.setItem(LANG_KEY, next) } catch { /* storage unavailable */ }
   if (typeof document !== 'undefined') {
     document.documentElement.lang = next === 'zh' ? 'zh-CN' : 'en'
@@ -1201,6 +1205,8 @@ let proseLookup: ((text: string) => string | null) | null = null
 
 export function setProseLookup(fn: (text: string) => string | null): void {
   proseLookup = fn
+  cache.clear()
+  translationRevision++
 }
 
 function splitSentences(text: string): string[] {
@@ -2221,4 +2227,5 @@ export function __resetForTests(): void {
   loading = null
   cache.clear()
   lang = 'en'
+  translationRevision++
 }

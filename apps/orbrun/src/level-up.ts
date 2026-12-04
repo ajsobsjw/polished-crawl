@@ -87,8 +87,9 @@ export class LevelUp {
       this.clear()
       return
     }
-    this.root.hidden = !celebration.animate || !visible
-    if (this.root.hidden) return
+    const hidden = !celebration.animate || !visible
+    if (this.root.hidden !== hidden) this.root.hidden = hidden
+    if (hidden) return
     const tick = Math.floor(Math.max(0, age) / 33)
     const frame = `${this.announced}:${tick}`
     if (frame === this.frame) return

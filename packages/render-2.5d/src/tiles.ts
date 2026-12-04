@@ -5,6 +5,14 @@ import { MEMORY_DARKNESS } from './visibility.js'
 export type Context2d = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Raster = HTMLCanvasElement | OffscreenCanvas
 
+function cacheKey(layers: Layer[], shade: number, cachedMemory: boolean, flat: boolean,
+  flash: { r: number; g: number; b: number; a: number } | undefined, rasterScale: number,
+  planeSize?: { width: number; height: number }) {
+  let key = `${shade}|${+cachedMemory}|${+flat}|${rasterScale}|${planeSize ? `${planeSize.width},${planeSize.height}` : '-'}`
+  for (const layer of layers) key += `|${layer.tile},${layer.ox ?? ''},${layer.oy ?? ''},${layer.ymax ?? ''},${layer.at ?? ''}`
+  return key + (flash ? `|${flash.r},${flash.g},${flash.b},${flash.a}` : '|-')
+}
+
 function createRaster(width: number, height: number): Raster {
   return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height)
     : Object.assign(document.createElement('canvas'), { width, height })
@@ -155,7 +163,7 @@ export class TileCache {
     const cachedMemory = darkness === MEMORY_DARKNESS
     const fading = darkness !== 0 && !cachedMemory
     const cachedFlash = fading ? undefined : flash
-    const key = JSON.stringify([layers, shade, cachedMemory, flat, cachedFlash, rasterScale, planeSize])
+    const key = cacheKey(layers, shade, cachedMemory, flat, cachedFlash, rasterScale, planeSize)
     let surface = this.entries.get(key)
     if (!surface) {
       if (planeSize) {
@@ -174,7 +182,7 @@ export class TileCache {
     if (fading) {
       // Shade a reusable scratch surface, preserving sprite alpha and flash
       // ordering without quantized cache entries for every animation frame.
-      const fadeKey = JSON.stringify([key, darkness, flash])
+      const fadeKey = `${key}|${darkness}|${flash ? `${flash.r},${flash.g},${flash.b},${flash.a}` : '-'}`
       const cached = this.frameFades.get(fadeKey)
       if (cached) return cached
       // Keep rasters immutable after submission. Pool by size so mixed padded

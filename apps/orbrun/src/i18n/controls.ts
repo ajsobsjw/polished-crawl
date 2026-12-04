@@ -1,4 +1,4 @@
-import { actionName, floorObject, isZh, t } from './index'
+import { actionName, floorObject, getTranslationRevision, isZh, t } from './index'
 import { quiverVerbs, visibleItemName } from './game-display'
 import { shellText } from './shell'
 
@@ -36,7 +36,7 @@ const captions: Record<string, string> = {
   'return to skill selection': '返回技能选择', auto: '自动', manual: '手动', mode: '模式', all: '全部', useful: '有用',
   training: '训练', cost: '消耗', targets: '目标', progress: '进度', points: '点数', 'new level': '新等级',
   base: '基础', modified: '修正', memorise: '记忆', hide: '隐藏', show: '显示',
-  random: '随机', recommended: '推荐', resume: '继续游戏', 'repeat previous command': '重复上个指令', send: '发送',
+  random: '随机', recommended: '推荐', resume: '继续游戏', 'repeat previous command': '重复上一个指令', send: '发送',
   'character status': '角色状态', 'resistances / equipment': '抗性与装备', 'memorise spell': '记忆法术', 'spell list': '法术列表',
   religion: '信仰', mutations: '变异', 'shout / order allies': '大喊或指挥盟友', 'message history': '消息记录',
   'adjust inventory letters': '调整物品快捷键', 'known items / autopickup': '已知物品与自动拾取',
@@ -44,30 +44,55 @@ const captions: Record<string, string> = {
   'save and exit': '保存并退出', 'game menu': '游戏菜单', chat: '聊天', 'stop watching': '停止观战', 'leave game': '离开游戏',
 }
 
+const QUIVER_LABEL = /^([^:]+):\s*(.+)$/
+const QUIVER_ACTION = /^(Cast|Continue|Abil)$/
+const CONTROL_SEPARATOR = /(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\]|\|)/i
+const AIM_LABEL = /^(Fire at|Attack|Examine|Hit|Reach|Aim at) (.+)$/i
+const AIM_PREFIX: Record<string, string> = {
+  'fire at': '射击', attack: '攻击', examine: '查看', hit: '击打', reach: '远击', 'aim at': '瞄准',
+}
+const CONTROL_CACHE_MAX = 512
+const controlCache = new Map<string, string>()
+let cachedRevision = -1
+
 export function controlText(source: string): string {
+  const revision = getTranslationRevision()
+  if (cachedRevision !== revision) {
+    controlCache.clear()
+    cachedRevision = revision
+  }
   if (!isZh()) return source
+  const hit = controlCache.get(source)
+  if (hit !== undefined) return hit
+  const translated = translateControl(source)
+  if (controlCache.size === CONTROL_CACHE_MAX) controlCache.clear()
+  controlCache.set(source, translated)
+  return translated
+}
+
+function translateControl(source: string): string {
   const caption = source.toLowerCase()
   if (Object.hasOwn(captions, caption)) return captions[caption]
   // Command names and menu categories are not all part of the game's prose
   // dictionary. Translate the complete printed action while preserving its key.
   const label = shellText(source)
   if (label !== source) return label
-  const ready = /^([^:]+):\s*(.+)$/.exec(source)
+  const ready = QUIVER_LABEL.exec(source)
   if (ready && Object.hasOwn(quiverVerbs, ready[1])) {
     const verb = ready[1] as keyof typeof quiverVerbs
-    const name = /^(Cast|Continue|Abil)$/.test(verb) ? actionName(ready[2]) : visibleItemName(ready[2])
+    const name = QUIVER_ACTION.test(verb) ? actionName(ready[2]) : visibleItemName(ready[2])
     return `${quiverVerbs[verb]}：${name}`
   }
   // Work on words only; both WebTiles colours and the original key glyphs stay in place.
-  return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\]|\|)/i).map((run, i) => {
+  return source.split(CONTROL_SEPARATOR).map((run, i) => {
     if (i % 2 || !run.trim()) return run
     const word = run.trim()
     const key = word.toLowerCase()
     let shown = Object.hasOwn(captions, key) ? captions[key] : shellText(word)
     if (shown === word) {
-      const aim = /^(Fire at|Attack|Examine|Hit|Reach|Aim at) (.+)$/i.exec(word)
+      const aim = AIM_LABEL.exec(word)
       if (aim) {
-        const prefix = { 'fire at': '射击', attack: '攻击', examine: '查看', hit: '击打', reach: '远击', 'aim at': '瞄准' }[aim[1].toLowerCase()]
+        const prefix = AIM_PREFIX[aim[1].toLowerCase()]
         const target = aim[2] === 'here' ? '此处' : localizedCaption(aim[2])
         shown = `${prefix}：${target}`
       } else {

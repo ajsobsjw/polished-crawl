@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang, tItem, tMore, tTitle } from '../src/i18n'
+import { controlText } from '../src/i18n/controls'
 import { choiceLabel, describeDisplay, displayProse, menuLabel, menuTitle, newgameTitle } from '../src/i18n/game-display'
 import { consoleHtml } from '../src/console-text'
 import { audioStatusText, gameChoice, offlineState, shellText } from '../src/i18n/shell'
@@ -14,6 +15,19 @@ import inventoryFixture from './fixtures/menus/menu-inventory-1.json'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('refreshes cached dynamic control labels across live language switches', async () => {
+    const source = '<white>Attack jackal</white> [Tab]'
+    expect(controlText(source)).toBe(source)
+    await setLang('zh')
+    const translated = controlText(source)
+    expect(translated).toMatch(/^<white>攻击.*豺狼<\/white> \[Tab\]$/)
+    expect(controlText(source)).toBe(translated)
+    await setLang('en')
+    expect(controlText(source)).toBe(source)
+    await setLang('zh')
+    expect(controlText(source)).toBe(translated)
+  })
+
   it('localizes prayer, divine unlocks and wrath in both live messages and history', async () => {
     await setLang('zh')
     for (const source of ['You kneel at the altar of Okawaru.', 'You can now go berserk at will.', 'Cheibriados strikes the hour, and time shudders.', 'Qazlal incites the elements against you!']) {

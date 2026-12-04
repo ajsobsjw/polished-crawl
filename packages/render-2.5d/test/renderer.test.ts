@@ -1239,3 +1239,78 @@ describe('atlas composition', () => {
     expect(drawImage).toHaveBeenLastCalledWith(image, 10, 20, 20, 24, 103, 200, 20, 24)
   })
 })
+
+describe('render performance invariants', () => {
+  it('skips canvas backing writes when resize produces identical pixel dimensions', () => {
+    const r = new Render25d()
+    let widthWrites = 0, heightWrites = 0
+    let w = 0, h = 0
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), fillRect: vi.fn(), setTransform: vi.fn(),
+    } as unknown as CanvasRenderingContext2D
+    const canvas = {
+      getContext: () => ctx,
+      get width() { return w },
+      set width(v: number) { w = v; widthWrites++ },
+      get height() { return h },
+      set height(v: number) { h = v; heightWrites++ },
+    } as unknown as HTMLCanvasElement
+    r.mount(canvas)
+    r.resize(400, 700, 2)
+    expect(widthWrites).toBe(1)
+    expect(heightWrites).toBe(1)
+    r.resize(400, 700, 2)
+    expect(widthWrites).toBe(1)
+    expect(heightWrites).toBe(1)
+    r.resize(401, 700, 2)
+    expect(widthWrites).toBe(2)
+    expect(heightWrites).toBe(1)
+  })
+
+  it('distinguishes ambient-only idle animation from transient movement and combat', () => {
+    const { r } = renderer()
+    const base = sceneOf(cell(0, 0), cell(1, 0))
+    base.billboards = [{ kind: 'player', x: 0, y: 0, tile: 2 }]
+    r.setScene(base, 0)
+    r.render(0)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(true)
+
+    const moved = sceneOf(cell(0, 0), cell(1, 0))
+    moved.revision = 2
+    moved.player = { x: 1, y: 0 }
+    moved.billboards = [{ kind: 'player', x: 1, y: 0, tile: 2 }]
+    r.setScene(moved, 1)
+    r.render(1.02)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(false)
+
+    // Once movement settles, it returns to ambient-only.
+    r.render(2)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(true)
+
+    // A combat impact switches back to transient animation.
+    r.impact(1, 0, 0.7, 2)
+    r.render(2.05)
+    expect(r.animating).toBe(true)
+    expect(r.animatingAmbientOnly).toBe(false)
+  })
+
+  it('does not keep animating for an off-screen water ripple', () => {
+    const { r } = renderer()
+    r.setOptions({ idleIntensity: 0, liquidMotion: 0, lightAnimation: false })
+    const farWater = cell(40, 40)
+    farWater.flags.water = true
+    const scene = sceneOf(cell(0, 0), farWater)
+    scene.billboards = [{ kind: 'monster', x: 40, y: 40, tile: 3, life: { motion: 'still' } }]
+    r.setScene(scene, 0)
+    r.render(0)
+    const stepped = sceneOf(cell(0, 0), farWater, cell(41, 40))
+    stepped.revision = 2
+    stepped.billboards = [{ kind: 'monster', x: 41, y: 40, tile: 3, life: { motion: 'still' } }]
+    r.setScene(stepped, 1)
+    r.render(1.1)
+    expect(r.animating).toBe(false)
+  })
+})

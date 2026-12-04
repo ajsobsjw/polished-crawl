@@ -1,21 +1,27 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const npm = process.env.npm_execpath
 if (!npm) throw new Error('Run through npm run deploy:zh-demo.')
-const commands = (args) => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' })
+const commands = (args, env) => execFileSync(process.execPath, args, {
+  cwd: root,
+  stdio: 'inherit',
+  env: env ? { ...process.env, ...env } : process.env,
+})
 const archive = resolve(process.argv[2] ?? process.env.ZH_DEMO_ENGINE_ARCHIVE ?? resolve(root, 'engine/dist'))
 for (const channel of ['stable', 'trunk']) {
   if (!existsSync(resolve(archive, channel, 'engine.json'))) throw new Error(`Missing ${channel} engine in ${archive}`)
 }
+const buildTemp = resolve(root, 'node_modules/.cache/esbuild')
+mkdirSync(buildTemp, { recursive: true })
 
 commands([npm, 'run', 'typecheck'])
 commands([npm, 'test', '--', ...['describe-popup', 'menu-columns', 'i18n-preview', 'i18n-catalogue', 'site', 'audio-worker', 'audio-pack']
   .map(name => `apps/orbrun/test/${name}.test.ts`)])
-commands([npm, 'run', 'build', '-w', 'apps/orbrun', '--', '--target', 'esnext', '--minify', 'false'])
+commands([npm, 'run', 'build', '-w', 'apps/orbrun'], { TMP: buildTemp, TEMP: buildTemp })
 commands(['tools/build/prepare-zh-demo-pages.mjs', archive])
 commands([npm, 'exec', '--offline', '--', 'wrangler', 'pages', 'deploy', 'apps/orbrun/dist',
   '--project-name', 'polished-crawl-zh-demo', '--branch', 'zh-demo', '--commit-dirty=true'])

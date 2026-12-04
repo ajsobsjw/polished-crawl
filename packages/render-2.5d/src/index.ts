@@ -82,6 +82,8 @@ export interface Render25dOptions extends MovementAppearance {
 
 interface Hit { key: CellKey; left: number; top: number; right: number; bottom: number }
 type Standing = { cell: SceneCell; billboard?: Billboard; burst?: SpellBurst; fade?: number; retiring?: boolean; death?: DeathParticle; depth: number; x: number; y: number; moving?: boolean; contactBlend?: number }
+const DAMAGE_RANK = ['uninjured', 'lightly_damaged', 'moderately_damaged', 'heavily_damaged', 'severely_damaged', 'almost_dead'] as const
+const contactShadows = new WeakMap<Context2d, CanvasGradient>()
 
 /**
  * A separate presentation of Scene, not a filter over another renderer.
@@ -111,9 +113,12 @@ export class Render25d implements MapRenderer {
   private dpr = 1
   private cells: SceneCell[] = []
   private standing: Standing[] = []
+  private hasStaticProjectile = false
   private playerAnchor: { x: number; y: number } | null = null
   private hits: Hit[] = []
   private active = false
+  private ambientActive = false
+  private transientActive = false
   private opts: Required<Render25dOptions> = {
     tilt: 50, zoom: 1, fitWidth: null, fitHeight: null, fitSpan: null, animate: true, center: null, minibars: null, filterScaling: false,
     ...DEFAULT_MINIBAR_APPEARANCE,
@@ -165,6 +170,7 @@ export class Render25d implements MapRenderer {
   }
 
   get animating() { return this.opts.animate && this.active }
+  get animatingAmbientOnly() { return this.opts.animate && this.ambientActive && !this.transientActive }
   get materialHitEffects() { return this.opts.animate }
 
   mount(target: HTMLCanvasElement | OffscreenCanvas) {
@@ -199,7 +205,9 @@ export class Render25d implements MapRenderer {
     this.deaths.observe(scene, this.opts.animate)
     // Never render effects or entities in unseen cells, even if a producer supplies them.
     this.cells = [...scene.cells.values()].filter(c => c.visibility !== 'unseen' && c.kind !== 'unknown')
+    this.cells.sort((a, b) => a.y - b.y || a.x - b.x)
     this.standing = []
+    this.hasStaticProjectile = false
     const cloudCells = new Set(scene.billboards.filter(b => b.kind === 'cloud').map(b => cellKey(b.x, b.y)))
     for (const cell of this.cells) {
       if (cell.occluder || this.upright(cell)) this.standing.push({ cell, x: cell.x, y: cell.y, depth: cell.y + (cell.occluder ? 0.5 : 0.25) })
@@ -208,6 +216,7 @@ export class Render25d implements MapRenderer {
     for (const billboard of scene.billboards) {
       const cell = scene.cells.get(cellKey(billboard.x, billboard.y))
       if (!cell || cell.visibility === 'unseen' || cell.kind === 'unknown') continue
+      if (billboard.kind === 'projectile') this.hasStaticProjectile = true
       this.standing.push({ cell, billboard, x: billboard.x, y: billboard.y, depth: billboard.y + 0.3 + (billboard.kind === 'cloud' ? 0.1 : 0) })
     }
     this.standing.sort((a, b) => a.depth - b.depth || a.cell.x - b.cell.x)
@@ -224,8 +233,9 @@ export class Render25d implements MapRenderer {
     this.dpr = dpr
     this.tiles.pixelRatio = dpr
     if (this.canvas) {
-      this.canvas.width = Math.round(this.width * this.dpr)
-      this.canvas.height = Math.round(this.height * this.dpr)
+      const nextW = Math.round(this.width * this.dpr), nextH = Math.round(this.height * this.dpr)
+      if (this.canvas.width !== nextW) this.canvas.width = nextW
+      if (this.canvas.height !== nextH) this.canvas.height = nextH
     }
   }
 
@@ -285,9 +295,38 @@ export class Render25d implements MapRenderer {
     return { x: pos.x + offset.x, y: pos.y + offset.y }
   }
 
+  private frameBounds(p: Projection) {
+    const sy = groundDepth(p.tilt)
+    const padX = (p.width / 2 + p.scale * 2) / p.scale
+    const padRight = (this.width - p.width / 2 + p.scale * 2) / p.scale
+    const padY = (p.height / 2 + p.scale * 2) / (p.scale * sy)
+    const padBottom = (this.height - p.height / 2 + p.scale * 2) / (p.scale * sy)
+    return { minX: p.x - padX, maxX: p.x + padRight, minY: p.y - padY, maxY: p.y + padBottom }
+  }
+
+  private inFrameBounds(bounds: { minX: number; maxX: number; minY: number; maxY: number }, cell: { x: number; y: number }) {
+    return cell.x > bounds.minX && cell.x < bounds.maxX && cell.y > bounds.minY && cell.y < bounds.maxY
+  }
+
+  private visibleCells(bounds: { minX: number; maxX: number; minY: number; maxY: number }) {
+    const cells = this.cells
+    let lo = 0, hi = cells.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (cells[mid].y <= bounds.minY) lo = mid + 1
+      else hi = mid
+    }
+    const out: SceneCell[] = []
+    for (let i = lo; i < cells.length; i++) {
+      const cell = cells[i]
+      if (cell.y >= bounds.maxY) break
+      if (cell.x > bounds.minX && cell.x < bounds.maxX) out.push(cell)
+    }
+    return out
+  }
+
   private inFrame(p: Projection, cell: { x: number; y: number }) {
-    const q = project(p, cell.x, cell.y)
-    return q.x > -p.scale * 2 && q.x < this.width + p.scale * 2 && q.y > -p.scale * 2 && q.y < this.height + p.scale * 2
+    return this.inFrameBounds(this.frameBounds(p), cell)
   }
 
   private light() {
@@ -325,19 +364,20 @@ export class Render25d implements MapRenderer {
   impact(x: number, y: number, strength: number, now: number, turn?: number) {
     if (!this.opts.animate || this.scene.cells.get(cellKey(x, y))?.visibility !== 'visible') return
     this.effects.spell(this.scene, { x, y, turn, kind: 'physical', intensity: strength < 0.45 ? 'light' : strength > 0.8 ? 'heavy' : 'solid' }, now, 'generic')
+    this.transientActive = true
     this.active = true
   }
 
   bump(attack: CombatBump, now: number) {
-    if (this.opts.animate && this.effects.bump(this.scene, attack, now)) this.active = true
+    if (this.opts.animate && this.effects.bump(this.scene, attack, now)) { this.transientActive = true; this.active = true }
   }
 
   hit(effect: HitEffect, now: number) {
-    if (this.opts.animate && this.effects.hit(this.scene, effect, now)) this.active = true
+    if (this.opts.animate && this.effects.hit(this.scene, effect, now)) { this.transientActive = true; this.active = true }
   }
 
   spell(effect: SpellEffect, now: number) {
-    if (this.opts.animate && this.effects.spell(this.scene, effect, now)) this.active = true
+    if (this.opts.animate && this.effects.spell(this.scene, effect, now)) { this.transientActive = true; this.active = true }
   }
 
   death(effect: DeathEffect, now: number, fade?: { actor: Billboard; from: number }) {
@@ -346,10 +386,11 @@ export class Render25d implements MapRenderer {
     if (fade && fade.from < now && this.scene.playerOnLevel && cell?.visibility === 'visible' && !cell.occluder) {
       this.deathFades.push({ ...fade, until: now })
       this.deathFades = this.deathFades.slice(-12)
+      this.transientActive = true
       this.active = true
     }
     this.effects.death(this.scene, effect, now)
-    if (this.deaths.spawn(this.scene, effect, now, this.opts.deathGore > 0)) this.active = true
+    if (this.deaths.spawn(this.scene, effect, now, this.opts.deathGore > 0)) { this.transientActive = true; this.active = true }
   }
 
   render(now = performance.now() / 1000) {
@@ -360,7 +401,9 @@ export class Render25d implements MapRenderer {
     this.playerAnchor = null
     this.tiles.beginFrame()
     const p = this.projection(), s = p.scale, sy = groundDepth(p.tilt)
-    this.active = this.movement.cameraMoving(now)
+    const bounds = this.frameBounds(p)
+    this.transientActive = this.movement.cameraMoving(now)
+    this.ambientActive = false
     if (this.opts.animate) for (const ripple of this.life.ripples) {
       if (ripple.kind === 'water' || this.claimedImpacts.has(ripple)) continue
       this.claimedImpacts.add(ripple)
@@ -368,20 +411,25 @@ export class Render25d implements MapRenderer {
         intensity: ripple.strength < 0.45 ? 'light' : ripple.strength > 0.8 ? 'heavy' : 'solid' }, ripple.born, 'generic')
     }
     this.effects.tick(this.scene, now)
-    if (this.effects.hits.active) this.active = true
+    if (this.effects.hits.active) this.transientActive = true
     const wallSplats: WallSplats = new Map()
     const deathParticles = this.opts.animate ? this.deaths.sample(this.scene, now, this.opts.deathGore,
       this.opts.deathSprayOutward, this.opts.combatVfxVariation, this.opts.deathSprayReach, this.opts.deathEffectDuration, wallSplats,
       this.opts.deathSizeScaling) : []
     // Sort and cull at the drawn position, retaining confirmed cells for semantics and picking.
-    const standing: Standing[] = this.standing.filter(entry => !this.opts.animate || entry.billboard?.kind !== 'projectile').map(entry => {
+    const overlays = this.opts.animate ? this.effects.spawns.overlays(this.scene, now) : []
+    const projectiles = this.opts.animate ? this.effects.projectiles(now) : []
+    const departures = this.opts.animate ? this.effects.spawns.departures(now) : []
+    const visibleBursts = this.opts.animate ? this.effects.visibleBursts(now) : []
+    const hasAirDeaths = deathParticles.some(d => !d.ground)
+    const dynamicStanding = this.opts.animate && (this.deathFades.length > 0 || departures.length > 0 || overlays.length > 0 || hasAirDeaths || projectiles.length > 0 || visibleBursts.length > 0)
+    const movingActors = this.opts.animate && (this.effects.bumps.length > 0 || this.standing.some(entry => entry.billboard && this.movement.moving(entry.billboard, now)))
+    const reuseStanding = !movingActors && !dynamicStanding && (!this.opts.animate || !this.hasStaticProjectile)
+    const standing: Standing[] = reuseStanding ? this.standing : this.standing.filter(entry => !this.opts.animate || entry.billboard?.kind !== 'projectile').map(entry => {
       if (!entry.billboard || entry.billboard.kind === 'cloud') return entry
       const pos = this.actorPosition(entry.billboard, now)
       return { ...entry, ...pos, depth: entry.depth + pos.y - entry.billboard.y, moving: this.movement.moving(entry.billboard, now) }
     })
-    const overlays = this.opts.animate ? this.effects.spawns.overlays(this.scene, now) : []
-    const projectiles = this.opts.animate ? this.effects.projectiles(now) : []
-    const departures = this.opts.animate ? this.effects.spawns.departures(now) : []
     if (this.opts.animate) {
       this.deathFades = this.deathFades.filter(({ actor, until }) => {
         const cell = this.scene.cells.get(cellKey(actor.x, actor.y))
@@ -392,7 +440,7 @@ export class Render25d implements MapRenderer {
         if (this.scene.billboards.some(b => (b.kind === 'monster' || b.kind === 'player') && b.x === x && b.y === y && !b.lying)) continue
         const fade = 0.8 * (until - Math.max(now, from)) / (until - from)
         standing.push({ cell: this.scene.cells.get(cellKey(x, y))!, billboard: actor, x, y, depth: y + 0.3, fade, retiring: true })
-        this.active = true
+        this.transientActive = true
       }
       for (const billboard of overlays) {
         const cell = this.scene.cells.get(cellKey(billboard.x, billboard.y))!
@@ -400,19 +448,19 @@ export class Render25d implements MapRenderer {
       }
       for (const fade of departures) {
         const cell = this.scene.cells.get(cellKey(fade.x, fade.y))!
-        if (!this.inFrame(p, fade) || cell.occluder) continue
+        if (!this.inFrameBounds(bounds, fade) || cell.occluder) continue
         const billboard = fade.billboard ?? (fade.terrain && this.upright(fade.terrain) ? {
           x: fade.x, y: fade.y, tile: fade.terrain.featureTile!, kind: 'doll' as const, height: 1, scenery: true,
         } : undefined)
         if (billboard) standing.push({ cell, billboard, x: fade.x, y: fade.y, depth: fade.y + (billboard.kind === 'cloud' ? 0.4 : 0.3), fade: fade.alpha, retiring: true })
       }
-      if (this.effects.spawns.effects.some(e => this.inFrame(p, e))) this.active = true
+      if (this.effects.spawns.effects.some(e => this.inFrameBounds(bounds, e))) this.transientActive = true
       for (const death of deathParticles) {
         if (death.ground) continue
         const cell = this.scene.cells.get(cellKey(Math.round(death.x), Math.round(death.y)))!
         standing.push({ cell, death, x: death.x, y: death.y, depth: death.y + 0.35 })
       }
-      if (this.deaths.active) this.active = true
+      if (this.deaths.active) this.transientActive = true
       for (const billboard of projectiles) {
         const actor = billboard.targetId && this.scene.billboards.find(b => combatActorId(b) === billboard.targetId)
         const target = actor ? this.actorPosition(actor, now) : billboard.destination
@@ -420,17 +468,17 @@ export class Render25d implements MapRenderer {
         const position = { x: billboard.x + (target.x - billboard.destination.x) * blend,
           y: billboard.y + (target.y - billboard.destination.y) * blend }
         const cell = this.scene.cells.get(cellKey(Math.round(position.x), Math.round(position.y)))
-        if (!cell || cell.visibility !== 'visible' || !this.inFrame(p, position)) continue
+        if (!cell || cell.visibility !== 'visible' || !this.inFrameBounds(bounds, position)) continue
         // Contact draws over the recipient, using the same upright footprint.
         standing.push({ cell, billboard, ...position, contactBlend: blend, depth: position.y + (blend ? 0.64 : 0.3) })
-        this.active = true
+        this.transientActive = true
       }
-      if (this.effects.bursts.some(b => now < b.born && this.inFrame(p, b))) this.active = true
-      for (const burst of this.effects.visibleBursts(now)) {
+      if (this.effects.bursts.some(b => now < b.born && this.inFrameBounds(bounds, b))) this.transientActive = true
+      for (const burst of visibleBursts) {
         const cell = this.scene.cells.get(cellKey(burst.x, burst.y))
         const actor = burst.actorId && this.scene.billboards.find(b => combatActorId(b) === burst.actorId)
         const position = actor ? this.actorPosition(actor, now) : burst
-        if (!cell || cell.occluder || !this.inFrame(p, position)) continue
+        if (!cell || cell.occluder || !this.inFrameBounds(bounds, position)) continue
         if (burst.spray) {
           for (const particle of sampleHitSpray(this.scene, burst, now, position, this.opts.hitGore,
             this.opts.hitSprayOutward, this.opts.combatVfxVariation, this.opts.hitSprayReach, wallSplats)) {
@@ -444,10 +492,10 @@ export class Render25d implements MapRenderer {
             }
           }
         } else standing.push({ cell, burst, x: position.x, y: position.y, depth: position.y + 0.65 })
-        this.active = true
+        this.transientActive = true
       }
     }
-    standing.sort((a, b) => a.depth - b.depth || a.x - b.x)
+    if (!reuseStanding) standing.sort((a, b) => a.depth - b.depth || a.x - b.x)
     this.life.tick(now)
     const { dynamicLighting, lightIntensity } = this.opts
     // A dense, peaceful Temple should not repaint a phone canvas at display
@@ -472,8 +520,8 @@ export class Render25d implements MapRenderer {
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.imageSmoothingEnabled = this.opts.filterScaling
-    const cells = this.cells.filter(c => this.inFrame(p, c))
-    if (this.opts.animate && cells.some(c => this.visibility.moving(c, now))) this.active = true
+    const cells = this.visibleCells(bounds)
+    if (this.opts.animate && cells.some(c => this.visibility.moving(c, now))) this.transientActive = true
 
     for (const cell of cells) {
       const rect = planeRect(p, cell.x, cell.y, 0, this.dpr)
@@ -485,7 +533,7 @@ export class Render25d implements MapRenderer {
       if (material) {
         const motion = ambient && cell.visibility === 'visible' ? this.opts.liquidMotion : 0
         this.tiles.drawLiquidFloor(ctx, material, cell, rect, this.darkness(cell), time, this.dpr, motion)
-        if (motion > 0) this.active = true
+         if (motion > 0) this.ambientActive = true
       } else if (p.tilt === null && cell.occluder) {
         layers.push({ tile: cell.wallTile ?? cell.featureTile ?? cell.floorTile })
         layers.push(...(cell.wallOverlays ?? []).map(tile => ({ tile })))
@@ -524,7 +572,7 @@ export class Render25d implements MapRenderer {
       }
     }
 
-    for (const fade of departures) if (fade.terrain && !this.upright(fade.terrain) && fade.terrain.featureTile !== undefined && this.inFrame(p, fade)) {
+    for (const fade of departures) if (fade.terrain && !this.upright(fade.terrain) && fade.terrain.featureTile !== undefined && this.inFrameBounds(bounds, fade)) {
       const cell = this.scene.cells.get(cellKey(fade.x, fade.y))!
       if (cell.occluder) continue
       ctx.save(); ctx.globalAlpha = fade.alpha
@@ -546,23 +594,27 @@ export class Render25d implements MapRenderer {
         this.surfaceLighting(cell)?.draw(ctx, rect)
       }
     }
-    if (this.lighting.active && (animateLights || emitters.some(source => source.transient))) this.active = true
+    if (this.lighting.active && animateLights) this.ambientActive = true
+    if (emitters.some(source => source.transient)) this.transientActive = true
     // Traces stay on the floor, underneath silhouettes, badges and targeting.
     if (this.opts.animate) for (const trace of this.effects.traces) {
-      if (!this.inFrame(p, trace.source)) continue
+      if (!this.inFrameBounds(bounds, trace.source)) continue
       const cell = this.scene.cells.get(cellKey(trace.source.x, trace.source.y))
       if (!cell || cell.occluder) continue
       const rect = planeRect(p, cell.x, cell.y, 0, this.dpr)
       ctx.save(); ctx.beginPath(); ctx.rect(rect.x, rect.y - s * 0.4, rect.width, rect.height + s * 0.4); ctx.clip()
       drawSpellTrace(ctx, p, trace, now, this.impactArt, this.dpr); ctx.restore()
-      this.active = true
+      this.transientActive = true
     }
-    for (const death of deathParticles) if (death.ground && this.inFrame(p, death)) this.deathArt.draw(ctx, p, this.scene, death, this.dpr)
+    for (const death of deathParticles) if (death.ground && this.inFrameBounds(bounds, death)) this.deathArt.draw(ctx, p, this.scene, death, this.dpr)
     drawWallShadows(ctx, p, this.scene, cells, this.dpr, cell => this.darkness(cell))
 
+    // Cull standing entries once for both contact shadows and upright drawing.
+    const visibleStanding: Standing[] = []
+    for (const entry of standing) if (this.inFrameBounds(bounds, entry)) visibleStanding.push(entry)
+
     // Shadows lie on the ground; no sprite's shadow is painted over another sprite.
-    for (const entry of standing) {
-      if (!this.inFrame(p, entry)) continue
+    for (const entry of visibleStanding) {
       if (p.tilt === null || entry.death || entry.burst || entry.retiring || entry.cell.occluder) continue
       const kind = entry.billboard?.kind
       if (kind === 'player' || kind === 'projectile' || kind === 'cloud') continue
@@ -574,21 +626,24 @@ export class Render25d implements MapRenderer {
       const lift = this.opts.animate && entry.cell.visibility === 'visible' && entry.billboard ? this.movement.pose(entry.billboard, now, this.opts).y : 0
       const contact = 1 - Math.min(0.25, lift * 1.5)
       ctx.globalAlpha *= contact
-      ctx.scale(contact, sy * 0.3 * contact)
       const radius = s * (kind === 'item' ? 0.3 : 0.43)
-      const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius)
-      shadow.addColorStop(0, 'rgba(0,0,0,0.28)')
-      shadow.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.scale(contact * radius, sy * 0.3 * contact * radius)
+      let shadow = contactShadows.get(ctx)
+      if (!shadow) {
+        shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+        shadow.addColorStop(0, 'rgba(0,0,0,0.28)')
+        shadow.addColorStop(1, 'rgba(0,0,0,0)')
+        contactShadows.set(ctx, shadow)
+      }
       ctx.fillStyle = shadow
-      ctx.fillRect(-radius, -radius, radius * 2, radius * 2)
+      ctx.fillRect(-1, -1, 2, 2)
       ctx.restore()
     }
 
-    if (this.opts.animate && this.opts.movement && this.movement.dust.draw(ctx, p, this.scene, now)) this.active = true
+    if (this.opts.animate && this.opts.movement && this.movement.dust.draw(ctx, p, this.scene, now)) this.transientActive = true
     const wallMonsters: (Standing & { billboard: Billboard; elevation: number })[] = []
-    for (const entry of standing) {
-      if (!this.inFrame(p, entry)) continue
-      if (entry.moving) this.active = true
+    for (const entry of visibleStanding) {
+      if (entry.moving) this.transientActive = true
       if (entry.death) {
         this.deathArt.draw(ctx, p, this.scene, entry.death, this.dpr)
       }
@@ -623,11 +678,11 @@ export class Render25d implements MapRenderer {
           emitters.push({ x: cell.x, y: cell.y, colour: [198, 222, 255], radius: 1, power: 0 })
         }
       }
-      this.emitterParticles(ctx, p, emitters, time, animateLights)
+      this.emitterParticles(ctx, p, emitters, time, animateLights, bounds)
     }
     if (this.opts.animate && this.opts.meleeBumpStrength > 0 && this.effects.bumps.some(b =>
-      this.inFrame(p, b.from) || this.inFrame(p, b.to))) this.active = true
-    this.impactRipples(ctx, p, time)
+      this.inFrameBounds(bounds, b.from) || this.inFrameBounds(bounds, b.to))) this.transientActive = true
+    this.impactRipples(ctx, p, time, bounds)
 
     this.dimOutOfRange(ctx, p, cells)
     // Travel, exclusion and targeting information must remain readable over depth/effects.
@@ -644,7 +699,7 @@ export class Render25d implements MapRenderer {
         if (tile === hiddenTrail) continue
         const isCursor = tile === cell.cursorTile
         if (isCursor && cell.flags.cursorKind === 'cursor3') continue
-        const cursorItem = isCursor && standing.find(entry => entry.cell === cell && entry.billboard?.kind === 'item' && !entry.billboard.lying)
+        const cursorItem = isCursor && visibleStanding.find(entry => entry.cell === cell && entry.billboard?.kind === 'item' && !entry.billboard.lying)
         if (cursorItem) {
           const item = this.spriteRect(p, cursorItem.x, cursorItem.y)
           drawTile(ctx, this.tiles.source, { tile }, item.x, item.y, item.size)
@@ -666,6 +721,7 @@ export class Render25d implements MapRenderer {
         if (this.cursor.tile !== undefined) drawTile(ctx, this.tiles.source, { tile: this.cursor.tile }, q.x, q.y - s * (1 - sy), s)
       }
     }
+    this.active = this.transientActive || this.ambientActive
   }
 
   private dimOutOfRange(ctx: Context2d, p: Projection, cells: SceneCell[]) {
@@ -677,16 +733,20 @@ export class Render25d implements MapRenderer {
     }
   }
 
-  private impactRipples(ctx: Context2d, p: Projection, time: number) {
+  private impactRipples(ctx: Context2d, p: Projection, time: number, bounds: { minX: number; maxX: number; minY: number; maxY: number }) {
     if (!this.opts.animate) return
     for (const ripple of this.life.ripples) {
       if (ripple.kind !== 'water') continue
       const age = (time - ripple.born) / 0.9
       if (age < 0 || age >= 1) continue
-      this.active = true
+      if (!this.inFrameBounds(bounds, ripple)) continue
+      this.transientActive = true
       const q = project(p, ripple.x, ripple.y)
+      const cx = Math.round(ripple.x), cy = Math.round(ripple.y)
       ctx.save(); ctx.beginPath()
-      for (const cell of this.cells) if (cell.visibility === 'visible' && !cell.occluder) {
+      for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) {
+        const cell = this.scene.cells.get(cellKey(x, y))
+        if (!cell || cell.visibility !== 'visible' || cell.occluder) continue
         const r = planeRect(p, cell.x, cell.y, 0, this.dpr); ctx.rect(r.x, r.y, r.width, r.height)
       }
       ctx.clip()
@@ -771,7 +831,7 @@ export class Render25d implements MapRenderer {
     const opacity = position.fade ?? (this.opts.animate && visible ? this.effects.spawns.entrance(b, time) : 1)
     // Wound flags drive a small guarded lean and uneven breathing. This also
     // works for bloodless creatures without painting red over identifying art.
-    const wound = ['uninjured', 'lightly_damaged', 'moderately_damaged', 'heavily_damaged', 'severely_damaged', 'almost_dead'].indexOf(b.damage ?? 'uninjured')
+    const wound = DAMAGE_RANK.indexOf((b.damage ?? 'uninjured') as typeof DAMAGE_RANK[number])
     if (creature && animatedPose && wound > 0) {
       const strain = wound / 5 * idleIntensity, phase = animation.x * 2.31 + animation.y * 1.73
       pose.angle -= strain * 0.035
@@ -780,7 +840,7 @@ export class Render25d implements MapRenderer {
       pose.sy += effort * strain * 0.012
       pose.x += Math.sin(time * 0.85 + phase) * strain * 0.007
     }
-    if (animatedPose) this.active = true
+    if (animatedPose) this.ambientActive = true
     const q = this.spriteFoot(p, position.x, position.y, position.elevation)
     // The atlas already encodes a rat's size relative to an ogre.
     // Preserve those authored proportions without scaling by billboard height.
@@ -840,7 +900,7 @@ export class Render25d implements MapRenderer {
     }
     if (ambient && visible && b.kind === 'doll' && cell.feature?.type === 'fountain' && !/dry/.test(cell.feature.kind)) {
       this.fountain(ctx, p, cell, time)
-      this.active = true
+      this.ambientActive = true
     }
     if (p.tilt !== null && !cloud && !b.lying) this.hits.push({ key: cellKey(cell.x, cell.y), left: x + size * 0.12, right: x + size * 0.88, top: y, bottom: q.y })
     // Badges and bars stay upright and do not breathe, so tiny text never shimmers.
@@ -918,12 +978,12 @@ export class Render25d implements MapRenderer {
     ctx.restore()
   }
 
-  private emitterParticles(ctx: Context2d, p: Projection, sources: Emitter[], time: number, animate: boolean) {
+  private emitterParticles(ctx: Context2d, p: Projection, sources: Emitter[], time: number, animate: boolean, bounds: { minX: number; maxX: number; minY: number; maxY: number }) {
     const s = p.scale
     let budget = 88
     for (const source of sources) {
       if (budget <= 0) break
-      if (source.transient || !this.inFrame(p, source) || this.scene.cells.get(cellKey(source.x, source.y))?.visibility !== 'visible') continue
+      if (source.transient || !this.inFrameBounds(bounds, source) || this.scene.cells.get(cellKey(source.x, source.y))?.visibility !== 'visible') continue
       const q = glowCenter(this.scene, p, source, this.tiles.source, b => this.actorPosition(b, this.frameTime))
       const phase = source.x * 1.31 + source.y * 2.17
       const fire = source.pulse === 'fire', count = Math.min(budget, fire ? 6 : 4)
@@ -940,7 +1000,7 @@ export class Render25d implements MapRenderer {
         ctx.fillRect(q.x - radius, q.y - radius, radius * 2, radius * 2)
       }
       if (animate) {
-        this.active = true
+        this.ambientActive = true
         ctx.fillStyle = fire ? '#ffdb91' : `rgb(${source.colour.join(',')})`
         for (let i = 0; i < count; i++) {
           const life = ((time * (fire ? 0.5 : 0.23) + i / count + phase) % 1 + 1) % 1
@@ -993,8 +1053,11 @@ export class Render25d implements MapRenderer {
     this.revision = -1
     this.cells = []
     this.standing = []
+    this.hasStaticProjectile = false
     this.playerAnchor = null
     this.hits = []
     this.active = false
+    this.ambientActive = false
+    this.transientActive = false
   }
 }
