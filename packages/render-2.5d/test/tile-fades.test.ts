@@ -46,3 +46,28 @@ it('preserves padded sprite sizes when terrain and sprite fades share the frame 
   tiles.beginFrame(); actor(2, 2); actor(2); floor(); actor(1)
   expect(drawImage.mock.calls.slice(4).map(([image]) => image)).toEqual([images[3], images[2], images[0], images[1]])
 })
+
+it('draws an unshaded full plane from the atlas and shares the native composite between reduced sizes', () => {
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  const tiles = new TileCache(), atlas = new Canvas(64, 32)
+  const atlasImage = vi.fn(() => atlas as unknown as OffscreenCanvas)
+  tiles.source = {
+    tile: () => ({ atlas: 'test', sx: 32, sy: 0, w: 32, h: 32, ox: 0, oy: 0, cell: 32 }),
+    atlas: atlasImage, atlasNames: () => ['test'],
+  }
+  const drawImage = vi.fn()
+  const ctx = { drawImage, imageSmoothingEnabled: false } as unknown as Context2d
+  const draw = (height: number) => tiles.drawPlane(ctx, [{ tile: 1 }], { x: 0, y: 0, width: 32, height }, 1, false)
+  expect(draw(32)).toBe(true)
+  expect(drawImage).toHaveBeenLastCalledWith(atlas, 32, 0, 32, 32, 0, 0, 32, 32)
+
+  expect(draw(26)).toBe(true)
+  const sampled = drawImage.mock.lastCall![0] as Canvas
+  expect(sampled.height).toBe(26)
+  const loaded = atlasImage.mock.calls.length
+  expect(draw(24)).toBe(true)
+  expect((drawImage.mock.lastCall![0] as Canvas).height).toBe(24)
+  expect(atlasImage).toHaveBeenCalledTimes(loaded)
+  expect(draw(26)).toBe(true)
+  expect(drawImage.mock.lastCall![0]).toBe(sampled)
+})
