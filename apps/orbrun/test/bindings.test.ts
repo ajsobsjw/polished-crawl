@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { Keys, MouseMode, initialState, reduce, type MenuState } from '@orbrun/webtiles'
 import { actionLabel, armsTapOrHold, barLabels, bindingTable, buttonAction, contextualLabel, controlSheet, HOLD_MS, holdAction, NO_ACTION, promptLabels, resolve, screenKey, touchLabels } from '../src/bindings'
 import { deriveMode, readiedAction, shopContext, type Context } from '../src/context'
+import { setLang, t } from '../src/i18n'
 import commands from '../data/commands.json'
 
 const ctx = (over: Partial<Context>): Context => ({
@@ -452,6 +453,20 @@ describe('direct command controls', () => {
   it('the primary attack\'s aim says its verb rather than Fire', () => {
     const aim = ctx({ mode: 'targeting', aimVerb: 'Reach', cursor: { kind: 'monster', label: 'goblin' } as Context['cursor'] })
     expect(promptLabels(aim).map((l) => l.button + ' ' + l.label)).toEqual(['A Reach goblin', 'RB Reach goblin'])
+  })
+
+  it('a spell aim says confirm target rather than the element Fire and still binds to fire', async () => {
+    await setLang('zh')
+    try {
+      const aim = ctx({ mode: 'targeting', aimQuiver: false, cursor: { kind: 'monster', label: 'goblin' } as Context['cursor'] })
+      expect(actionLabel({ kind: 'fire' }, aim)).toBe('确认目标')
+      expect(bindingTable(aim).A).toEqual({ kind: 'fire' })
+      expect(actionLabel({ kind: 'fire' }, ctx({ mode: 'targeting', aimQuiver: true }))).toBe('发射')
+      expect(actionLabel({ kind: 'fire' }, ctx({ mode: 'targeting', aimVerb: 'Cast' }))).toBe('施法')
+      expect(t('Fire')).toBe('火焰')
+    } finally {
+      await setLang('en')
+    }
   })
   it.each(['R3', 'L3'] as const)('%s examines once on press without repeating or acting on release', (button) => {
     const c = ctx({})

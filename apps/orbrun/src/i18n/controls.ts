@@ -5,7 +5,7 @@ import { shellText } from './shell'
 // Short captions for phone-sized controls. The binding and its raw label remain untouched.
 const captions: Record<string, string> = {
   wait: '等待', rest: '休息', explore: '探索', autoexplore: '自动探索', fight: '战斗', autofight: '自动战斗',
-  fire: '发射', cast: '施法', throw: '投掷', hit: '击打', reach: '远击', attack: '攻击',
+  fire: '发射', 'confirm target': '确认目标', cast: '施法', throw: '投掷', hit: '击打', reach: '远击', attack: '攻击',
   drink: '喝下', quaff: '饮用', wield: '持握', unwield: '放下武器', wear: '穿上', read: '阅读', evoke: '发动',
   equip: '装备', unequip: '卸下', drop: '丢下', pickup: '拾取', 'pick up': '拾取', inscribe: '题记', adjust: '调整按键',
   'in view': '视野内', 'level map': '本层地图', map: '地图', descend: '下楼', ascend: '上楼', enter: '进入',
@@ -46,6 +46,8 @@ const captions: Record<string, string> = {
 
 export function controlText(source: string): string {
   if (!isZh()) return source
+  const caption = source.toLowerCase()
+  if (Object.hasOwn(captions, caption)) return captions[caption]
   // Command names and menu categories are not all part of the game's prose
   // dictionary. Translate the complete printed action while preserving its key.
   const label = shellText(source)

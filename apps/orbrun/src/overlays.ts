@@ -20,7 +20,7 @@ import { h, clear, escapeHtml, onDprChange, snapToPixels } from './dom'
 import { Osk, oskPrompts, type OskOp, type OskTarget } from './osk'
 import { CATALOGUE, commandMessage, keyName } from './command-catalogue'
 import { activateMenuRow, FocusNav, focusStep, tapLights, type Focusable, type FocusInfo, type FocusOp, type FocusOptions } from './focus'
-import { crtPlainText, scrapeCrt, sliceCrtHtml, stackSkills, styleSkillTraining, type CrtHotkey } from './crt-scrape'
+import { crtPlainText, passiveSkillRows, scrapeCrt, sliceCrtHtml, stackSkills, styleSkillTraining, type CrtHotkey } from './crt-scrape'
 import { focusFallback, numberPrompt, promptButtons, submitOnStartOnly, typedInLog, type Action, type BindingLabel } from './bindings'
 import { CHARACTER_COMMANDS, GAMEPAD_COMMAND_KEYS, HELP_COMMAND, REPEAT_COMMAND, type CommandEntry, type CommandMenu } from './command-menu'
 import { settingGroups, type SettingGroup } from './settings-rows'
@@ -1197,7 +1197,7 @@ export class Overlays {
       this.textTarget = target
     }
     // a console table (the spells, the abilities): its columns in spans of their own, laid out anew on an upright phone (styles.css .cols)
-    const cols = tp ? null : menuColumns(formattedStringToText(menu.title?.text || ''), menu.items.map((it) => (it && (it.level ?? 2) === 2 ? formattedStringToText(it.text || '') : '')))
+    const cols = tp || menu.tag === 'prompt' ? null : menuColumns(formattedStringToText(rawTitle), menu.items.map((it) => (it && (it.level ?? 2) === 2 ? formattedStringToText(it.text || '') : '')))
     if (cols) {
       el.style.setProperty('--menu-cols', cols.widths.map((w) => w + 'ch').join(' '))
       // The server's padding is based on Latin character widths. Once labels
@@ -1211,7 +1211,15 @@ export class Overlays {
       title.append(head)
       splitColumns(head, cols.starts)
       localizeColumns(head, text => tTitle(text))
-    } else if (!tp || tp.raw) title.innerHTML = formattedStringToHtml(menuTitle(rawTitle, menu.tag))
+    } else if (!tp || tp.raw) {
+      const shown = menuTitle(rawTitle, menu.tag)
+      if (menu.tag === 'prompt' && shown === rawTitle) {
+        // A warning may span several colour runs, so replacing one run isn't enough.
+        const question = formattedStringToText(rawTitle).trim()
+        const translated = promptText(question)
+        if (translated !== question) title.textContent = translated
+      } else title.innerHTML = formattedStringToHtml(shown)
+    }
     if (!tp) markKeyboardHints(title, /[ \t]+\(Left\/Right\/Tab to switch category\)/gi)
     const strip = top ? packStrip(menu, state) : null
     // one of X's actions: the tabs over crawl's title, which keeps its column heads (failure, cost)
@@ -2724,7 +2732,8 @@ export class Overlays {
     const stacked = stackSkills(lines)
     const hotkeys = scrapeCrt(tag, stacked)
     const hot = new Set(hotkeys.map((hk) => hk.line))
-    const rows = Math.max(-1, ...hotkeys.filter((hk) => hk.kind === 'row').map((hk) => hk.line))
+    const rows = Math.max(-1, ...hotkeys.filter(hk => hk.kind === 'row').map(hk => hk.line),
+      ...stacked.flatMap((line, i) => passiveSkillRows(crtPlainText(line)).length ? [i] : []))
     const prose = new Set(stacked.flatMap((_, i) => (i > rows && !hot.has(i) ? [i] : [])))
     const tall = this.crtRoom(cls, stacked.length) ?? room
     const need = Math.max(0, ...widths(stacked).filter((_, i) => !prose.has(i)))

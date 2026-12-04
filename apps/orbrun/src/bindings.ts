@@ -10,6 +10,7 @@ import { SWAP_WEAPONS, SWAP_WEAPONS_KEY } from './pack-tabs'
 import type { TouchGlyph } from './touch-glyphs'
 import ACTION_TILES from '../data/action-tiles.json'
 import { actionName, isZh, t, tLabel } from './i18n'
+import { controlText } from './i18n/controls'
 
 export type RelDir = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
@@ -1674,6 +1675,7 @@ const EMPTY_CTX = { mode: 'command', layer: 'micro', ahead: { kind: 'floor' }, u
 export function actionLabel(a: Action, ctx: Context, button?: Button): string {
   const label = actionLabelRaw(a, ctx, button)
   if (!isZh()) return label
+  if (a.kind === 'fire') return controlText(label)
   const translated = tLabel(label)
   return translated !== label ? translated : t(label)
 }
@@ -1695,6 +1697,7 @@ function actionLabelRaw(a: Action, ctx: Context, button?: Button): string {
     case 'fire':
       // the primary attack's aim says its own verb (Reach, Hit), as its top line does
       if (ctx.mode === 'targeting' && !ctx.examining && ctx.aimVerb) return ctx.cursor && ctx.cursor.kind !== 'none' ? ctx.aimVerb + ' ' + ctx.cursor.label : ctx.aimVerb
+      if (ctx.mode === 'targeting' && !ctx.examining && ctx.aimQuiver === false) return 'Confirm target'
       if (ctx.mode === 'targeting' && !ctx.examining) return ctx.cursor && ctx.cursor.kind !== 'none' ? 'Fire at ' + ctx.cursor.label : 'Fire'
       return ctx.readiedAction ?? 'Fire'
     case 'hold':

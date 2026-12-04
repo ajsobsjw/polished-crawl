@@ -196,6 +196,71 @@ for (const touch of [false, true]) {
       await expect(panel.getByTitle('清除所选目标', { exact: true })).toBeVisible()
     })
 
+    test('keeps read-only Gnoll skill rows intact and preserves the training switch', smoke, async ({ page }) => {
+      if (touch) await page.setViewportSize({ width: 320, height: 735 })
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'menu', type: 'crt', tag: 'skills', 'ui-centred': true })
+        // Stable engine CRT: the two blanks before each + replace the absent key.
+        game.receive({ msg: 'txt', id: 'crt', lines: {
+          0: '      <span class="fg1 bg0">Skill           Level Train  Apt       Skill           Level Train  Apt',
+          1: '    <span class="fg7 bg0">+ Fighting         0.0   </span><span class="fg6 bg0">4%    </span><span class="fg15 bg0">+8      </span><span class="fg7 bg0">+ Spellcasting     4.8   </span><span class="fg6 bg0">3%    </span><span class="fg15 bg0">+8',
+          2: '                                           <span class="fg7 bg0">+ Fire Magic       0.0   </span><span class="fg6 bg0">3%    </span><span class="fg15 bg0">+6',
+          4: ' <span class="fg7 bg0">[</span><span class="fg14 bg0">!</span><span class="fg7 bg0">] </span><span class="fg15 bg0">training</span><span class="fg7 bg0">|</span><span class="fg8 bg0">cost',
+        } })
+      })
+      const panel = page.locator('.menu_skills .crt')
+      const fighting = panel.locator('.crt-line').filter({ hasText: '格斗' })
+      const casting = panel.locator('.crt-line').filter({ hasText: '施法能力' })
+      await expect(fighting).toContainText(/格斗\s+0\.0\s+4%\s+\+8/)
+      await expect(casting).toContainText(/施法能力\s+4\.8\s+3%\s+\+8/)
+      await expect(panel).toContainText(/火焰魔法\s+0\.0\s+3%\s+\+6/)
+      await expect(panel.locator('.crt-hot.row')).toHaveCount(0)
+      if (touch) await expect(fighting).not.toContainText('施法能力')
+      expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await page.screenshot({ path: test.info().outputPath('gnoll-skills.png') })
+      await panel.getByTitle('训练|消耗', { exact: true }).click()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual(cm.input('!'))
+    })
+
+    test('translates wrapped warnings in both the message log and confirmation card', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(mode => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'msgs', messages: [{ text: 'Your <white>icy armour</white> and frozen ramparts will break if you move. Continue?', channel: 2, turn: 1 }] })
+        game.receive({ msg: 'menu', tag: 'prompt', flags: 0, total_items: 2,
+          title: { text: 'Your <white>icy armour</white> and frozen ramparts will break if you\nmove. Continue? ' },
+          items: [{ text: 'Y - Yes', hotkeys: [89], level: 2 }, { text: 'N - No', hotkeys: [78], level: 2 }],
+        })
+        game.receive({ msg: 'input_mode', mode })
+      }, MouseMode.YESNO)
+      const warning = '移动会打破你的冰甲和冰封壁垒。继续吗？'
+      await expect(page.locator('.prompt-card .text')).toHaveText(warning)
+      await expect(page.locator('.hud .messages')).toContainText(warning)
+      await page.locator('.prompt-card .chip').filter({ hasText: '否' }).click()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual(cm.input('N'))
+    })
+
+    if (touch) test('labels spell targeting as confirmation without changing its key', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html?preview-touch')
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(mode => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'msgs', messages: [
+          { text: '<cyan>Aiming: <white>Freezing Cloud<cyan> (<red>quite dangerous<cyan>; <red>26%<cyan> risk of failure)', channel: 2, turn: 1 },
+          { text: '<cyan>Press: ? - help, Dir - move target', channel: 2, turn: 1 },
+        ] })
+        game.receive({ msg: 'input_mode', mode })
+      }, MouseMode.TARGET)
+      const confirm = page.getByRole('button', { name: '确认目标', exact: true })
+      await expect(confirm.locator('.label')).toHaveText('确认目标')
+      await confirm.tap()
+      await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)).toContainEqual(cm.input('f'))
+    })
+
     if (touch) test('localizes the item spell failure switch without changing its command', smoke, async ({ page }) => {
       await page.goto('/testbed/map-lifecycle.html?preview-touch')
       await page.waitForFunction(() => !!window.__orbrunMapLifecycle, undefined, { timeout: 30_000 })

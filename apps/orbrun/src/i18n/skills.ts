@@ -1,4 +1,4 @@
-import { crtPlainText, sliceCrtHtml, type CrtHotkey } from '../crt-scrape'
+import { crtPlainText, passiveSkillRows, sliceCrtHtml, type CrtHotkey } from '../crt-scrape'
 import { rowLength } from '../grid/rows'
 import { escapeHtml } from '../dom'
 import { isZh, t } from './index'
@@ -69,7 +69,7 @@ const fit = (zh: string, width: number): string | null => {
 export function skillLine(html: string, keys: CrtHotkey[]): string {
   if (!isZh() || !html) return html
   const plain = crtPlainText(html)
-  const rows = keys.filter(key => key.kind === 'row')
+  const rows = keys.length ? keys.filter(key => key.kind === 'row') : passiveSkillRows(plain)
   if (rows.length) {
     let out = ''
     let at = 0
@@ -101,15 +101,6 @@ export function skillLine(html: string, keys: CrtHotkey[]): string {
         return fit(zh, full.length) ?? (word === 'Apt' && start + at === lastApt && /\bApt\s*$/.test(plain) ? zh : full)
       })
     }).join('')
-  }
-  // Distributed training has read-only rows with a training sign but no
-  // letter, so the hotkey scraper intentionally does not return these rows.
-  if (!keys.length && /(?:^|\s)[+*-]\s+.+?\s{2,}\d+\.\d+/.test(plain)) {
-    return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/([+*-] )(\S(?:.*?\S)?)( {2,})(?=\d|$)/g, (full, sign: string, name: string, gap: string) => {
-      const zh = t(name.replace(/&amp;/g, '&'))
-      const fitted = zh === name ? null : fit(zh, name.replace(/&amp;/g, '&').length + gap.length)
-      return fitted === null ? full : sign + escapeHtml(fitted)
-    })).join('')
   }
   // Keep shortcut markers on their original character cells. Replace longer
   // footer prose only in the last switch, where there is no next key to move.

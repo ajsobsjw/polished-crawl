@@ -158,9 +158,13 @@ export function displayMessageLine(text: string): string {
     const outer = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(text)
     return outer ? `${outer[1]}带状虫喷出一缕黏网。${outer[3]}` : '带状虫喷出一缕黏网。'
   }
-  if (!/<[^>]+>/.test(text)) {
-    const prompt = promptText(plain.trim())
-    if (prompt !== plain.trim()) return prompt + (text.endsWith(' ') ? ' ' : '')
+  if (!/<[^>]+>/.test(text) || /\?\s*(?:\([yYnN]\/[yYnN]\))?\s*$/.test(plain)) {
+    const question = plain.trim()
+    const prompt = promptText(question)
+    if (prompt !== question) {
+      const start = plain.length - plain.trimStart().length
+      return applyMessageEdits(text, [{ start, end: start + question.length, zh: prompt }])
+    }
   }
   const exactPlain = tExact(plain.trim())
   if (exactPlain !== plain.trim() && (!/<[^>]+>/.test(text) || plain.trim() === 'Even you can\'t go there right now. Sorry!')) return exactPlain

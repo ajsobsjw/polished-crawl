@@ -2,7 +2,7 @@ import { isZh, t, tItem, tTitle, tMore } from './index'
 import { spellReason } from './spell-reasons'
 
 const labels = new Map([
-  ['Yes', '是'], ['No', '否'], ['Cancel', '取消'], ['Confirm', '确认'],
+  ['Yes', '是'], ['No', '否'], ['Always', '总是'], ['Cancel', '取消'], ['Confirm', '确认'],
   ['Shout!', '大喊！'], ['Attack new target', '攻击新目标'], ['Retreat!', '撤退！'],
   ['Stop attacking', '停止攻击'], ['Guard the area', '守住此处'], ['Follow me', '跟我来'],
   ['(S)trength', '(S) 力量'], ['(I)ntelligence', '(I) 智力'], ['(D)exterity', '(D) 敏捷'],
@@ -139,7 +139,10 @@ export function promptText(text: string): string {
   if (!isZh()) return text
   const travelPrompt = /^Where to\?\s*\(Tab\/Enter - (.+?)(?:, \? - help)?\)\s*$/.exec(text.trim())
   if (travelPrompt) return `要前往哪里？\nTab/Enter：前往 ${travelPrompt[1]}；?：帮助`
-  const exact = labels.get(text)
+  // Log questions can have trailing padding; menu titles can be hard-wrapped.
+  // Preserve the original text for untranslated prompts and the multiline shop footer below.
+  const plain = text.trim().replace(/\s+/g, ' ')
+  const exact = labels.get(plain)
   if (exact) return exact
   // A shop asks yes/no in its menu footer. The parser passes that whole
   // footer here, including the balance and the underlying menu key guide.
@@ -147,15 +150,15 @@ export function promptText(text: string): string {
     const [question, ...help] = text.split('\n')
     return [promptText(question), ...help.map(line => tMore(line.trim().replace(/ {2,}(?=\[)/g, '　')))].join('\n')
   }
-  const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text)
+  const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text.trimEnd())
   if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
   const reason = spellReason(text, t)
   if (reason) return reason
-  const nearby = /^Really (read|quaff) with monsters nearby while wearing (.+)\?$/.exec(text)
+  const nearby = /^Really (read|quaff) with monsters nearby while wearing (.+)\?$/.exec(plain)
   if (nearby) return `附近有怪物。确定要在穿戴「${tItem(nearby[2])}」时${itemWarningActions[nearby[1]]}吗？`
-  const berserk = /^Really go berserk while wielding (.+)\?$/.exec(text)
+  const berserk = /^Really go berserk while wielding (.+)\?$/.exec(plain)
   if (berserk) return `确定要在持握「${tItem(berserk[1])}」时进入狂暴吗？`
-  const cast = /^Really cast (.+)\?$/.exec(text)
+  const cast = /^Really cast (.+)\?$/.exec(plain)
   if (cast) return `确定要施放「${t(cast[1])}」吗？`
   // Inscription warnings may hard-wrap the visible item name and artefact traits.
   const itemWarning = itemWarningPattern.exec(text.trim())
@@ -164,15 +167,15 @@ export function promptText(text: string): string {
     const name = item.replace(/\s+/g, ' ').trim()
     return `确定要${itemWarningActions[action]}「${tItem(name)}」吗？`
   }
-  const changing = /^Spend multiple turns changing equipment while (?:an?|the) (.+?) is nearby\?$/i.exec(text)
+  const changing = /^Spend multiple turns changing equipment while (?:an?|the) (.+?) is nearby\?$/i.exec(plain)
   if (changing) return `更换装备期间附近有${tItem(`a ${changing[1]}`)}，要消耗多个回合吗？`.replace(/^([^，]+)（/, '$1（')
   const purchase = /^Purchase items( in shopping list)? for (\d+) gold\?( This will use your shop voucher\.)?$/.exec(text)
   if (purchase) return `花费 ${purchase[2]} 金币购买${purchase[1] ? '购物清单中的' : '所选'}物品吗？${purchase[3] ? '这将使用购物券。' : ''}`
   const travel = /^Travel to: (.+)\nYou cannot afford this item; travel there anyway\?$/.exec(text)
   if (travel) return `前往：${tItem(travel[1])}\n金币不足，仍要前往吗？`
-  const memorise = /^Memorise (.+), consuming (\d+) spell levels? and leaving (\d+)\?$/i.exec(text)
+  const memorise = /^Memorise (.+), consuming (\d+) spell levels? and leaving (\d+)\?$/i.exec(plain)
   if (memorise) return `要记忆「${t(memorise[1])}」吗？将消耗 ${memorise[2]} 个法术等级，剩余 ${memorise[3]} 个。`
-  const forget = /^Forget (.+), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/i.exec(text)
+  const forget = /^Forget (.+), freeing (\d+) spell levels? for a total of (\d+)\?( This spell is not in your library!)?$/i.exec(plain)
   if (forget) return `要遗忘「${t(forget[1])}」吗？将腾出 ${forget[2]} 个法术等级，届时共有 ${forget[3]} 个。${forget[4] ? '你的法术库里没有这个法术！' : ''}`
   const added = /^You add the spells? (.+) to your library\.$/.exec(text)
   if (added) return `你将${added[1].split(/,\s*(?:and )?| and /).map(t).join('、')}加入了法术库。`
@@ -182,6 +185,8 @@ export function promptText(text: string): string {
   if (conversion) return `这份${legacySpecies.get(conversion[1])}存档无法直接加载。现在加载会将你的角色转换为${t(conversion[2])}。继续吗？`
   const attrs = /^Your base attributes are Str (\d+), Int (\d+), Dex (\d+)\.$/.exec(text)
   if (attrs) return `你的基础属性：力量 ${attrs[1]}，智力 ${attrs[2]}，敏捷 ${attrs[3]}。`
-  const translated = t(text)
-  return translated === text ? tTitle(text) : translated
+  const translated = t(plain)
+  if (translated !== plain) return translated
+  const title = tTitle(plain)
+  return title === plain ? text : title
 }
