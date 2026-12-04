@@ -275,6 +275,43 @@ describe("crawl's own describes, from the offline engine", () => {
 })
 
 describe('the character overview popup', () => {
+  it('localizes the untagged dungeon overview popup and dispatches its original keys', async () => {
+    await setLang('zh')
+    const text = [
+      '<lightgrey>                    <white>Dungeon Overview and Level Annotations<lightgrey>',
+      '<green>Branches:<lightgrey> (press <white>G<lightgrey> to reach them and <white>?/b<lightgrey> for more information)',
+      '<yellow>Dungeon<lightgrey> <darkgrey>(6/15)*<lightgrey>             <yellow>Temple<lightgrey> (1/1) D:5',
+      '*You can no longer be shafted in this branch',
+      'The Realm of Zot is guarded by orbs of fire.',
+      '<green>Altars:<lightgrey> (press <white>_<lightgrey> to reach them and <white>?/g<lightgrey> for information about gods)',
+      '<white>Ashenzari<lightgrey>          <white>Cheibriados<lightgrey>          <white>The Shining One<lightgrey>',
+    ].join('\n')
+    const host = document.createElement('div')
+    document.body.append(host)
+    const sent: unknown[] = []
+    const ov = new Overlays(host, { send: msg => sent.push(msg), gamedata: () => null, watching: () => false, onClientOverlayChange: () => {}, onSystemAction: () => {}, settingsPanel: () => ({ el: document.createElement('div'), rows: [] }) })
+    const st = initialState()
+    st.phase = 'playing'
+    reduce(st, { msg: 'ui-push', type: 'formatted-scroller', tag: '', text })
+    ov.update(st)
+    const translated = host.querySelector('.popup .body')!.textContent!
+    expect(translated).toContain('地牢总览与楼层标注')
+    expect(translated).toContain('分支：')
+    expect(translated).toMatch(/地牢.*\(6\/15\)\*.*[神庙殿]+.*\(1\/1\) D:5/)
+    expect(translated).toContain('光辉者')
+    expect(translated).toContain('按 G')
+    expect(translated).toContain('按 _')
+    expect(translated).not.toContain('Dungeon Overview')
+    expect(translated).not.toContain('Ashenzari')
+    expect(translated).not.toContain('Cheibriados')
+    for (const [key, label] of [['G', '旅行'], ['_', '祭坛'], ['$', '商店'], ['!', '标注']]) {
+      const action = host.querySelector<HTMLElement>(`[data-hotkey="${key}"]`)!
+      expect(action.textContent).toBe(`${label} (${key})`)
+      action.click()
+      expect(sent.at(-1)).toEqual({ msg: 'input', text: key })
+    }
+  })
+
   it('translates the overview stats, equipment and effect names', async () => {
     await setLang('zh')
     const translated = translateCharOverview(OVERVIEW)

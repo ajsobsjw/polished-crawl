@@ -22,6 +22,7 @@ const captions: Record<string, string> = {
   up: '向上', down: '向下', north: '北', south: '南', west: '西', east: '东',
   northwest: '西北', northeast: '东北', southwest: '西南', southeast: '东南',
   'travel here': '前往此处', 'travel to…': '前往…', 'find up': '找上楼梯', 'find down': '找下楼梯', 'find you': '定位自己',
+  annotate: '标注', shops: '商店',
   exclude: '设为禁区', unexclude: '取消禁区', 'zoom in': '放大', 'zoom out': '缩小',
   'next item': '下一物品', 'previous item': '上一物品', 'next target': '下一目标',
   'previous monster': '上一怪物', 'next monster': '下一怪物', 'next quiver': '下一预备动作', 'previous quiver': '上一预备动作',

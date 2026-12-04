@@ -41,7 +41,7 @@ import type { InputDevice } from './game'
 import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
 import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/monster-detail'
 import { featureBody } from './i18n/feature-detail'
-import { translateCharOverview } from './i18n/char-overview'
+import { isDungeonOverview, translateCharOverview, translateDungeonOverview } from './i18n/char-overview'
 import { skillLine } from './i18n/skills'
 import { controlText } from './i18n/controls'
 import { shellText } from './i18n/shell'
@@ -400,7 +400,7 @@ function parseActionWord(w: string): ActionWord {
  * replaces the text when one is pressed, so the tag names it, not the text).
  */
 function scrollerActions(tag: string, text: string, pushed = text): string {
-  if (/^(\s|<[^>]+>)*Dungeon Overview and Level Annotations/.test(text)) return '(G) Travel, (_) Altar, ($) Shops, (!) Annotate'
+  if (isDungeonOverview(text)) return '(G) Travel, (_) Altar, ($) Shops, (!) Annotate'
   if (tag === 'help' || /Dungeon Crawl Help/.test(text)) {
     // the menu is the text the popup was pushed with; a section shown since replaced it
     const out: string[] = []
@@ -2175,7 +2175,7 @@ export class Overlays {
         const history = /^(messages|message_history)$/.test(tag) || (!tag && (!!d.start_at_end && !title || formattedStringToText(title) === 'Message History'))
         const html = tag === 'resists'
           ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text))
-          : formattedStringToHtml(history ? translateMessageHistory(text) : text)
+          : formattedStringToHtml(history ? translateMessageHistory(text) : isDungeonOverview(text) ? translateDungeonOverview(text) : text)
         const body = h('div', { class: 'body', html })
         el.append(body)
         if (history) {

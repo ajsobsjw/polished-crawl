@@ -59,6 +59,57 @@ const GOD_NAME_ZH: Record<string, string> = {
   'the Shining One': '光辉者',
 }
 
+const OVERVIEW_BRANCH_ZH: Record<string, string> = {
+  Dungeon: '地牢', Temple: '神殿', 'Orcish Mines': '兽人矿坑', 'Elven Halls': '精灵大厅',
+  Lair: '兽巢', Swamp: '沼泽', Shoals: '浅滩', 'Snake Pit': '蛇穴', 'Spider Nest': '蛛巢',
+  'Slime Pits': '史莱姆坑', Vaults: '宝库', Crypt: '墓穴', Tomb: '陵墓', Depths: '深渊',
+  Zot: '佐特', Abyss: '深渊', Pandemonium: '潘多蒙尼姆', Hell: '地狱', Cocytus: '科库托斯',
+  Gehenna: '盖黑纳', Tartarus: '塔尔塔罗斯', Dis: '迪斯', Vestibule: '前庭', Bazaar: '集市',
+  Trove: '藏宝库', Sewer: '下水道', Ossuary: '藏骨堂', Bailey: '城寨', IceCave: '冰洞',
+  Volcano: '火山', WizLab: '巫师实验室', Desolation: '荒芜之地', Gauntlet: '试炼场',
+}
+
+const OVERVIEW_GOD_ZH: Record<string, string> = {
+  Ashenzari: '艾申札利', Beogh: '比欧弗', Cheibriados: '谢布里亚多斯', Dithmenos: '迪斯梅诺斯',
+  Elyvilon: '伊丽维伦', Fedhas: '费达斯', Gozag: '戈扎格', Hepliaklqana: '赫普利亚克拉纳',
+  Jiyva: '吉伊瓦', Kikubaaqudgha: '奇库巴库哈', Lugonu: '鲁古努', Makhleb: '马克勒布',
+  'Nemelex Xobeh': '奈梅莱克斯·索贝', Okawaru: '奥卡瓦鲁', Qazlal: '卡兹拉尔', Ru: '卢',
+  Sif: '希芙·穆娜', 'Sif Muna': '希芙·穆娜', Trog: '特洛格', Uskayaw: '乌斯卡亚乌',
+  Vehumet: '维胡梅特', 'Wu Jian': '武坚', Xom: '佐姆', Yredelemnul: '伊莱德莱姆努尔',
+  Zin: '辛', 'The Shining One': '光辉者', 'the Shining One': '光辉者',
+}
+
+export const isDungeonOverview = (text: string) => /^(?:\s|<[^>]+>)*Dungeon Overview and Level Annotations/.test(text)
+
+export function translateDungeonOverview(text: string): string {
+  if (!isZh()) return text
+  let names: Record<string, string> = {}
+  return text.split('\n').map(line => {
+    if (line.includes('Dungeon Overview and Level Annotations')) return line.replace(/^((?:<[^>]+>)*) +/, '$1')
+      .replace('Dungeon Overview and Level Annotations', '地牢总览与楼层标注')
+    if (/^(?:<[^>]+>)*Branches:/.test(line)) {
+      names = OVERVIEW_BRANCH_ZH
+      return line.replace('Branches:', '分支：').replace('(press ', '（按 ')
+        .replace(' to reach them and ', ' 前往，按 ').replace(/ for more information\)/, ' 查看更多信息）')
+    }
+    if (/^(?:<[^>]+>)*Altars:/.test(line)) {
+      names = OVERVIEW_GOD_ZH
+      return line.replace('Altars:', '祭坛：').replace('(press ', '（按 ')
+        .replace(' to reach them and ', ' 前往，按 ').replace(/ for information about gods\)/, ' 查看神祇信息）')
+    }
+    if (/^(?:<[^>]+>)*(?:Shops|Portals|Annotations|Exclusions|Unique monsters):/.test(line)) {
+      names = {}
+      return line.replace(/(Shops|Portals|Annotations|Exclusions|Unique monsters):/, (_, label: string) =>
+        ({ Shops: '商店', Portals: '传送门', Annotations: '标注', Exclusions: '禁区', 'Unique monsters': '独特怪物' })[label] + '：')
+    }
+    return line.replace('You can no longer be shafted in this branch', '你在此分支中不会再掉入竖井')
+      .replace('The Realm of Zot is guarded by orbs of fire.', '佐特领域由火焰宝珠守护。')
+      // Engine names occupy their own colour run. Leave annotations, keys, quantities and tags intact.
+      .replace(/(^|>)([A-Za-z][A-Za-z ]*?)(?= *(?:<|\(|$))/g, (raw, prefix: string, name: string) =>
+        Object.hasOwn(names, name) ? prefix + (t(name) === name ? names[name] : t(name)) : raw)
+  }).join('\n')
+}
+
 const SLOT_NAME_ZH: Record<string, string> = {
   weapon: '武器',
   offhand: '副手',
