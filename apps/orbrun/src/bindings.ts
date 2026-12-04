@@ -9,7 +9,7 @@ import { menuHasSections, moreSwitchKeycode } from './menu-nav'
 import { SWAP_WEAPONS, SWAP_WEAPONS_KEY } from './pack-tabs'
 import type { TouchGlyph } from './touch-glyphs'
 import ACTION_TILES from '../data/action-tiles.json'
-import { isZh, t, tLabel } from './i18n'
+import { actionName, isZh, t, tLabel } from './i18n'
 
 export type RelDir = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
@@ -1235,7 +1235,7 @@ export function touchShot(readied: string, tile: InvItem['tile'] | undefined): {
   }
   const spell = verb === 'Cast' || verb === 'Continue'
   const art = actionArt(spell ? ACTION_TILES.spells : ACTION_TILES.abilities, what)
-  return { label: what || verb, icon: spell ? 'CMD_CAST_SPELL' : 'CMD_USE_ABILITY', ...(art ? { art } : {}) }
+  return { label: actionName(what || verb), icon: spell ? 'CMD_CAST_SPELL' : 'CMD_USE_ABILITY', ...(art ? { art } : {}) }
 }
 
 /**

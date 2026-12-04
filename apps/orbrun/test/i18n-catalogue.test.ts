@@ -12,6 +12,9 @@ import { shellText } from '../src/i18n/shell'
 import { localizeMutationDetail, translateMutationName, translateMutationRow } from '../src/i18n/mutations'
 import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { monsterQuotePane, monsterStatusPane, monsterTitle } from '../src/i18n/monster-detail'
+import ACTION_TILES from '../data/action-tiles.json'
+import { touchShot } from '../src/bindings'
+import { controlText } from '../src/i18n/controls'
 
 const han = /\p{Script=Han}/u
 afterEach(() => setLang('en'))
@@ -177,6 +180,21 @@ it.skipIf(!process.env.I18N_MONSTER_SOURCE_DIR)('covers the pinned monster title
   }
   console.info('Pinned monster catalogue counts:', { titles: titles.length, monsters: monsters.length, statuses: statuses.length, quotes: quotes.length })
   expect(unresolved).toEqual({ titles: [], encounters: [], monsters: [], statuses: [], quotes: [] })
+})
+
+it('localizes the bundled action names on the readied touch button', async () => {
+  await setLang('zh')
+  const missing: string[] = []
+  for (const [verb, catalogue] of [['Cast', ACTION_TILES.spells], ['Abil', ACTION_TILES.abilities]] as const) {
+    for (const name of Object.keys(catalogue)) {
+      if (/^You .*\.$/.test(name)) continue // Art aliases for combat messages, not ability names.
+      if (!han.test(touchShot(`${verb}: ${name}`, undefined).label)) missing.push(`${verb}: ${name}`)
+    }
+  }
+  expect(missing).toEqual([])
+  expect(controlText('Cast: Magic Dart')).toBe('施法：魔法飞弹')
+  expect(controlText('Abil: Bat Form')).toBe('能力：蝙蝠形态')
+  expect(controlText('Fire at goblin')).toBe('射击：地精')
 })
 
 const monsterLogDirs = [process.env.I18N_STABLE_LOG_DAT, process.env.I18N_TRUNK_LOG_DAT].filter((dir): dir is string => !!dir)

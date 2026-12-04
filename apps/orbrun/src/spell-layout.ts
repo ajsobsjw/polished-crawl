@@ -8,7 +8,7 @@ import { SpellReorder } from './spell-reorder'
 import { ShortcutDrawerPosition, type DrawerBounds } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { layoutSlider } from './touch-layout-sizing'
-import { getLang, isZh, t } from './i18n'
+import { actionName, getLang, isZh } from './i18n'
 import { shellText as tr } from './i18n/shell'
 
 const STORAGE_KEY = 'orbrun.spell-layout.v1'
@@ -73,7 +73,7 @@ function mergeSpellOrder(saved: readonly string[], names: readonly string[]) {
 }
 
 function spellButton(spell: Spell, gd: Gamedata | null, size: number, action: () => void) {
-  const label = t(spell.name)
+  const label = actionName(spell.name)
   const name = !spell.fail ? label : isZh() ? `${label}，失败率 ${spell.fail}` : `${label}, ${spell.fail} fail`
   const button = h('button', {
     type: 'button', class: 'tb spell-tile', 'data-spell': spell.name, title: name, 'aria-label': name, onclick: action,
@@ -371,7 +371,7 @@ export function spellLayoutPanel({
     const index = inspected ? names().indexOf(inspected) : -1
     for (const [name, button] of tiles) button.setAttribute('aria-pressed', String(name === picked))
     const position = isZh() ? `第 ${index + 1} 项，共 ${tiles.size} 项` : `${index + 1} of ${tiles.size}`
-    status.replaceChildren(h('strong', null, inspected && t(inspected)), h('span', null, picked ? tr('Choose a spell to swap with') : position))
+    status.replaceChildren(h('strong', null, inspected && actionName(inspected)), h('span', null, picked ? tr('Choose a spell to swap with') : position))
     reset.disabled = prefs.order.length === 0
   }
   const reorder = new SpellReorder(preview, (order, moved) => {

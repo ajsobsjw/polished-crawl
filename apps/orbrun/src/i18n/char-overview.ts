@@ -5,7 +5,7 @@
 // Preserves all DCSS colour tags (<yellow>, <brown>, <green>, <darkgrey>, <w>,
 // etc.) and keeps column alignment intact at phone width.
 
-import { isZh, t, tItem } from './index'
+import { actionName, isZh, t, tItem } from './index'
 import { translateStatusLight } from './status'
 import { translateMutationName } from './mutations'
 
@@ -206,6 +206,8 @@ function dispWidth(s: string): number {
 function lookupCI(raw: string): string {
   const s = raw.trim()
   if (!s) return raw
+  const exact = actionName(s)
+  if (exact !== s) return exact
   const direct = t(s)
   if (direct !== s) return direct
   const lower = s.toLowerCase()

@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import { formattedStringToText, initialState, reduce, type GameState } from '@orbrun/webtiles'
 import { consoleHtml, consoleTable } from '../src/console-text'
 import { Overlays } from '../src/overlays'
 import RECORDED from './fixtures/describes.json'
+import { setLang } from '../src/i18n'
+import { translateCharOverview } from '../src/i18n/char-overview'
+
+afterEach(() => setLang('en'))
 
 // the character overview, `%`, from the offline engine (0.34, a Minotaur Gladiator on D:1), coloured as output.cc colours it
 const OVERVIEW = [
@@ -271,6 +275,17 @@ describe("crawl's own describes, from the offline engine", () => {
 })
 
 describe('the character overview popup', () => {
+  it('translates the overview stats, equipment and effect names', async () => {
+    await setLang('zh')
+    const translated = translateCharOverview(OVERVIEW)
+    expect(translated).toContain('生命:')
+    expect(translated).toContain('信仰:')
+    expect(translated).toContain('火抗')
+    expect(translated).not.toContain('Health:')
+    expect(translated).not.toContain('no passive effects')
+    expect(translated).not.toContain('horns 2')
+  })
+
   it('lays out its text as console text; other scrollers print theirs as it came', () => {
     const host = document.createElement('div')
     document.body.append(host)

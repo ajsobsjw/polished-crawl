@@ -17,6 +17,7 @@ import { SUPP_ZH } from './supp-zh'
 import { ABILITY_NAMES, ITEM_NAMES, MONSTER_NAMES, featureName } from './names-zh'
 import { MANUAL_NAMES } from './manual-zh'
 import { previewNames } from './preview-content'
+import { ACTION_NAMES } from './action-names'
 import { noteMiss } from './miss-log'
 import { knownMonsterTitle } from './monster-detail'
 import { divineEffectMessage } from './gods'
@@ -65,7 +66,7 @@ export function loadDict(): Promise<void> {
       const merged = new Map(Object.entries(SUPP_ZH))
       // Curated names the engine dictionary lacks (monster types, item bases,
       // abilities); the engine entry still wins where both exist.
-      for (const table of [MONSTER_NAMES, ITEM_NAMES, ABILITY_NAMES, MANUAL_NAMES, previewNames]) {
+      for (const table of [MONSTER_NAMES, ITEM_NAMES, ABILITY_NAMES, MANUAL_NAMES, previewNames, ACTION_NAMES]) {
         for (const [k, v] of Object.entries(table)) if (!merged.has(k)) merged.set(k, v)
       }
       const COUNT = /%[-+ 0#]*\d*(?:\.\d+)?[sdxc]/g
@@ -1841,6 +1842,15 @@ export function t(text: string): string {
 export function tExact(text: string): string {
   if (lang !== 'zh' || !matcher || !text) return text
   return matcher.exact.get(text) ?? text
+}
+
+/** Action names are standalone labels, not message templates. */
+export function actionName(text: string): string {
+  const exact = tExact(text)
+  if (exact !== text) return exact
+  const lower = text.toLowerCase()
+  const translated = tExact(lower)
+  return translated === lower ? text : translated
 }
 
 /**

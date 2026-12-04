@@ -1,4 +1,5 @@
-import { floorObject, isZh, t } from './index'
+import { actionName, floorObject, isZh, t } from './index'
+import { quiverVerbs, visibleItemName } from './game-display'
 import { shellText } from './shell'
 
 // Short captions for phone-sized controls. The binding and its raw label remain untouched.
@@ -48,6 +49,12 @@ export function controlText(source: string): string {
   // dictionary. Translate the complete printed action while preserving its key.
   const label = shellText(source)
   if (label !== source) return label
+  const ready = /^([^:]+):\s*(.+)$/.exec(source)
+  if (ready && Object.hasOwn(quiverVerbs, ready[1])) {
+    const verb = ready[1] as keyof typeof quiverVerbs
+    const name = /^(Cast|Continue|Abil)$/.test(verb) ? actionName(ready[2]) : visibleItemName(ready[2])
+    return `${quiverVerbs[verb]}：${name}`
+  }
   // Work on words only; both WebTiles colours and the original key glyphs stay in place.
   return source.split(/(<\/?(?:bg:)?[a-z]+>|\[[^\]\n]{1,12}\]|\|)/i).map((run, i) => {
     if (i % 2 || !run.trim()) return run
@@ -58,12 +65,18 @@ export function controlText(source: string): string {
       const aim = /^(Fire at|Attack|Examine|Hit|Reach|Aim at) (.+)$/i.exec(word)
       if (aim) {
         const prefix = { 'fire at': '射击', attack: '攻击', examine: '查看', hit: '击打', reach: '远击', 'aim at': '瞄准' }[aim[1].toLowerCase()]
-        shown = `${prefix}：${aim[2] === 'here' ? '此处' : t(aim[2])}`
+        const target = aim[2] === 'here' ? '此处' : localizedCaption(aim[2])
+        shown = `${prefix}：${target}`
       } else {
-        const direct = t(word)
+        const direct = localizedCaption(word)
         shown = direct !== word ? direct : floorObject(word)
       }
     }
     return run.replace(word, () => shown)
   }).join('')
+}
+
+function localizedCaption(text: string): string {
+  const exact = actionName(text)
+  return exact !== text ? exact : t(text)
 }

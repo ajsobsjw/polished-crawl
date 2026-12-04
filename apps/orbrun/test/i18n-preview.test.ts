@@ -14,6 +14,15 @@ import inventoryFixture from './fixtures/menus/menu-inventory-1.json'
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes prayer, divine unlocks and wrath in both live messages and history', async () => {
+    await setLang('zh')
+    for (const source of ['You kneel at the altar of Okawaru.', 'You can now go berserk at will.', 'Cheibriados strikes the hour, and time shudders.', 'Qazlal incites the elements against you!']) {
+      const shown = gameMessageText(source, 0)
+      expect(shown, source).toMatch(/^[\p{Script=Han}，。！]+$/u)
+      expect(translateMessageHistory('_' + source)).toBe('_' + shown)
+    }
+  })
+
   it('localizes the reported Ice Thorns logs and fixed opening quote in live messages and history', async () => {
     await setLang('zh')
     const samples = [
@@ -464,6 +473,12 @@ describe('Chinese preview', () => {
         expect(shown).not.toContain(english)
       }
     }
+  })
+
+  it('localizes the readied spell name on its touch action button', async () => {
+    await setLang('zh')
+    const { touchShot } = await import('../src/bindings')
+    expect(touchShot('Cast: Magic Dart', undefined).label).toBe('魔法飞弹')
   })
 
   it('localizes a readied wand in the evocables and inventory menus', async () => {

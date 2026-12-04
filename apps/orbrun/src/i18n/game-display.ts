@@ -1,5 +1,5 @@
 import { stripDcss } from '../game/dcss-colors'
-import { isZh, t, tItem, tTitle, translatePlaceValue } from './index'
+import { actionName, isZh, t, tItem, tTitle, translatePlaceValue } from './index'
 import { translateBody } from './body'
 import { abilityName, describeAbility, lookupProse, translateGodSection, zhDescribe } from './describe'
 import { abilityDetailLine } from './ability-prose'
@@ -117,10 +117,10 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   return formattedLabel(text, convert, row[1])
 }
 
-const quiverVerbs: Record<string, string> = {
+export const quiverVerbs = {
   Zap: '发动', Cast: '施法', Continue: '继续施法', Abil: '能力', Activate: '激活',
-  Throw: '投掷', Fire: '发射', Reach: '远击', 'Toss (no damage)': '投掷（无伤害）',
-}
+  Throw: '投掷', Fire: '发射', Hit: '击打', Reach: '远击', 'Toss (no damage)': '投掷（无伤害）',
+} as const
 
 function quiverRow(text: string): string {
   const plain = stripDcss(text).trim()
@@ -133,9 +133,9 @@ function quiverRow(text: string): string {
   const row = /^(?:[A-Za-z]\s+-\s+)?((?:Confused )?[^:]+):\s+(?:[A-Za-z-]\) )?(.+?)(?: \([\d/]+\))?(?: \(quivered\))?$/.exec(plain)
   if (!row) return text
   const rawVerb = row[1].replace(/^Confused /, '')
-  const verb = Object.keys(quiverVerbs).find(key => key.toLowerCase() === rawVerb.toLowerCase())
+  const verb = (Object.keys(quiverVerbs) as (keyof typeof quiverVerbs)[]).find(key => key.toLowerCase() === rawVerb.toLowerCase())
   if (!verb) return text
-  const convert = /^(Cast|Continue|Abil)$/.test(verb) ? t : visibleItemName
+  const convert = /^(Cast|Continue|Abil)$/.test(verb) ? actionName : visibleItemName
   const named = formattedLabel(text, convert, row[2])
   const action = formattedLabel(named, () => `${row[1] !== rawVerb ? '混乱中' : ''}${quiverVerbs[verb]}：`, `${row[1]}:`)
   return formattedLabel(action, () => '（已预备）', '(quivered)')
