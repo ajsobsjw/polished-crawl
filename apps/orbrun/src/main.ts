@@ -70,6 +70,10 @@ const PROBE_MS = 6000
 let rejoining: { account: Account | null; server: ServerInfo; intent: Intent; tries: number; timer: ReturnType<typeof setTimeout> | null } | null = null
 /** the wait before each try after the first, which goes at once; spent, the menu (about half a minute) */
 const REJOIN_MS = [1000, 2000, 4000, 8000, 15_000]
+// Creating a game screen can precede the dungeon by many seconds. Keep the
+// retry count through loading and brief returns to an unstable connection.
+const STABLE_GAME_MS = 30_000
+let gameRecovery: { tries: number; readyAt?: number } | null = null
 /** the wall clock at the last beat, which a sleep leaves behind */
 let lastBeat = Date.now()
 /** when the page was last hidden */
@@ -110,7 +114,7 @@ function play(s: Session, gameId: string) {
     s.beginOfflinePlay()
     lobby?.releaseReplayForGame()
   }
-  showPlayBoot(s.server.offline ? 'Starting the game on this device…' : 'Waiting for the game server…')
+  showPlayBoot(s, s.server.offline ? 'Starting the game on this device…' : 'Waiting for the game server…')
   s.send(cm.play(gameId))
 }
 
@@ -225,7 +229,7 @@ function applyRoute(r: Route) {
   const s = openSession(server, username, i)
   const last = getLast()
   if (account && (!last || last.serverId !== server.id)) setLast({ serverId: server.id, username: account.username })
-  if (i.kind === 'play') showPlayBoot(server.offline ? 'Starting the game on this device…' : 'Connecting to the game server…')
+  if (i.kind === 'play') showPlayBoot(s, server.offline ? 'Starting the game on this device…' : 'Connecting to the game server…')
   else showBoot()
 }
 
@@ -283,8 +287,11 @@ function openSession(server: ServerInfo, username: string | null, i?: Intent): S
       }
       if (m === 'watching_started') count('spectate', { server: s.server.id, pad: gamepad.connected })
       // WebTiles can acknowledge game_started while the previous process still
-      // owns the save. game_client arrives when the new process is ready.
-      if ((m === 'game_client' || m === 'watching_started') && !game) startGame()
+      // owns the save. The launcher can also ask a question before it runs
+      // Crawl, which sends game_client only after the player answers.
+      const launcherDialog = (m === 'show_dialog' || m === 'game_started')
+        && boot?.loading.illustrated && s.playing && s.state.dialog
+      if (m === 'game_client' || m === 'watching_started' || launcherDialog) startGame()
       if (m === 'game_client' && typeof e.msg.version === 'string') {
         // the version this server's games run on, so the next visit can fetch its tiles before Play
         const last = getLast()
@@ -327,6 +334,7 @@ function openSession(server: ServerInfo, username: string | null, i?: Intent): S
     // the connection dropped (the network went, the device slept, the server restarted): out of a game to the
     // menu; on the menu, open it again, waiting longer each time the server does not answer
     if (e.type === 'closed') {
+      if (game || boot) console.info('Crawl connection closed:', e.reason)
       // the page is coming back from the back-forward cache (`parked`): after the other listeners, so the menu
       // still sees it parked and says nothing; while the page is still away, its return does it
       if (parked) {
@@ -359,20 +367,20 @@ function scheduleRetry(s: Session) {
     // a game that has ended is not started again: `play` on it would roll a new character
     const live = s.state.phase !== 'ended'
     // a spectate needs no account to be gone back into
-    if (!rejoining && live && ((r.kind === 'play' && account) || r.kind === 'watch')) {
+    if (live && ((r.kind === 'play' && account) || r.kind === 'watch')) {
+      const tries = rejoinAttempts()
       game?.destroy()
       game = null
-      const i: Intent = r.kind === 'play' ? { kind: 'play', gameId: r.gameId } : { kind: 'watch', username: r.username }
-      rejoining = { account: r.kind === 'play' ? account : ownAccount(s), server, intent: i, tries: 0, timer: null }
-      if (i.kind === 'play') showPlayBoot('Reconnecting…')
-      else showBoot('Reconnecting…')
-      rejoin()
-      return
-    }
-    const j = rejoining
-    if (j && s === session && j.tries <= REJOIN_MS.length) {
-      j.timer = setTimeout(rejoin, REJOIN_MS[j.tries - 1])
-      return
+      if (tries <= REJOIN_MS.length) {
+        const i: Intent = r.kind === 'play' ? { kind: 'play', gameId: r.gameId } : { kind: 'watch', username: r.username }
+        rejoining = { account: r.kind === 'play' ? account : ownAccount(s), server, intent: i, tries, timer: null }
+        const status = rejoinStatus(tries + 1)
+        if (i.kind === 'play') showPlayBoot(s, status)
+        else showBoot(status)
+        if (tries === 0) rejoin()
+        else rejoining.timer = setTimeout(rejoin, REJOIN_MS[tries - 1])
+        return
+      }
     }
     // a game still under way when it went is waiting in its save, and the menu says so
     const saved = r.kind === 'play' && live
@@ -392,6 +400,17 @@ function scheduleRetry(s: Session) {
   }, wait)
 }
 
+function rejoinAttempts(): number {
+  if (rejoining) return rejoining.tries
+  if (!game || !gameRecovery) return 0
+  const { tries, readyAt } = gameRecovery
+  return readyAt !== undefined && performance.now() - readyAt >= STABLE_GAME_MS ? 0 : tries
+}
+
+function rejoinStatus(attempt: number): string {
+  return `Reconnecting… (${attempt}/${REJOIN_MS.length + 1})`
+}
+
 /** The next try at the game `rejoining` names; with no token left to log in with, the menu. */
 function rejoin() {
   const j = rejoining
@@ -407,7 +426,7 @@ function rejoin() {
   }
   j.tries++
   const s = openSession(j.server, j.account?.username ?? null, j.intent)
-  if (j.intent.kind === 'play') showPlayBoot('Reconnecting…')
+  if (j.intent.kind === 'play') showPlayBoot(s, rejoinStatus(j.tries))
 }
 
 function clearRetry() {
@@ -571,8 +590,13 @@ function showBoot(text = 'Entering the dungeon…', illustrated = false) {
   return boot
 }
 
-function showPlayBoot(text: string) {
-  showBoot(text, true).loading.setActions()
+function showPlayBoot(s: Session, text: string) {
+  const { loading } = showBoot(text, true)
+  loading.setActions(['Cancel', () => {
+    if (session !== s) return
+    cancelStartPurge(s)
+    leaveFor(s)
+  }])
 }
 
 function cancelStartPurge(s: Session) {
@@ -606,7 +630,7 @@ function showStartupStatus(s: Session) {
       root.focus()
       s.send(cm.stopStaleProcessPurge())
     }])
-  } else showPlayBoot('Waiting for the game server…')
+  } else showPlayBoot(s, 'Waiting for the game server…')
 }
 
 function hideBoot() {
@@ -721,7 +745,7 @@ function startGame() {
   const launch = (starting = { session: s })
   const loading = boot?.loading.illustrated ? boot.loading : undefined
   if (loading) {
-    loading.text('Loading game data…')
+    if (s.state.version.gamedataVersion) loading.text('Loading game data…')
     if (!s.server.offline) loading.setActions()
   }
   void gameModule()
@@ -747,7 +771,12 @@ function startGame() {
 }
 
 function makeGame(GameScreen: typeof import('./game').GameScreen, s: Session, loading?: LoadingScreen): GameScreen {
+  gameRecovery = rejoining ? { tries: rejoining.tries } : null
+  const recovery = gameRecovery
   return new GameScreen(app, s, {
+    onReady() {
+      if (recovery) recovery.readyAt ??= performance.now()
+    },
     settings: getSettings,
     settingsPanel: (group, back, controls) => settingsPanel(group, {
       editTouchLayout: () => game?.openTouchLayoutSettings(), editSpellLayout: () => game?.openSpellLayoutSettings(),

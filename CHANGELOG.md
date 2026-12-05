@@ -1,5 +1,21 @@
 # What's new
 
+## 0.1.6-hotfix.2 — 2026-12-02
+
+- Fixed an online map update that could bring back the loading screen while moving. If the connection keeps dropping, the game shows each retry and returns to Play after six attempts.
+
+## 0.1.6-hotfix.1 — 2026-12-02
+
+- Hide the open/close toggle for the shortcut drawer or detached spell bar in Edit touch layout. The shortcuts stay open in place until you restore the toggle from the editor.
+
+## 0.1.6 — 2026-12-02
+
+- **Arrange your portrait HUD.** Open **Edit touch layout → Panels** from the tile-grid button beside fullscreen. Stack the character panel, message log, and attached spell bar or arrange them in rows or columns. Drag panels to swap them and adjust the panel area, text sizes, and visible lines.
+- **Customize the floating drawers.** Hold either drawer toggle to open its editor. Preview the shortcut drawer, resize its toggle, and drag shortcuts to reorder or remove them. The spell drawer now shows a chevron for its open or closed state.
+- **Hold a compass direction to run.** A tap still takes one step. Pinching the character panel or Message History adjusts and saves its text size independently.
+- **Resume online saves more reliably.** Continue shows WebTiles launcher questions during loading. If the server stops responding, you can retry the same save or return to Play.
+- Long equipment names and dungeon overview entries wrap cleanly. The shopping list updates its Mark and Unmark actions as you move, the character dump supports copying and downloading, and special stairs show the correct direction.
+
 ## 0.1.5-hotfix.2 — 2026-12-01
 
 - The main menu shows separate character summaries for confirmed ongoing runs, including when you have both a Stable and a Trunk run. Play Offline checks the saves on your device even when an engine installation record is missing.

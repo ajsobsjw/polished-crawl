@@ -44,7 +44,7 @@ describe('the site’s pages', () => {
         expect(doc.querySelector('a[href="https://github.com/vittis/polished-crawl/issues"]')).not.toBeNull()
         expect(html).not.toContain(`${SOURCE_URL}/issues`)
       }
-      const headers = fs.readFileSync(path.join(here, '..', 'public/_headers'), 'utf8')
+      const headers = fs.readFileSync(path.join(here, '..', 'public/_headers'), 'utf8').replace(/\r\n/g, '\n')
       expect(headers).toContain("script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'")
       expect(headers).toContain(`/offline-worker/*\n  Content-Security-Policy: ${ENGINE_WORKER_POLICY}`)
       expect(headers).toContain("frame-src 'none'")
