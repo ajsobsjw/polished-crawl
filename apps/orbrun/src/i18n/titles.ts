@@ -1,3 +1,5 @@
+import { branchPlaceZh } from './branches'
+
 // Dynamic titles that the engine composes with numbers or live state, so they
 // have no dictionary key. Each rule is narrow on purpose: a wrong guess here
 // would be visible on every menu.
@@ -26,10 +28,40 @@ const PRONOUN_ZH: Record<string, string> = { He: '他', She: '她', It: '它', T
 
 const SPELL_SCHOOLS: Record<string, string> = {
   Conjuration: '咒法系', Conjurations: '咒法系', Summoning: '召唤系', Summonings: '召唤系',
-  Necromancy: '死灵法术', Transmutation: '变形术', Fire: '火系', Ice: '冰系',
+  Necromancy: '死灵法术', Transmutation: '变形术', Transmutations: '变形术', Fire: '火系', Ice: '冰系',
   Air: '气系', Earth: '土系', Poison: '毒系', Hexes: '诅咒系', Charms: '魅惑系',
   Forgecraft: '锻造术', Alchemy: '炼金术', Translocation: '传送系', Translocations: '传送系',
 }
+
+const MAGIC_SCHOOL_NAMES: Record<string, string> = {
+  Earth: '大地', Fire: '火焰', Ice: '寒冰', Air: '空气', Poison: '毒素',
+  Conjuration: '咒法', Conjurations: '咒法', Summoning: '召唤', Summonings: '召唤',
+  Necromancy: '死灵', Transmutation: '变形', Transmutations: '变形',
+  Hexes: '诅咒', Charms: '魅惑', Forgecraft: '锻造', Alchemy: '炼金',
+  Translocation: '传送', Translocations: '传送',
+}
+
+const TRAINING_SKILLS: Record<string, string> = {
+  Spellcasting: '施法',
+  'Air Magic': '空气魔法',
+  'Fire Magic': '火焰魔法',
+  'Ice Magic': '冰霜魔法',
+  'Earth Magic': '大地魔法',
+  'Poison Magic': '毒素魔法',
+  Shapeshifting: '变形术',
+  Invocations: '祈祷',
+  Evocations: '释放',
+  Fighting: '战斗',
+  Stealth: '潜行',
+  Throwing: '投掷',
+  Armour: '护甲',
+  Dodging: '闪避',
+  Shields: '盾牌',
+}
+
+const SCHOOL_COMBO_RE = new RegExp(
+  `^(?:${Object.keys(SPELL_SCHOOLS).join('|')})(?:\\/(?:${Object.keys(SPELL_SCHOOLS).join('|')})){1,2}$`,
+)
 
 export function spellSchools(raw: string): string {
   const parts = raw.split('/')
@@ -38,13 +70,14 @@ export function spellSchools(raw: string): string {
 }
 
 export function spellTrainingSkill(raw: string): string | null {
-  const parts = raw.split(/\s+and\s+/)
-  const translated = parts.map((part) => {
-    const key = part.trim()
-    return key === 'Air Magic' ? '空气魔法'
-      : SPELL_SCHOOLS[key] ?? SPELL_SCHOOLS[key.replace(/ Magic$/, '')]
-  })
-  return translated.every((part): part is string => part !== null) ? translated.join('与') : null
+  const parts = raw.split(/\s*,\s*and\s+|\s+and\s+|\s*,\s*/).map((part) => part.trim()).filter(Boolean)
+  if (!parts.length) return null
+  const translated = parts.map((key) =>
+    TRAINING_SKILLS[key] ?? SPELL_SCHOOLS[key] ?? SPELL_SCHOOLS[key.replace(/ Magic$/, '')] ?? null,
+  )
+  if (!translated.every((part): part is string => part !== null)) return null
+  if (translated.length <= 1) return translated[0]
+  return `${translated.slice(0, -1).join('、')}与${translated[translated.length - 1]}`
 }
 
 const SPELL_NOISE: Record<string, string> = {
@@ -75,6 +108,11 @@ export function translateNoiseRow(text: string): string | null {
   return `噪音：${spellField('Noise', value)}`
 }
 
+const SPELL_RESIST_TOKENS: Record<string, string> = {
+  rF: '火抗', rC: '寒抗', rElec: '电抗', rPois: '毒抗', rNeg: '负能抗性', rN: '负能抗性',
+  rCorr: '抗腐蚀', rSteam: '蒸汽抗性', Will: '意志', AC: '护甲', EV: '闪避', SH: '格挡', None: '无',
+}
+
 export function spellField(label: string, raw: string): string {
   if (label === 'School' || label === 'Schools') return spellSchools(raw)
   if (label === 'Noise') {
@@ -84,8 +122,11 @@ export function spellField(label: string, raw: string): string {
   }
   if (raw === 'None' && /^(?:Defences|Resists|Resistances)$/.test(label)) return '无'
   if (label === 'Defences') {
-    return raw.replace(/\b(Defence|Defences|AC|EV|Will):\s*/g, (_match, inner: string) =>
-      `${({ Defence: '防御', Defences: '防御', AC: '护甲', EV: '闪避', Will: '意志' } as Record<string, string>)[inner]}：`)
+    return raw.replace(/\b(Defence|Defences|AC|EV|SH|Will):\s*/g, (_match, inner: string) =>
+      `${({ Defence: '防御', Defences: '防御', AC: '护甲', EV: '闪避', SH: '格挡', Will: '意志' } as Record<string, string>)[inner]}：`)
+  }
+  if (label === 'Resists' || label === 'Resistances') {
+    return raw.replace(/\b(rF|rC|rElec|rPois|rNeg|rN|rCorr|rSteam|Will|AC|EV|SH|None)\b/g, (tok) => SPELL_RESIST_TOKENS[tok])
   }
   return raw
 }
@@ -143,6 +184,7 @@ export const TITLE_RULES: TitleRule[] = [
       if (!m[1]) return '要前往哪里？'
       const hints = m[1].split(/, (?=(?:Tab(?:\/Enter)?|\?) - )/).map(hint => hint
         .replace(/^\? - help$/, '? - 帮助')
+        .replace(/^(Tab(?:\/Enter)?) - (.+)$/, (_, key: string, place: string) => `${key} - ${branchPlaceZh(place) ?? place}`)
         .replace(/^([_*]) - list branches$/, '$1 - 列出分支')
         .replace(/^\* - list waypoints$/, '* - 列出路标'))
       return `要前往哪里？（${hints.join('，')}）`
@@ -467,11 +509,11 @@ export const TITLE_RULES: TitleRule[] = [
   },
   {
     re: /^With your current stats and equipment, training (.+?) to ([\d.]+) would reduce your failure rate to (\d+)%\. This would take about ([\d.]+) XLs?\.?$/,
-    to: (m) => `以你当前的属性和装备，把${m[1]}训练到 ${m[2]} 可将失败率降到 ${m[3]}%。这大约需要 ${m[4]} 个等级。`,
+    to: (m) => `以你当前的属性和装备，把${spellTrainingSkill(m[1]) ?? m[1]}训练到 ${m[2]} 可将失败率降到 ${m[3]}%。这大约需要 ${m[4]} 个等级。`,
   },
   {
     re: /^With your current stats and equipment, training (.+?) to ([\d.]+) would reduce the failure rate to (\d+)%\. This would take about ([\d.]+) XLs?\.?$/,
-    to: (m) => `以你当前的属性和装备，将${m[1]}训练到 ${m[2]} 可将失败率降至 ${m[3]}%。这大约需要 ${m[4]} 个等级。`,
+    to: (m) => `以你当前的属性和装备，将${spellTrainingSkill(m[1]) ?? m[1]}训练到 ${m[2]} 可将失败率降至 ${m[3]}%。这大约需要 ${m[4]} 个等级。`,
   },
   {
     re: /^You can sustain at most (.+?) creatures? summoned by this spell\.$/,
@@ -484,18 +526,11 @@ export const TITLE_RULES: TitleRule[] = [
   },
   {
     re: /^It increases the power of your (.+) spells\.$/,
-    to: (m) => {
-      const schools: Record<string, string> = {
-        Ice: '冰系', Fire: '火系', Air: '气系', Earth: '土系', Poison: '毒系',
-        Conjuration: '咒法系', Summoning: '召唤系', Necromancy: '死灵法术',
-        Transmutation: '变形术', Hexes: '诅咒系',
-      }
-      return `它增强你${schools[m[1]] ?? m[1]}法术的威力。`
-    },
+    to: (m) => `它增强你${SPELL_SCHOOLS[m[1]] ?? spellSchools(m[1])}法术的威力。`,
   },
   {
     re: /^At your current (.+) skills, it has a (\d+)% chance to deal up to (\d+) additional (.+) damage\.$/,
-    to: (m) => `以你当前的${m[1]}技能，它有 ${m[2]}% 几率造成最多 ${m[3]} 点额外${m[4]}伤害。`,
+    to: (m) => `以你当前的${spellTrainingSkill(m[1]) ?? m[1]}技能，它有 ${m[2]}% 几率造成最多 ${m[3]} 点额外${m[4]}伤害。`,
   },
   {
     re: /^It falls into the [‘'"](.+?)[’'"] category\.$/,
@@ -523,13 +558,7 @@ export const TITLE_RULES: TitleRule[] = [
   },
   {
     re: /^It enhances your (.+) magic\.$/,
-    to: (m) => {
-      const s: Record<string, string> = {
-        Earth: '大地', Fire: '火焰', Ice: '寒冰', Air: '空气', Poison: '毒素',
-        Conjuration: '咒法', Summoning: '召唤', Necromancy: '死灵', Transmutation: '变形',
-      }
-      return `它增强你的${s[m[1]] ?? m[1]}魔法。`
-    },
+    to: (m) => `它增强你的${MAGIC_SCHOOL_NAMES[m[1]] ?? m[1]}魔法。`,
   },
   {
     re: /^You took it off (.+) on level (\d+) of the (.+)\.$/,
@@ -542,16 +571,10 @@ export const TITLE_RULES: TitleRule[] = [
   {
     re: /^Base hit: ([+-]?\d+)\s+Base damage: (\d+)\s+Base attack delay: ([\d.]+)$/,
     to: (m) => `基础命中：${m[1]}  基础伤害：${m[2]}  基础攻击延迟：${m[3]}`,
-  },  {
-    re: /^(Conjuration|Summoning|Necromancy|Transmutation|Fire|Ice|Air|Earth|Poison|Hexes)\/(Conjuration|Summoning|Necromancy|Transmutation|Fire|Ice|Air|Earth|Poison|Hexes)$/,
-    to: (m) => {
-      const s: Record<string, string> = {
-        Conjuration: '咒法系', Summoning: '召唤系', Necromancy: '死灵法术',
-        Transmutation: '变形术', Fire: '火系', Ice: '冰系', Air: '气系',
-        Earth: '土系', Poison: '毒系', Hexes: '诅咒系',
-      }
-      return `${s[m[1]]}／${s[m[2]]}`
-    },
+  },
+  {
+    re: SCHOOL_COMBO_RE,
+    to: (m) => spellSchools(m[0]),
   },
 ]
 

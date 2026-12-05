@@ -32,6 +32,7 @@ export interface Settings {
   depthLighting: boolean
   depthLightIntensity: number
   depthLightAnimation: boolean
+  offlineLowMemory: boolean
   depthLosFade: boolean
   /** Seconds per terrain visibility transition. */
   depthLosFadeDuration: number
@@ -129,6 +130,7 @@ export const defaultSettings: Settings = {
   depthLighting: false,
   depthLightIntensity: LIGHT_INTENSITY.default,
   depthLightAnimation: true,
+  offlineLowMemory: false,
   depthLosFade: false,
   depthLosFadeDuration: VISIBILITY_FADE_DURATION.default,
   depthIdleIntensity: 1,

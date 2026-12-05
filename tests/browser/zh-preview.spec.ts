@@ -482,6 +482,55 @@ for (const touch of [false, true]) {
       await expect(history.locator('.fg14')).toHaveText('消散了。')
     })
 
+    test('reflows dungeon overview entries without separating names from their details', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'formatted-scroller', tag: 'dungeon_overview', title: '',
+        text: [
+          '                    <white>Dungeon Overview and Level Annotations</white>', '',
+          '<green>Branches:</green> (press <white>G</white> to reach them and <white>?/b</white> for more information)',
+          '<yellow>Dungeon</yellow> <darkgrey>(15/15)*</darkgrey>       <yellow> Temple</yellow> <darkgrey>(1/1)</darkgrey> D:5     <yellow> Spider</yellow> <darkgrey>(0/4)</darkgrey> Lair:3',
+          '', '<green>Altars:</green>',
+          '<yellow>Ashenzari</yellow>          <white>Gozag ($854)</white>           <darkgrey>Kikubaaqudgha</darkgrey>',
+          '', '<green>Shops:</green> (press <white>$</white> to reach them - yellow denotes antique shop)',
+          '<lightgrey>D:7 </lightgrey><yellow>[</yellow>?!   <lightgrey>Orc:2 </lightgrey>[*',
+          '', '<green>Annotations:</green> (press <white>!</white> to add a new annotation)',
+          '<yellow>Lair:4</yellow> My note: Orc:2',
+        ].join('\n'),
+      }))
+      const overview = page.locator('.popup .dungeon-overview')
+      await expect(overview.locator('.branches > div')).toHaveText(['地牢 (15/15)*', '神殿 (1/1) 地牢:5', '蛛巢 (0/4) 兽巢:3'])
+      await expect(overview.locator('.altars > div')).toHaveCount(3)
+      await expect(overview.locator('.altars > div').nth(1)).toContainText('($854)')
+      await expect(overview.locator('.shops .fg14')).toHaveText('[')
+      await expect(overview).toContainText('兽巢:4 My note: Orc:2')
+      expect(await overview.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    })
+
+    test('localizes complete travel destinations in both the prompt card and message log', smoke, async ({ page }) => {
+      await page.goto('/testbed/map-lifecycle.html' + (touch ? '?preview-touch' : ''))
+      await page.waitForFunction(() => !!window.__orbrunMapLifecycle)
+      await page.evaluate((mode) => {
+        const game = window.__orbrunMapLifecycle
+        game.receive({ msg: 'msgs', messages: [
+          { text: '(N) <yellow>Spider Nest</yellow>   (M) Slime Pits   (O) Orcish Mines', channel: 2 },
+          { text: '(E) Elven Halls   (V) Vaults   (U) Depths', channel: 2 },
+          { text: 'Where to? (? - help)', channel: 2 },
+        ] })
+        game.receive({ msg: 'input_mode', mode })
+      }, MouseMode.PROMPT)
+      const card = page.locator('.prompt-card')
+      await expect(card.locator('.chip .label')).toHaveText(['蛛巢', '史莱姆坑', '兽人矿坑', '精灵大厅', '宝库', '深层', '帮助'])
+      await page.evaluate(() => window.__orbrunMapLifecycle.receive({
+        msg: 'ui-push', type: 'formatted-scroller', tag: 'message_history', title: '',
+        text: ' (N) <yellow>Spider Nest</yellow>   (M) Slime Pits   (O) Orcish Mines\n (E) Elven Halls   (V) Vaults   (U) Depths',
+      }))
+      const log = page.locator('.popup.type-formatted-scroller .body')
+      await expect(log.locator('.fg14')).toHaveText('蛛巢')
+      for (const place of ['(M) 史莱姆坑', '(O) 兽人矿坑', '(E) 精灵大厅', '(V) 宝库', '(U) 深层']) await expect(log).toContainText(place)
+    })
+
     test('localizes nearby creatures and their inspect controls', smoke, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('orbrun.settings', JSON.stringify({ showNearbyMonsters: true })))
       await page.goto('/testbed/map-lifecycle.html?nearby-monsters' + (touch ? '&preview-touch' : ''))

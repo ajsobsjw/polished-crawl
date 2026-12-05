@@ -3,7 +3,9 @@ import type { Focusable } from './focus'
 import type { LastCharacter, ServerInfo } from './servers'
 import type { GameLink } from '@orbrun/webtiles'
 import { charOf } from './morgues'
+import { getLang } from './i18n'
 import { gameChoice, shellText as tr } from './i18n/shell'
+import { translateSaveSummary } from './i18n/char-overview'
 
 export type MainPage = 'home' | 'play' | 'offline'
 
@@ -71,8 +73,13 @@ export class HomeView {
   private authStatus = h('div', { class: 'auth-status', role: 'status' })
   private status = h('div', { class: 'home-status', role: 'status' })
   private commands = h('nav', { class: 'menu polished-commands', 'aria-label': tr('Main menu') })
+  private reportToggle = h('summary', { dataset: { focus: 'offline-report' } }, tr('Recent offline startup log'))
+  private reportText = h('pre')
+  private report = h('details', { class: 'offline-report', hidden: true }, this.reportToggle, this.reportText)
   private content: HTMLElement
+  private subtitle: HTMLElement
   private footer: HTMLElement
+  private aboutBtn: HTMLButtonElement
   private news: HTMLButtonElement
   private quit: HTMLButtonElement
   private keyed = new Map<string, { el: HTMLElement; button: HTMLButtonElement; label: HTMLElement; sub: HTMLElement; row: HomeRow; also: HTMLElement }>()
@@ -80,6 +87,7 @@ export class HomeView {
   private serverId = ''
   private remembered = ''
   private serverShape = ''
+  private lang = ''
 
   constructor(private actions: HomeActions, private installPromotion?: HTMLElement) {
     this.select.onchange = () => actions.server(this.select.value)
@@ -92,17 +100,42 @@ export class HomeView {
     this.signedIn = h('div', { class: 'signed-in' }, this.identity, this.logout)
     this.register = h('button', { type: 'button', dataset: { focus: 'register' }, onclick: actions.register }, tr('Register'))
     this.authLinks = h('div', { class: 'auth-links' }, this.register, this.recovery)
+    this.aboutBtn = h('button', { type: 'button', dataset: { focus: 'about' }, onclick: actions.about }, tr('About & credits'))
     this.news = h('button', { type: 'button', dataset: { focus: 'news' }, onclick: actions.news }, tr('What’s new'))
     this.quit = h('button', { type: 'button', dataset: { focus: 'quit' }, onclick: actions.quit }, tr('Quit'))
     this.footer = h('footer', { class: 'polished-footer' },
-      h('div', { class: 'polished-footer-links' }, h('button', { type: 'button', dataset: { focus: 'about' }, onclick: actions.about }, tr('About & credits')), this.news, this.quit))
+      h('div', { class: 'polished-footer-links' }, this.aboutBtn, this.news, this.quit))
+    this.subtitle = h('p', { class: 'polished-subtitle' }, tr('Classic Crawl, with a 2.5D perspective and enhanced visual effects.'))
     this.content = h('div', { class: 'polished-content' },
       h('header', { class: 'account-bar' },
         this.offline, this.select, this.form, this.signedIn,
         h('div', { class: 'account-details' }, this.authLinks, this.authStatus)),
       h('main', { class: 'polished-main' }, h('h1', { class: 'polished-title', 'aria-label': 'Polished Crawl' }, h('span', { class: 'polished-eyebrow', 'aria-hidden': 'true' }, 'POLISHED'), h('span', { class: 'crawl-title', 'aria-hidden': 'true', 'data-text': 'CRAWL' }, 'CRAWL')),
-        h('p', { class: 'polished-subtitle' }, tr('Classic Crawl, with a 2.5D perspective and enhanced visual effects.')), this.status, this.commands))
+        this.subtitle, this.status, this.commands, this.report))
     this.el.append(this.content, this.footer)
+    this.lang = getLang()
+  }
+
+  private refreshLabels() {
+    this.lang = getLang()
+    this.reportToggle.textContent = tr('Recent offline startup log')
+    this.select.setAttribute('aria-label', tr('Server'))
+    this.user.setAttribute('aria-label', tr('Username'))
+    this.user.placeholder = tr('Username')
+    this.user.title = tr('Username')
+    this.pass.setAttribute('aria-label', tr('Password'))
+    this.pass.placeholder = tr('Password')
+    this.pass.title = tr('Password')
+    this.login.textContent = tr('Log in')
+    this.offline.textContent = tr('Offline play')
+    this.logout.textContent = tr('Log out')
+    this.register.textContent = tr('Register')
+    this.recovery.textContent = tr('Forgot password')
+    this.recovery.title = tr('Open the server’s own account recovery page')
+    this.aboutBtn.textContent = tr('About & credits')
+    this.news.textContent = tr('What’s new')
+    this.quit.textContent = tr('Quit')
+    this.subtitle.textContent = tr('Classic Crawl, with a 2.5D perspective and enhanced visual effects.')
   }
 
   focusLogin() {
@@ -111,7 +144,8 @@ export class HomeView {
 
   resetScroll() { this.content.scrollTop = 0 }
 
-  update(opts: { page: MainPage; quit: boolean; servers: ServerInfo[]; server: ServerInfo; username: string | null; remembered: string; busy: boolean; restoring: boolean; authStatus: string; rows: HomeRow[]; notices: HTMLElement[]; unread: boolean }): Focusable[] {
+  update(opts: { page: MainPage; quit: boolean; servers: ServerInfo[]; server: ServerInfo; username: string | null; remembered: string; busy: boolean; restoring: boolean; authStatus: string; rows: HomeRow[]; notices: HTMLElement[]; offlineReport?: string | null; unread: boolean }): Focusable[] {
+    if (getLang() !== this.lang) this.refreshLabels()
     if (opts.page !== this.page) {
       this.page = opts.page
       if (opts.page === 'home') this.commands.after(this.status)
@@ -123,11 +157,11 @@ export class HomeView {
     }
     this.commands.setAttribute('aria-label', tr(opts.page === 'home' ? 'Main menu' : opts.page === 'play' ? 'Play' : 'Play Offline'))
     this.quit.hidden = !opts.quit
-    const shape = JSON.stringify(opts.servers.map(s => [s.id, s.name, s.location]))
+    const shape = JSON.stringify([getLang(), ...opts.servers.map(s => [s.id, s.name, s.location])])
     if (shape !== this.serverShape) {
       this.select.replaceChildren(...opts.servers.map(s => {
         const place = s.location?.split(',', 1)[0].trim()
-        return h('option', { value: s.id }, place ? `${s.name} · ${place}` : s.name)
+        return h('option', { value: s.id }, place ? `${s.name} · ${tr(place)}` : s.name)
       }))
       this.serverShape = shape
     }
@@ -138,7 +172,7 @@ export class HomeView {
       this.remembered = opts.remembered
     }
     this.select.value = opts.server.id
-    this.select.title = [opts.server.name, opts.server.location].filter(Boolean).join(' · ')
+    this.select.title = [opts.server.name, opts.server.location ? tr(opts.server.location) : ''].filter(Boolean).join(' · ')
     this.form.hidden = !!opts.username || !!opts.server.offline || opts.restoring
     this.signedIn.hidden = !opts.username || !!opts.server.offline
     this.select.hidden = !!opts.server.offline
@@ -155,6 +189,10 @@ export class HomeView {
     this.news.classList.toggle('unread', opts.unread)
     this.news.setAttribute('aria-label', tr(opts.unread ? 'What’s new (unread)' : 'What’s new'))
     if (this.status.textContent !== opts.notices.map(n => n.textContent).join('')) this.status.replaceChildren(...opts.notices)
+    this.report.hidden = !opts.offlineReport
+    if (this.report.hidden) this.report.open = false
+    const report = opts.offlineReport ?? ''
+    if (this.reportText.textContent !== report) this.reportText.textContent = report
     const ids = new Set(opts.rows.map(r => r.id))
     for (const [id, entry] of this.keyed) if (!ids.has(id)) { entry.el.remove(); this.keyed.delete(id) }
     const items: Focusable[] = []
@@ -170,7 +208,7 @@ export class HomeView {
         this.keyed.set(row.id, entry)
       }
       const label = tr(row.label)
-      const sub = tr(row.sub ?? '')
+      const sub = tr(row.id.startsWith('play:') ? translateSaveSummary(row.sub ?? '') : row.sub ?? '')
       entry.row = row
       entry.label.textContent = row.id.startsWith('play:') ? gameChoice(label) : label
       entry.sub.textContent = sub.startsWith('Continue ') ? gameChoice(sub) : sub
@@ -194,6 +232,8 @@ export class HomeView {
         items.push({ id: action.id, label: action.ariaLabel ?? action.label, el: button, row: i, col: j + 1, activate: () => action.fn?.() })
       }
     }
+    if (!this.report.hidden) items.push({ id: 'offline-report', label: this.reportToggle.textContent ?? '', el: this.reportToggle, row: opts.rows.length, col: 0,
+      activate: () => { this.report.open = !this.report.open } })
     const controls = Array.from(this.el.querySelectorAll<HTMLElement>('.account-bar [data-focus], .polished-footer-links button')).filter(el => {
       if (!el.closest('[hidden]')) return true
       el.classList.remove('focused')

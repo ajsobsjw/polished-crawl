@@ -18,7 +18,10 @@
 
 :root {
   --ui-scale: 1;
-  --mono: 'DejaVu Sans Mono', Menlo, Consolas, monospace;
+  --cjk-sans: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  --mono: 'DejaVu Sans Mono', Menlo, Consolas, 'Noto Sans Mono CJK SC', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', monospace;
+  --sans: 'IBM Plex Sans', var(--cjk-sans);
+  --display: 'Barlow Condensed', var(--cjk-sans);
   /* the weight of every word that is not bold on purpose: the page's, the canvases' labels (hud.ts textWeight) */
   --text-weight: 400;
   /* how far a glyph of grid text hangs out of its cell, top and bottom (below, "Every line of grid text") */
@@ -503,7 +506,7 @@ select {
   margin-bottom: 0.6rem;
 }
 .frame.menu-frame .brand .head .place {
-  font: 700 clamp(2.4rem, 6vw, 3.2rem)/1.05 'Barlow Condensed', sans-serif;
+  font: 700 clamp(2.4rem, 6vw, 3.2rem)/1.05 var(--display);
   letter-spacing: 0;
   color: var(--gold-bright);
   text-shadow: 0 2px 18px #000;
@@ -3743,8 +3746,20 @@ canvas.minimap { display: block; image-rendering: pixelated; }
    occupy twice that width, so keep their translated lines proportional and let
    the popup wrap them again at the actual viewport width. */
 .popup .localized-describe {
-  font-family: system-ui, 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  font-family: system-ui, var(--cjk-sans);
   line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) .body:lang(zh) {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.popup .localized-describe .ctable,
+.popup:is(.type-describe-generic, .type-describe-item, .type-describe-spell, .type-describe-cards, .type-describe-monster, .type-describe-god, .type-describe-feature-wide) .body:lang(zh) .ctable {
+  column-gap: 1.5ch;
+}
+.popup .localized-describe .ccell {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .popup .localized-describe pre {
@@ -3769,8 +3784,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .popup .localized-describe .grid {
   max-width: 100%;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
+  overflow-x: auto;
 }
 .popup .localized-describe .form-scroll {
   display: block;
@@ -4205,6 +4220,13 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     gap: 0.3em;
     padding: 0.1em 0.2em;
   }
+  .newgame .button:lang(zh) {
+    gap: 0.25em;
+    padding: 0.12em 0.15em;
+    white-space: normal;
+    line-height: 1.3;
+    min-width: 0;
+  }
 }
 
 /* a console table on a phone held upright (overlays.ts splitColumns): crawl's eighty-column rows would wrap
@@ -4240,10 +4262,6 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
-  .popup.localized-columns .cols {
-    grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
-    column-gap: 0.7em;
-  }
   .popup .cols {
     display: grid;
     /* an empty track first takes up the slack, so the name has the whole width and the values hug the right */
@@ -4265,11 +4283,23 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   }
   .popup.localized-columns .cols {
     grid-template-columns: minmax(0, 1fr) var(--menu-trailing-columns);
+    column-gap: 0.65em;
+    row-gap: 0.1em;
+    align-items: baseline;
+  }
+  .popup.localized-columns .cols > .col:first-child {
+    overflow-wrap: anywhere;
   }
   .popup.localized-columns .cols > .col:not(:first-child) {
     grid-column-start: auto;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .popup.localized-columns > .title {
+    margin-inline: 0.4rem;
+  }
+  .popup.localized-columns > .body {
+    padding-inline: 0.4rem;
   }
   /* the title's right edge in line with the rows' (.popup li's own padding inside the body's) */
   .popup:not(.localized-columns) .title .cols {
@@ -4744,6 +4774,9 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .monsters .group .name:lang(zh) {
+    max-width: 14em;
+  }
   .frame .item {
     font-size: 1.1rem;
   }
@@ -4846,7 +4879,8 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .monster-tooltip {
   max-width: min(30rem, calc(100% - 16px));
   max-height: calc(100% - 16px);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 /* text cursor while the game reads a line in the message pane (messages.js) */
@@ -4963,6 +4997,27 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 }
 .overlay-stack > .popup:not([data-client]):has(~ .popup:not(.hidden)) {
   filter: brightness(0.4) saturate(0.6);
+}
+
+.popup .dungeon-overview {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.dungeon-overview .overview-heading {
+  margin: 0.85em 0 0.22em;
+}
+
+.dungeon-overview .overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr));
+  gap: 0.15em 0.85em;
+  margin-bottom: 0.4em;
+}
+
+.dungeon-overview .overview-grid.altars {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
 }
 
 /* Keep phone overlays legible without blurring the animated dungeon behind them. */
@@ -5585,7 +5640,7 @@ canvas.minimap { display: block; image-rendering: pixelated; }
     --arrow-width: clamp(24px, 7cqi, 40px);
     grid-template-columns: var(--arrow-width) var(--setting-value-width, clamp(40px, 14cqi, 72px)) var(--arrow-width);
   }
-  .sectioned-settings .settings-section[aria-label='Health bars'] {
+  .sectioned-settings .settings-section:is([data-section='Health bars'], [aria-label='Health bars']) {
     --setting-value-width: max(72px, 9ch);
   }
   :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control button.arrow {
@@ -5908,3 +5963,33 @@ canvas.minimap { display: block; image-rendering: pixelated; }
 .audio-download > .audio-status { flex: 0 0 100%; font-size: .85em; color: var(--ink); overflow-wrap: anywhere; }
 .audio-details { padding: .5em 1em; overflow-wrap: anywhere; }
 .audio-details p { white-space: pre-wrap; font-size: .85em; }
+
+/* Chinese typography, tracking, line-height, and settings value track refinements */
+:lang(zh) :is(
+  .frame.menu-frame .brand .head .lede,
+  .popup.tag-skill_target > .header .what,
+  .popup.ours .header,
+  .sectioned-settings .settings-section h2,
+  .popup.bindings-sheet th,
+  .popup.palette .chip
+) {
+  letter-spacing: 0.03em;
+}
+:lang(zh) :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .label {
+  line-height: 1.4;
+}
+:lang(zh) :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .value {
+  grid-template-columns: var(--setting-target, 36px) 12ch var(--setting-target, 36px);
+  line-height: 1.35;
+}
+:lang(zh) :where(.popup .body:not(.localized-describe), .popup .footer, .popup .more, .popup .actions, .settings-shortcuts, .frame.menu-frame .menu-msg) {
+  line-height: 1.45;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  :lang(zh) :is(.frame.menu-frame .settings.menu.game.sectioned-settings, .popup.settings.command-menu.sectioned-settings) li.setting-control .value {
+    grid-template-columns: var(--arrow-width) var(--setting-value-width, clamp(48px, 18cqi, 84px)) var(--arrow-width);
+  }
+  :lang(zh) .sectioned-settings .settings-section:is([data-section='Health bars'], [aria-label='Health bars']) {
+    --setting-value-width: max(84px, 11ch);
+  }
+}

@@ -55,14 +55,28 @@ function translateProse(key: string, source: string): string | null {
   if (!entry) return null
   const [en, upstream] = entry
   const zh = MUTATION_PROSE_ZH[key] ?? upstream
-  const pattern = en.split(/(%value%|%key%)/).map(part =>
-    part === '%value%' ? dynamic[key] : part === '%key%' ? '([^.!?]{1,40})' : escape(part)).join('')
+  const keyGroups: number[] = []
+  let groupIndex = 1
+  const pattern = en.split(/(%value%|%key%)/).map(part => {
+    if (part === '%value%') {
+      const sub = dynamic[key] ?? '(.+?)'
+      groupIndex += (sub.match(/(?<!\\)\((?!\?)/g) ?? []).length
+      return sub
+    }
+    if (part === '%key%') {
+      keyGroups.push(groupIndex++)
+      return '([^.!?]{1,40})'
+    }
+    return escape(part)
+  }).join('')
   // Keep the actual shortcut and its markup rather than translating the key
   // or reconstructing its colour from the dictionary.
   const match = new RegExp(`^${pattern}$`).exec(source.replace(/\s+/g, ' ').trim())
   if (!match || !zh) return null
-  return zh.replace(/%([12])|<input>\$cmd\[[^\]]+\]<\/input>/g, (_whole, index?: string) => {
-    const value = match[index ? Number(index) : 1] ?? ''
+  let keyCursor = 0
+  return zh.replace(/%(\d+)|<input>\$cmd\[[^\]]+\]<\/input>/g, (_whole, index?: string) => {
+    const group = index ? Number(index) : (keyGroups[keyCursor++] ?? 1)
+    const value = match[group] ?? ''
     return own(energy, value) ? energy[value] : value
   })
 }
@@ -145,6 +159,7 @@ const extraRows: Record<string, string> = {
   'Your equipment is entirely melded.': '你的所有装备都已融入身体。',
   'Your weapons and armour are melded.': '你的武器和护甲都已融入身体。',
   'Your auxiliary armour is melded.': '你的附属护甲已融入身体。',
+  'Your equipment is almost entirely melded.': '你的装备几乎全部融入身体。',
   'Your equipment is almost entirely melded': '你的装备几乎全部融入身体。',
   'You cover ground slowly.': '你的移动速度较慢。',
   'You often become slowed when damaged by fire.': '受到火焰伤害时，你常会减速。',
@@ -164,20 +179,57 @@ const futureRows = new Map(Object.keys(shortRows).map(row => [row
   .replace(/ can /g, ' will be able to ').replace(/ have /g, ' will have ')
   .replace(/ are /g, ' will be ').replace(/ is /g, ' will be '), row]))
 
+function replacePlainSpan(source: string, start: number, end: number, replacement: string): string {
+  let plainPos = 0
+  let out = ''
+  let inserted = false
+  const tokens = source.split(/(<\/?(?:bg:)?[a-z]+>)/i)
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (i % 2 === 1) {
+      if (plainPos <= start || plainPos >= end) out += tok
+      continue
+    }
+    const tokStart = plainPos
+    const tokEnd = plainPos + tok.length
+    plainPos = tokEnd
+    if (tokEnd <= start || tokStart >= end) {
+      out += tok
+    } else {
+      if (tokStart < start) out += tok.slice(0, start - tokStart)
+      if (!inserted) {
+        out += replacement
+        inserted = true
+      }
+      if (tokEnd > end) out += tok.slice(end - tokStart)
+    }
+  }
+  return out
+}
+
 export function translateMutationRow(source: string): string {
   if (!isZh()) return source
   const plain = stripDcss(source)
   const m = /^(\s*(?:\S [-+ ] )?)(.*?)(\s+XL \d+| \[\d+\.\d+\])?(\s*)$/s.exec(plain)
   if (!m) return source
   let core = m[2]
+  let leadWrappers = 0
   while ((core.startsWith('[') && core.endsWith(']')) || (core.startsWith('(') && core.endsWith(')'))) {
     core = core.slice(1, -1)
+    leadWrappers++
   }
   const future = m[3] ? futureRows.get(core) : undefined
   const zh = translateShort(core)
   const translated = zh === core && future ? `届时：${shortRows[future]}` : zh
   let out = source
-  if (translated !== core) out = out.replace(core, () => translated)
+  if (translated !== core) {
+    if (out.includes(core)) {
+      out = out.replace(core, () => translated)
+    } else {
+      const start = m[1].length + leadWrappers
+      out = replacePlainSpan(out, start, start + core.length, translated)
+    }
+  }
   if (m[3]?.includes('XL ')) out = out.replace(/\bXL (\d+)/, '等级 $1')
   return out
 }

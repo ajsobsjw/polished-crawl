@@ -1,11 +1,27 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { TileCache, type Context2d } from '../src/tiles.js'
+import { StampAtlas } from '../src/stamp-atlas.js'
 
 class Canvas {
   constructor(public width: number, public height: number) {}
   getContext() { return new Proxy({}, { get: () => vi.fn() }) }
 }
 afterEach(() => vi.unstubAllGlobals())
+
+it('reuses atlas slots only after the frame boundary and releases the backing surface', () => {
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  const atlas = new StampAtlas(16, 2, 1), paint = vi.fn()
+  const a = atlas.get('a', paint)!, b = atlas.get('b', paint)!
+  expect(a.canvas).toBe(b.canvas)
+  expect([a.x, b.x]).toEqual([0, 16])
+  expect(atlas.get('c', paint)).toBeUndefined()
+  atlas.beginFrame()
+  expect(atlas.get('c', paint)).toEqual(a)
+  expect(atlas.get('b', paint)).toEqual(b)
+  expect(paint).toHaveBeenCalledTimes(3)
+  atlas.clear()
+  expect(a.canvas.width * a.canvas.height).toBe(0)
+})
 
 it('keeps submitted fades separate within a frame and reuses them in later frames', () => {
   vi.stubGlobal('OffscreenCanvas', Canvas)

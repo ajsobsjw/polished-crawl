@@ -1,4 +1,6 @@
 import { isZh, t, tItem, tTitle, tMore } from './index'
+import { branchPlaceZh } from './branches'
+import { godDisplayName } from './gods'
 import { spellReason } from './spell-reasons'
 
 const labels = new Map([
@@ -135,10 +137,25 @@ const itemWarningActions: Record<string, string> = {
 const itemWarningPattern = new RegExp(`^Really (${Object.keys(itemWarningActions).sort((a, b) => b.length - a.length).join('|')})\\s+([\\s\\S]+?)\\?$`)
 
 /** Presentation only: option labels and key extraction must use the original prompt. */
+export function travelDestinationText(text: string): string {
+  if (!isZh()) return text
+  const [place, suffix = ''] = /^(.*?)( @ \(x,y\))?$/.exec(text)?.slice(1) ?? [text]
+  const branch = branchPlaceZh(place)
+  return branch ? branch + suffix : place === 'TSO' ? '光辉者' : godDisplayName(text, t)
+}
+
+export function promptOptionText(text: string, question: string): string {
+  if (!/^\s*Where to\?/.test(question)) return promptText(text)
+  const place = travelDestinationText(text)
+  return place === text ? promptText(text) : place
+}
+
 export function promptText(text: string): string {
   if (!isZh()) return text
-  const travelPrompt = /^Where to\?\s*\(Tab\/Enter - (.+?)(?:, \? - help)?\)\s*$/.exec(text.trim())
-  if (travelPrompt) return `要前往哪里？\nTab/Enter：前往 ${travelPrompt[1]}；?：帮助`
+  const travelPrompt = /^Where to\?\s*\((Tab(?:\/Enter)?) - (.+?)(, \? - help)?\)\s*$/.exec(text.trim())
+  if (travelPrompt) return `要前往哪里？\n${travelPrompt[1]}：前往 ${travelDestinationText(travelPrompt[2])}${travelPrompt[3] ? '；?：帮助' : ''}`
+  const depth = /^What level of (.+?)\? \(default (.+?), \? - help\)$/.exec(text.trim())
+  if (depth) return `要前往${travelDestinationText(depth[1])}的哪一层？（默认：${travelDestinationText(depth[2])}；?：帮助）`
   // Log questions can have trailing padding; menu titles can be hard-wrapped.
   // Preserve the original text for untranslated prompts and the multiline shop footer below.
   const plain = text.trim().replace(/\s+/g, ' ')

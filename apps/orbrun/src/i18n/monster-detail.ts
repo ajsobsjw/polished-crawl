@@ -30,7 +30,7 @@ const epithets: Record<string, string> = {
   'Kirke, Weaver of Myths': '神话编织者', 'Lodul the Thunderous': '雷鸣',
   'Lom Lobon, Demon Lord of Forbidden Knowledge': '禁忌知识的魔君', 'Louise the Corrupted': '堕落的',
   'Maggie the Vainglorious': '爱慕虚荣的', 'Mara, Lord of Illusions': '幻象之主', 'Margery the Dragonslayer': '屠龙者',
-  'Maurice the Thief': '窃贼', 'Menkaure, Prince of Dust': '尘埃王子', 'Mennas, the Voice of Zin': '津之声',
+  'Maurice the Thief': '窃贼', 'Menkaure, Prince of Dust': '尘埃王子', 'Mennas, the Voice of Zin': '辛之声',
   'Mlioglotl, the Unformed Horror': '无形恐魔', 'Mnoleg, Demon Lord of Chaos': '混沌魔君',
   'Murray the Demonic Talking Skull': '会说话的恶魔颅骨', 'Natasha, Servant of Life and Death': '生死侍从',
   'Nellie, Star of the Show': '舞台明星', 'Nergalle, Lorekeeper of the Fallen': '亡者传说的守护人',
@@ -61,6 +61,18 @@ export function monsterTitle(title: string): string {
   if (draugr) {
     const species = tExact(draugr[1])
     if (species !== draugr[1]) return `${species}尸鬼`
+  }
+  const bare = title.replace(/^(?:an?|the)\s+/i, '').replace(/\.$/, '')
+  if (/^laughing skull$/i.test(bare)) return '笑颅骨'
+  const ugly = /^(red|white|green|brown|purple|cyan) ((?:very )?ugly thing)$/i.exec(bare)
+  if (ugly) {
+    const colours: Record<string, string> = { red: '红', white: '白', green: '绿', brown: '棕', purple: '紫', cyan: '青' }
+    return `${colours[ugly[1].toLowerCase()]}色${t(ugly[2].toLowerCase())}`
+  }
+  const beast = /^(?:(juvenile|mature|elder) )?weirdshock beast$/i.exec(bare)
+  if (beast) {
+    const ages: Record<string, string> = { juvenile: '幼年', mature: '成年', elder: '老年' }
+    return `${ages[beast[1]?.toLowerCase()] ?? ''}异电兽`
   }
   return knownMonsterTitle(title) ?? tTitle(title)
 }
@@ -144,6 +156,7 @@ const AUXILIARY: Record<string, string> = {
 }
 
 function attackName(name: string): string {
+  if (/^bound /.test(name)) return `${attackName(name.slice(6))}（已束缚）`
   // Bare +N often disappears in the item dictionary's exact lookup. It is
   // part of the engine's displayed weapon stats, not a translation token.
   const plus = /^([+-]\d+) (.+)$/.exec(name)
@@ -173,7 +186,7 @@ const combatTerms: Record<string, string> = {
   'holy wrath': '神圣愤怒', electrocution: '电击', distortion: '扭曲', concussion: '震荡',
   'foul flame': '污秽烈焰', acid: '酸', corrosion: '腐蚀', steam: '蒸汽', damnation: '炼狱之火',
   miasma: '瘴气', torment: '折磨', drowning: '溺水', blinding: '致盲', 'clouds of all kinds': '各类云雾',
-  silver: '银质', zin: '津', venom: '毒素', poison: '中毒', chaos: '混沌', antimagic: '反魔法',
+  silver: '银质', zin: '辛', venom: '毒素', poison: '中毒', chaos: '混沌', antimagic: '反魔法',
   valour: '英勇', entangling: '缠绕', curare: '箭毒', 'strong poison': '强效中毒',
   'acid damage': '酸液伤害', 'cold damage': '寒冷伤害', 'fire damage': '火焰伤害', 'electric damage': '电击伤害',
   'blink self': '自身闪现', 'blink together with the defender': '与目标一同闪现', 'cause confusion': '造成混乱',
@@ -198,33 +211,83 @@ const combatTerms: Record<string, string> = {
   'blink the defender repeatedly': '使目标反复闪现',
 }
 
-function combatValue(text: string): string {
-  return text.replace(/\(base (\d+)\)/g, '（基础 $1）').replace(/\(max (\d+)( each| damage)?\)/g,
-    (_, value, unit) => `（${unit === ' each' ? '每次' : ''}最多 ${value}${unit === ' damage' ? ' 点伤害' : ''}）`)
-    .replace(/\((\d+-\d+) dam\)/g, '（$1 点伤害）').replace(/\(if damage dealt\)/g, '（造成伤害时）')
-    .replace(/per (\d+) attacks/g, '每 $1 次攻击').replace(/\b each\b/g, '（每次）')
-    .replace(/[a-z][a-z'&/, -]*/gi, value => {
-      // Match phrases before individual damage types; keep unknown effects as-is.
-      const key = value.trimEnd().toLowerCase()
-      return Object.hasOwn(combatTerms, key) ? combatTerms[key] + value.slice(key.length) : value
+function translateCombatPhrase(value: string): string {
+  const trimmed = value.trimEnd()
+  const key = trimmed.toLowerCase()
+  const trail = value.slice(trimmed.length)
+  if (Object.hasOwn(combatTerms, key)) return combatTerms[key] + trail
+  if (trimmed.includes(',')) {
+    const parts = trimmed.split(/(\s*,\s*)/)
+    let changed = false
+    const mapped = parts.map((part, idx) => {
+      if (idx % 2) return part
+      const sub = translateCombatPhrase(part)
+      if (sub !== part) changed = true
+      return sub
     })
+    if (changed) return mapped.map((p, idx) => (idx % 2 ? '，' : p)).join('') + trail
+  }
+  if (trimmed.includes('/')) {
+    const parts = trimmed.split('/')
+    const mapped = parts.map((p) => {
+      const k = p.trim().toLowerCase()
+      return Object.hasOwn(combatTerms, k) ? combatTerms[k] : p
+    })
+    if (mapped.some((p, idx) => p !== parts[idx])) return mapped.join('/') + trail
+  }
+  return value
+}
+
+function combatValue(text: string): string {
+  return text.split(/(<\/?(?:bg:)?[a-z]+>)/i).map((seg, i) => {
+    if (i % 2) return seg
+    return seg.replace(/\(base (\d+)\)/g, '（基础 $1）').replace(/\(max (\d+)( each| damage)?\)/g,
+      (_, value, unit) => `（${unit === ' each' ? '每次' : ''}最多 ${value}${unit === ' damage' ? ' 点伤害' : ''}）`)
+      .replace(/\((\d+-\d+) dam\)/g, '（$1 点伤害）').replace(/\(if damage dealt\)/g, '（造成伤害时）')
+      .replace(/per (\d+) attacks/g, '每 $1 次攻击').replace(/\b each\b/g, '（每次）')
+      .replace(/[a-z][a-z'&/, -]*/gi, translateCombatPhrase)
+  }).join('')
+}
+
+function translateAttackCell(cell: string): string | null {
+  const plain = stripDcss(cell)
+  const row = /^(?:(\d+)x )?([^:]+)(?:: (.*))?$/.exec(plain)
+  if (!row) return null
+  const type = row[2].toLowerCase()
+  const name = combatTerms[type] ?? AUXILIARY[type] ?? t(row[2])
+  const weapon = row[3] ? attackName(row[3]) : ''
+  const rendered = `${row[1] ? `${row[1]}× ` : ''}${name}${weapon ? `：${weapon}` : ''}`
+  if (!cell.includes('<')) return rendered
+  const outer = /^((?:<[a-z]+>)+)([^<>]+)((?:<\/[a-z]+>)+)$/i.exec(cell)
+  if (outer) return `${outer[1]}${rendered}${outer[3]}`
+  const openOnly = /^((?:<[a-z]+>)+)([^<>]+)$/i.exec(cell)
+  if (openOnly) return `${openOnly[1]}${rendered}`
+  // Inline tags inside the weapon part (e.g. "Hit: <cyan>+2 dagger</cyan>").
+  const taggedWeapon = /^((?:<[^>]+>)*(?:\d+x )?)([^:<]+)((?:<\/[^>]+>)*: )(.*)$/.exec(cell)
+  if (taggedWeapon) {
+    const [, lead, rawType, sep, rawWeapon] = taggedWeapon
+    const zhType = combatTerms[rawType.trim().toLowerCase()] ?? AUXILIARY[rawType.trim().toLowerCase()] ?? t(rawType.trim())
+    const zhWeapon = rawWeapon.replace(/([^<>]+)/g, (seg) => (/[A-Za-z]/.test(seg) ? attackName(seg) : seg))
+    return `${lead.replace(/(\d+)x /, '$1× ')}${zhType}${sep.replace(': ', '：')}${zhWeapon}`
+  }
+  return rendered
 }
 
 export function monsterAttackTable(body: string): string {
   const lines = body.split('\n')
   for (let i = 0; i < lines.length; i++) {
-    const header = /^(Attacks?)\s{2,}Max Damage(?:(\s{2,})Range)?(?:\s{2,}(Bonus|After Damaging Hits))?\s*$/.exec(lines[i])
+    const plainHeader = stripDcss(lines[i])
+    const header = /^(Attacks?)\s{2,}Max Damage(?:(\s{2,})Range)?(?:\s{2,}(Bonus|After Damaging Hits))?\s*$/.exec(plainHeader)
     if (!header) continue
-    lines[i] = '攻击    最大伤害' + (header[2] ? '    射程' : '') + (header[3] ? `    ${header[3] === 'Bonus' ? '附加效果' : '造成伤害后'}` : '')
+    const zhHeader = '攻击    最大伤害' + (header[2] ? '    射程' : '') + (header[3] ? `    ${header[3] === 'Bonus' ? '附加效果' : '造成伤害后'}` : '')
+    const headerOuter = /^((?:<[a-z]+>)+)[^<>]+((?:<\/[a-z]+>)+)\s*$/i.exec(lines[i])
+    lines[i] = headerOuter ? `${headerOuter[1]}${zhHeader}${headerOuter[2]}` : zhHeader
     while (i + 1 < lines.length) {
       const cells = lines[i + 1].trimEnd().split(/ {2,}/)
-      if (cells.length < 2 || !/^\d/.test(cells[1]) || cells.length > 4 || cells.some(cell => cell.includes('<'))) break
-      const row = /^(?:(\d+)x )?([^:]+)(?:: (.*))?$/.exec(cells[0])
-      if (!row) break
-      const type = row[2].toLowerCase()
-      const name = combatTerms[type] ?? AUXILIARY[type] ?? t(row[2])
-      const weapon = row[3] ? attackName(row[3]) : ''
-      lines[++i] = [`${row[1] ? `${row[1]}× ` : ''}${name}${weapon ? `：${weapon}` : ''}`, ...cells.slice(1).map(combatValue)].join('    ')
+      if (cells.length < 2 || !/^\d/.test(stripDcss(cells[1])) || cells.length > 4) break
+      const first = translateAttackCell(cells[0])
+      if (!first) break
+      lines[++i] = [first, ...cells.slice(1).map(combatValue)].join('    ')
     }
   }
   return lines.join('\n')
@@ -232,9 +295,15 @@ export function monsterAttackTable(body: string): string {
 
 const statLabels: Record<string, string> = { 'Max HP': '最大生命', Will: '意志', AC: '护甲', EV: '闪避', SH: '格挡',
     rF: '火抗', rC: '寒抗', rPois: '毒抗', rNeg: '负能抗性', rElec: '电抗', Threat: '威胁', Class: '类别', Size: '体型', Int: '智力', Regen: '再生' }
-const statValues: Record<string, string> = { 'V. Small': '极小', 'V. Large': '极大', Nonliv: '非生命', Insect: '昆虫', Plant: '植物', Animal: '动物',
-  Tiny: '微小', Small: '小', Medium: '中', Large: '大', Big: '巨大', Giant: '巨型', Lethal: '致命', Natural: '自然', Human: '人类',
-  Minor: '轻微', Undead: '亡灵', Mindless: '无心智', None: '无' }
+const statValues: Record<string, string> = {
+  'V. Small': '极小', 'V. Large': '极大', Nonliv: '非生命', Insect: '昆虫', Plant: '植物', Animal: '动物',
+  Demon: '恶魔', Holy: '神圣', Construct: '构装体',
+  Tiny: '微小', Small: '小', Medium: '中', Large: '大', Big: '巨大', Huge: '庞大', Giant: '巨型',
+  Trivial: '微不足道', Easy: '简单', Low: '低', High: '高', 'Very Low': '极低', 'Very High': '极高',
+  Dangerous: '危险', Nasty: '棘手', 'Extremely Dangerous': '极度危险', Lethal: '致命',
+  Natural: '自然', Human: '人类', Normal: '普通', Average: '一般',
+  Minor: '轻微', Undead: '亡灵', Mindless: '无心智', None: '无',
+}
 const statKey = Object.keys(statLabels).join('|')
 const statStart = new RegExp(`^(?:${statKey}):`)
 const statField = new RegExp(`\\b(${statKey}):([ \\t]*(?:<[^>]+>[ \\t]*)*)((?:(?!\\b(?:${statKey}):)[^<])+)?`, 'g')
@@ -262,7 +331,7 @@ export function monsterDetailLine(raw: string): string | null {
       .replace(/\(normally travels (faster|slower) than you\)/g, (_, pace) => `（通常比你${pace === 'faster' ? '快' : '慢'}）`)
       .replace('(but often pauses)', '（但经常停顿）').replace(/\s*\(([^)]+)\)/g, '（$1）')}`
   }
-  const hit = /^You have about (\d+)% to hit with your (.+?)(?: and (\d+)% to hit with your (.+?))?((?: \([^()]+\))*)\.$/.exec(line)
+  const hit = /^You have about (\d+)% to hit with (?:your |the |an? )?(.+?)(?: and (\d+)% to hit with (?:your |the |an? )?(.+?))?((?: \([^()]+\))*)\.$/.exec(line)
   if (hit) {
     const notes = [...hit[5].matchAll(/ \(([^()]+)\)/g)].map(([, note]) => {
       const distance = /^while you are blinded and from distance (\d+)$/.exec(note)
@@ -308,21 +377,23 @@ export function monsterDetailLine(raw: string): string | null {
       return m ? labels[m[1]] + m[2].split(/,? and |, /).map(part => combatTerms[part] ?? t(part)).join('、') : clause
     }).join('；')}。`
     const fixed: Record<string, string> = {
+      'covered with eyes and tentacles, and it flickers and crackles with electricity.': '它长满了眼睛和触手，周身电光闪烁，噼啪作响。',
+      'mature, stronger than a juvenile but weaker than its elders.': '它已成年，比幼兽强壮，但不及年长的同类。',
       'incapable of using stairs.': '无法使用楼梯。', 'can fly.': '能飞行。', 'an unusual item.': '本身是一件特殊物品。',
       'can burrow through diggable terrain.': '能掘穿可挖掘的地形。',
       'can use ranged and thrown weapons in melee range.': '能在近战距离使用远程武器和投掷武器。',
       'cold-blooded and may be slowed by cold attacks.': '是冷血生物，可能被寒冷攻击减速。',
       'insubstantial and immune to ensnarement.': '没有实体，免疫束缚。', 'amorphous and immune to ensnarement.': '没有固定形态，免疫束缚。',
-      'vulnerable to silver and hated by Zin.': '惧怕银质攻击，并被津所憎恶。', 'cannot move.': '无法移动。',
+      'vulnerable to silver and hated by Zin.': '惧怕银质攻击，并被辛所憎恶。', 'cannot move.': '无法移动。',
       'can travel through water.': '能在水中移动。', 'can eat doors.': '能吃掉门。',
       'can walk on water.': '能在水面行走。', 'can travel through lava.': '能在熔岩中移动。',
       'can crash through doors.': '能撞破门。', 'can open doors.': '能打开门。',
       'quickly melting away.': '正在迅速融化。', 'quickly crumbling away.': '正在迅速崩解。', 'quickly withering away.': '正在迅速枯萎。',
       'will release varied jellies when damaged or killed, with the number of jellies proportional to the amount of damage.': '受到伤害或被杀死时会释放多种软泥怪，数量与所受伤害成正比。',
       'will release all of its jellies when polymorphed.': '被变形时会释放体内所有软泥怪。',
-      'cannot be affected by reciting Zin\'s laws.': '不会受到诵读津之律法的影响。',
-      'too strong to be affected by reciting Zin\'s laws.': '过于强大，不会受到诵读津之律法的影响。',
-      'can be affected by reciting Zin\'s laws.': '会受到诵读津之律法的影响。',
+      'cannot be affected by reciting Zin\'s laws.': '不会受到诵读辛之律法的影响。',
+      'too strong to be affected by reciting Zin\'s laws.': '过于强大，不会受到诵读辛之律法的影响。',
+      'can be affected by reciting Zin\'s laws.': '会受到诵读辛之律法的影响。',
     }
     if (Object.hasOwn(fixed, detail)) return who + fixed[detail]
   }

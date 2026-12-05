@@ -706,8 +706,8 @@ describe('prompt card', () => {
       { hotkey: 'D', label: 'Dungeon', colour: 15 },
       { hotkey: 'T', label: 'Temple', colour: 15 },
       { hotkey: 'L', label: 'Lair', colour: 15 },
-      { hotkey: 'O', label: 'Orcish', colour: 15 },
-      { hotkey: 'S', label: 'Snake', colour: 15 },
+      { hotkey: 'O', label: 'Orcish Mines', colour: 15 },
+      { hotkey: 'S', label: 'Snake Pit', colour: 15 },
       { hotkey: '\t', label: 'D:3', colour: 15 },
       { hotkey: '?', label: 'Help', colour: 15 },
     ])
@@ -749,10 +749,31 @@ describe('prompt card', () => {
       reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
       const ctx = frame('keyboard')
       expect(ctx.prompt?.text).toBe(text)
-      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('要前往哪里？\nTab/Enter：前往 D:3；?：帮助')
+      expect(host.querySelector('.prompt-card .text')?.textContent).toBe('要前往哪里？\nTab/Enter：前往 地牢:3；?：帮助')
       expect(ctx.prompt?.options[0]).toMatchObject({ hotkey: '\t', label: 'D:3' })
       ov.focusOp(st, ctx, 'select')
       expect(sent).toEqual([{ msg: 'key', keycode: 9 }])
+    } finally {
+      await setLang('en')
+    }
+  })
+  it('shows complete translated travel choices in the card and focused action, but sends the original key', async () => {
+    await setLang('zh')
+    try {
+      const { st, host, frame, ov, sent } = setup()
+      reduce(st, { msg: 'msgs', messages: [
+        { text: '(N) <yellow>Spider Nest</yellow>   (M) Slime Pits   (O) Orcish Mines', channel: 2 },
+        { text: '(E) Elven Halls   (V) Vaults   (U) Depths', channel: 2 },
+        { text: 'Where to? (? - help)', channel: 2 },
+      ] })
+      reduce(st, { msg: 'input_mode', mode: MouseMode.PROMPT })
+      const ctx = frame('touch')
+      expect([...host.querySelectorAll('.prompt-card .chip .label')].map(el => el.textContent)).toEqual([
+        '蛛巢', '史莱姆坑', '兽人矿坑', '精灵大厅', '宝库', '深层', '帮助',
+      ])
+      expect(ctx.focus?.label).toBe('蛛巢')
+      ov.focusOp(st, ctx, 'select')
+      expect(sent).toEqual([{ msg: 'input', text: 'N' }])
     } finally {
       await setLang('en')
     }

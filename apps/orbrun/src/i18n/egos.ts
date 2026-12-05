@@ -18,7 +18,7 @@ export const EGO_PROSE: Record<string, string> = {
   'Any ammunition fired from it deals dramatically more damage, but attacks with it are much slower.': '它发射的弹药伤害大幅提高，但攻击速度也大幅降低。',
   "It has been blessed by the Shining One, dealing an additional three-quarters of any damage that pierces undead and demons' armour. Undead and demons cannot use this.": '它受到闪耀者的祝福，对亡灵与恶魔额外造成穿透其护甲的伤害的四分之三。亡灵与恶魔无法使用它。',
   'It inflicts extra damage on living creatures proportional to your Necromancy skill.': '它对活体生物造成额外伤害，伤害随你的死灵术技能提高。',
-  'Trog prevents you from unleashing this effect.': '特罗格阻止你释放这一效果。',
+  'Trog prevents you from unleashing this effect.': '特洛格阻止你释放这一效果。',
   'Your inability to study Necromancy prevents you from drawing on the full power of this weapon.': '你无法学习死灵术，因此不能发挥这把武器的全部力量。',
   'Any ammunition fired by it continues flying after striking targets, potentially hitting everything in its path until it leaves sight.': '它发射的弹药命中目标后仍会继续飞行，可能击中沿途所有目标，直到飞出视野。',
   'It grants you temporary protection after it strikes (+7 AC).': '它命中后会暂时保护你（护甲 +7）。',

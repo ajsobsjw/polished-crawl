@@ -97,6 +97,24 @@ describe('classification', () => {
     // portal exits (PORTAL_EXIT: DCHAR_ARCH, MF_PORTAL) stay portals
     expect(classifyFeature('DNGN_EXIT_ABYSS', '@', 23)).toEqual({ type: 'portal' })
   })
+  it('classifies branch-themed stairs underfoot when the player covers the glyph', () => {
+    for (const [name, dir, mf] of [
+      ['DNGN_SHOALS_STAIRS_DOWN', 'down', 13],
+      ['DNGN_SHOALS_STAIRS_UP', 'up', 12],
+      ['DNGN_METAL_STAIRS_DOWN', 'down', 13],
+      ['DNGN_METAL_STAIRS_UP', 'up', 12],
+      ['DNGN_ZOT_STAIRS_DOWN', 'down', 13],
+      ['DNGN_ZOT_STAIRS_UP', 'up', 12],
+      ['DNGN_SLIMY_STAIRS_DOWN', 'down', 13],
+      ['DNGN_SLIMY_STAIRS_UP', 'up', 12],
+      ['DNGN_ONE_WAY_STAIRS_DOWN', 'down', 13],
+      ['DNGN_ONE_WAY_STAIRS_UP', 'up', 12],
+    ] as const) {
+      expect(classifyFeature(name, '@', mf)).toEqual({ type: 'stairs', dir })
+    }
+    expect(classifyFeature('DNGN_SEALED_STAIRS_DOWN', '@', 13)).toEqual({ type: 'other', name: 'sealed_stairs_down' })
+    expect(classifyFeature('DNGN_SEALED_STAIRS_UP', '@', 12)).toEqual({ type: 'other', name: 'sealed_stairs_up' })
+  })
   it('chooses stances', () => {
     // a way up stands; a way down lies in the floor, a block like a corpse
     expect(stanceFor('DNGN_STONE_STAIRS_DOWN', { type: 'stairs', dir: 'down' })).toBe('lying')

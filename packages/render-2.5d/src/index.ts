@@ -47,6 +47,8 @@ export interface Render25dOptions extends MovementAppearance {
   lightAnimation?: boolean
   /** Suppress ambient effects in the Temple while retaining interactive animation. */
   quietTemple?: boolean
+  /** Keep the idle scene static while retaining turn-driven animation. */
+  ambientAnimation?: boolean
   /** Amplitude of player and monster idle poses, from 0 to 2. */
   idleIntensity?: number
   /** Amplitude of tree and plant idle sway, from 0 to 2. */
@@ -78,6 +80,8 @@ export interface Render25dOptions extends MovementAppearance {
   minibarStyle?: MinibarStyle
   minibarPosition?: MinibarPosition
   filterScaling?: boolean
+  /** Lower presentation memory for device games without changing scene state. */
+  compact?: boolean
 }
 
 interface Hit { key: CellKey; left: number; top: number; right: number; bottom: number }
@@ -119,11 +123,12 @@ export class Render25d implements MapRenderer {
   private active = false
   private ambientActive = false
   private transientActive = false
+  private crowded = false
   private opts: Required<Render25dOptions> = {
-    tilt: 50, zoom: 1, fitWidth: null, fitHeight: null, fitSpan: null, animate: true, center: null, minibars: null, filterScaling: false,
+    tilt: 50, zoom: 1, fitWidth: null, fitHeight: null, fitSpan: null, animate: true, center: null, minibars: null, filterScaling: false, compact: false,
     ...DEFAULT_MINIBAR_APPEARANCE,
     corridorCutaway: true,
-    dynamicLighting: true, lightIntensity: LIGHT_INTENSITY.default, lightAnimation: true, quietTemple: false,
+    dynamicLighting: true, lightIntensity: LIGHT_INTENSITY.default, lightAnimation: true, quietTemple: false, ambientAnimation: true,
     visibilityFade: false,
     visibilityFadeDuration: VISIBILITY_FADE_DURATION.default,
     meleeBumpStrength: 1.75, meleeBumpSnap: 0.7,
@@ -138,6 +143,16 @@ export class Render25d implements MapRenderer {
   setOptions(options: Render25dOptions) {
     const { visibilityFade, dynamicLighting } = this.opts
     Object.assign(this.opts, options)
+    if (options.compact !== undefined && options.compact !== this.tiles.compact) {
+      this.tiles.clear()
+      this.tiles.compact = options.compact
+      this.lighting.clear()
+      this.lighting.compact = options.compact
+      this.impactArt.clear()
+      this.impactArt.compact = options.compact
+      this.deathArt.clear()
+      this.deathArt.compact = options.compact
+    }
     if (visibilityFade !== this.opts.visibilityFade || dynamicLighting !== this.opts.dynamicLighting) this.lighting.clear()
     if (dynamicLighting !== this.opts.dynamicLighting) this.life.setLighting(this.opts.dynamicLighting)
     if (this.opts.tilt !== null) {
@@ -198,6 +213,7 @@ export class Render25d implements MapRenderer {
     if (scene === this.scene && scene.revision === this.revision) return
     if (scene.levelKey !== this.scene.levelKey || !scene.playerOnLevel) this.deathFades = []
     this.scene = scene
+    this.crowded = this.tiles.compact && scene.billboards.filter(b => b.kind === 'monster').length >= 12
     this.revision = scene.revision
     this.visibility.observe(scene, now, this.opts.animate && this.opts.visibilityFade, this.opts.visibilityFadeDuration)
     this.life.observe({ ...scene, billboards: scene.billboards.filter(b => b.kind !== 'projectile') }, now)
@@ -400,6 +416,8 @@ export class Render25d implements MapRenderer {
     this.frameTime = now
     this.playerAnchor = null
     this.tiles.beginFrame()
+    this.impactArt.beginFrame()
+    this.deathArt.beginFrame()
     const p = this.projection(), s = p.scale, sy = groundDepth(p.tilt)
     const bounds = this.frameBounds(p)
     this.transientActive = this.movement.cameraMoving(now)
@@ -501,8 +519,9 @@ export class Render25d implements MapRenderer {
     // A dense, peaceful Temple should not repaint a phone canvas at display
     // refresh rate for ambient effects alone. Movement and combat use their
     // own clock and continue to request frames normally.
-    const ambient = this.opts.animate && !(this.opts.quietTemple && /^Temple(?::|$)/.test(this.scene.levelKey ?? ''))
-    const animateLights = ambient && this.opts.lightAnimation
+    const ambient = this.opts.animate && this.opts.ambientAnimation
+      && !(this.opts.quietTemple && /^Temple(?::|$)/.test(this.scene.levelKey ?? ''))
+    const animateLights = ambient && this.opts.lightAnimation && !this.crowded
     const emitters = dynamicLighting ? this.life.emitters(now) : []
     if (dynamicLighting) {
       for (const shot of [...projectiles, ...overlays]) {
@@ -511,7 +530,7 @@ export class Render25d implements MapRenderer {
       if (lightIntensity !== LIGHT_INTENSITY.default) {
         for (const [i, source] of emitters.entries()) emitters[i] = { ...source, power: source.power * lightIntensity }
       }
-      this.lighting.build(this.scene, p, emitters, time, animateLights, this.tiles.source, b => this.actorPosition(b, now),
+      this.lighting.build(this.scene, p, emitters, time, animateLights, this.tiles.source, this.crowded ? undefined : b => this.actorPosition(b, now),
         cell => cell.visibility === 'visible' || this.visibility.moving(cell, now))
     }
     this.hits = []
@@ -858,7 +877,7 @@ export class Render25d implements MapRenderer {
     const deviceSize = Math.max(1, Math.round(size * this.dpr))
     let rasterScale = 1
     if (deviceSize < 32) rasterScale = deviceSize / 32
-    else if (smoothMotion && !cloud && !filter) rasterScale = Math.max(2, Math.min(4, Math.ceil(deviceSize / 32)))
+    else if (!this.tiles.compact && smoothMotion && !cloud && !filter) rasterScale = Math.max(2, Math.min(4, Math.ceil(deviceSize / 32)))
     ctx.imageSmoothingEnabled = filter || (!b.lying && (cloud || smoothMotion))
     ctx.globalAlpha = (b.alpha ?? 1) * (cloud ? 0.58 : 1) * opacity
     const brightness = this.opts.animate && visible ? this.effects.hits.brightness(combatActorId(b), time) : 1

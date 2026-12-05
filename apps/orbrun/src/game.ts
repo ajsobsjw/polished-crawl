@@ -43,7 +43,8 @@ import { audio } from './audio/controller'
 import { presentCombat } from './combat-presentation'
 import { NearDeath } from './near-death'
 import { LevelUp } from './level-up'
-import { tLabel } from './i18n'
+import { isZh, LANG_CHANGED_EVENT, requestProseDictionary, t, tLabel } from './i18n'
+import { monsterTitle } from './i18n/monster-detail'
 import { shellText } from './i18n/shell'
 import { ItemSearchHistory } from './item-search-history'
 
@@ -223,6 +224,7 @@ export class GameScreen {
   private sceneTime: number | undefined
   private inputContextDirty = false
   private lastFrame = performance.now()
+  private recordedFirstMap = false
   private raf = 0
   /** the safety tick while the loop sleeps (IDLE_TICK_MS) */
   private idleTimer = 0
@@ -360,6 +362,12 @@ export class GameScreen {
   private fullscreenButton?: HTMLButtonElement
   private systemMenu = h('button', { type: 'button', class: 'system-menu-button', hidden: true, 'aria-label': shellText('Open system menu'), title: shellText('System menu') }, settingsGlyph())
   private systemMenuArt: Session['gamedata'] = null
+  private onLangChange = () => {
+    this.systemMenu.setAttribute('aria-label', shellText('Open system menu'))
+    this.systemMenu.title = shellText('System menu')
+    this.overlays.invalidateTranslation()
+    this.wake()
+  }
   /** when the last message went to the server, and the last came from it, for the spell list's look to wait for a still moment */
   private lastSent = 0
   private lastHeard = 0
@@ -385,6 +393,7 @@ export class GameScreen {
     this.fullscreenButton = installFullscreenButton(this.root, fullscreen.signal)
     this.unsub.push(() => fullscreen.abort())
     this.root.append(this.canvas, this.loading.root, this.fps.root, this.systemMenu)
+    window.addEventListener(LANG_CHANGED_EVENT, this.onLangChange)
     this.systemMenu.addEventListener('click', ev => {
       this.prepareInput()
       if (this.systemMenu.hidden || !this.canOpenSystemMenu()) return
@@ -606,7 +615,7 @@ export class GameScreen {
             this.monsterDescriptions.clear()
             this.hud.cancelMonsterHover()
             if (this.session.gamedata && !this.session.loading) this.finishLoadingData()
-            else this.showLoading('Loading game data…')
+            else this.showLoading(isZh() ? '正在加载游戏数据…' : 'Loading game data…')
           }
         } else if (e.type === 'sent') {
           this.lastSent = performance.now()
@@ -623,16 +632,16 @@ export class GameScreen {
               this.renderer.setTiles(this.session.gamedata)
             }
             this.needsRender = true
-          } else if (e.status === 'error') this.showLoading('Could not load game data: ' + (e.detail || ''))
-          else this.showLoading(`Loading game data… ${e.done ?? 0}/${e.total ?? 0}`)
+          } else if (e.status === 'error') this.showLoading((isZh() ? '无法加载游戏数据：' : 'Could not load game data: ') + (e.detail || ''))
+          else this.showLoading(isZh() ? `正在加载游戏数据… ${e.done ?? 0}/${e.total ?? 0}` : `Loading game data… ${e.done ?? 0}/${e.total ?? 0}`)
         }
       }),
     )
     if (this.session.gamedata) {
       this.renderer.setTiles(this.session.gamedata)
-      if (this.session.loading) this.showLoading('Loading game data…')
+      if (this.session.loading) this.showLoading(isZh() ? '正在加载游戏数据…' : 'Loading game data…')
       else this.finishLoadingData()
-    } else this.showLoading('Loading game data…')
+    } else this.showLoading(isZh() ? '正在加载游戏数据…' : 'Loading game data…')
     this.onKeyDown = this.onKeyDown.bind(this)
     window.addEventListener('keydown', this.onKeyDown, true)
     this.onResize = this.onResize.bind(this)
@@ -648,14 +657,25 @@ export class GameScreen {
     const onContextRestored = (event: Event) => {
       if (event.target === this.canvas) restoreDrawing()
     }
+    const onContextLost = (event: Event) => {
+      if (event.target !== this.canvas || !session.server.offline) return
+      try {
+        sessionStorage.setItem('orbrun:offline-context-loss', JSON.stringify({
+          at: Date.now(), width: this.canvas.width, height: this.canvas.height,
+          actors: session.scene.billboards.length,
+        }))
+      } catch { /* storage unavailable */ }
+    }
     document.addEventListener('visibilitychange', restoreDrawing)
     window.addEventListener('pageshow', onPageShow)
     // Capture restoration from the active view even after a level-map canvas swap.
     this.root.addEventListener('contextrestored', onContextRestored, true)
+    this.root.addEventListener('contextlost', onContextLost, true)
     this.unsub.push(() => {
       document.removeEventListener('visibilitychange', restoreDrawing)
       window.removeEventListener('pageshow', onPageShow)
       this.root.removeEventListener('contextrestored', onContextRestored, true)
+      this.root.removeEventListener('contextlost', onContextLost, true)
     })
     // a phone's keyboard moves the visual viewport alone: the log is lifted onto it while a line is typed there (hud.liftLog)
     const vv = window.visualViewport
@@ -698,6 +718,7 @@ export class GameScreen {
     cancelFrame(this.raf)
     clearTimeout(this.idleTimer)
     clearTimeout(this.offlineEntryTimer)
+    window.removeEventListener(LANG_CHANGED_EVENT, this.onLangChange)
     window.removeEventListener('keydown', this.onKeyDown, true)
     window.removeEventListener('resize', this.onResize)
     document.removeEventListener('pointerdown', this.onDocPointer, true)
@@ -869,7 +890,12 @@ export class GameScreen {
     }
     // The animated dungeon repaints far more often than the flat map. On high-density
     // phones, limit just its backing store to reduce the pixels drawn each frame.
-    const renderDpr = this.grid.phone && this.renderer instanceof Render25d ? Math.min(dpr, 2) : dpr
+    // When mobile offline low-memory mode is enabled, also cap the absolute pixel budget
+    // so large mobile viewports and the flat level map stay lighter.
+    const lowMemOffline = this.mobileOfflineLowMemory(settings)
+    const renderDpr = lowMemOffline
+      ? Math.min(dpr, 1.5, Math.sqrt(1_000_000 / Math.max(1, px.width * px.height)))
+      : this.grid.phone && this.renderer instanceof Render25d ? Math.min(dpr, 2) : dpr
     this.renderer.resize(px.width, px.height, renderDpr)
     // what rides the view's edges keeps clear of the panes
     const free = map ?? cells.clear
@@ -907,7 +933,7 @@ export class GameScreen {
   private makeRenderer(): MapRenderer {
     const st = this.hooks.settings()
     const r: MapRenderer = this.hooks.renderer?.(this.presentation) ?? (this.presentation === 'dungeon'
-      ? new Render25d(dungeonOptions(st))
+      ? new Render25d({ ...this.worldOptions(st), compact: this.session.server.offline })
       : new Render2d({ cellSize: 32, living: true, liquidMotion: st.liquidMotion, lighting: st.depthLighting,
         minibarStyle: st.minibarStyle, minibarPosition: st.minibarPosition }))
     r.mount(this.canvas)
@@ -916,6 +942,18 @@ export class GameScreen {
     }
     this.syncRendererScene(this.session.scene, undefined, r)
     return r
+  }
+
+  private mobileOfflineLowMemory(st: Settings): boolean {
+    return Boolean(st.offlineLowMemory && this.session.server.offline && (this.grid.phone || this.grid.coarsePointer))
+  }
+
+  private worldOptions(st: Settings) {
+    const options = dungeonOptions(st)
+    // In mobile offline low-memory mode, avoid additive light surfaces and
+    // idle ambient animation so the tab keeps more memory headroom.
+    const lowMemOffline = this.mobileOfflineLowMemory(st)
+    return { ...options, ambientAnimation: !lowMemOffline, dynamicLighting: options.dynamicLighting && !lowMemOffline }
   }
 
   openTouchLayoutSettings() {
@@ -941,7 +979,7 @@ export class GameScreen {
     this.grid.setTextSize(this.textPx())
     if (wasDesktop !== (st.layoutPreset === 'Desktop')) this.grid.fit()
     this.shrinkText()
-    if (this.renderer instanceof Render25d) this.renderer.setOptions(dungeonOptions(st))
+    if (this.renderer instanceof Render25d) this.renderer.setOptions(this.worldOptions(st))
     else if (this.renderer instanceof Render2d) {
       this.renderer.setOptions({ liquidMotion: st.liquidMotion, lighting: st.depthLighting,
         minibarStyle: st.minibarStyle, minibarPosition: st.minibarPosition })
@@ -981,18 +1019,20 @@ export class GameScreen {
   }
   private hideLoading() {
     this.loading.root.style.display = 'none'
+    if (this.offlineEntryTimer !== undefined) this.loading.setActions()
     clearTimeout(this.offlineEntryTimer)
     this.offlineEntryTimer = undefined
   }
 
   private finishLoadingData() {
     if (!this.awaitingEntry) return this.hideLoading()
-    if (!this.session.server.offline) return this.showLoading('Waiting for the dungeon…')
+    if (!this.session.server.offline) return this.showLoading(tLabel('Waiting for the dungeon…'))
     if (this.offlineEntryTimer !== undefined) return
     this.showLoading(tLabel('Waiting for the dungeon…'))
     this.offlineEntryTimer = window.setTimeout(() => {
       if (this.awaitingEntry && !this.session.loading) {
-        this.loading.text(tLabel('Offline startup is taking longer than expected.'))
+        this.loading.text('Offline startup is taking longer than expected.', true)
+        this.loading.setActions(['Cancel', () => this.hooks.onSystem('disconnect')])
       }
     }, OFFLINE_ENTRY_NOTICE_MS)
   }
@@ -1032,7 +1072,7 @@ export class GameScreen {
       // nothing to do and nothing moving: no frames until something happens (`wake`) or the safety tick
       cancelFrame(this.raf)
       this.raf = 0
-      const wait = this.phoneAmbientPaced(now) ? Math.max(16, PHONE_AMBIENT_STEP_MS - (now - this.lastAmbientRender)) : IDLE_TICK_MS
+      const wait = this.phoneAmbientPaced(now) ? Math.max(16, this.phoneAmbientStep - (now - this.lastAmbientRender)) : IDLE_TICK_MS
       this.idleTimer = window.setTimeout(this.idleTick, wait)
       perf?.resume()
       return
@@ -1047,7 +1087,7 @@ export class GameScreen {
     }
     if (this.renderer.animating) {
       if (!this.grid.phone || !this.ambientOnlyRenderer()) this._needsRender = true
-      else if (this.phoneAmbientPaced(now) && now - this.lastAmbientRender >= PHONE_AMBIENT_STEP_MS) {
+      else if (this.phoneAmbientPaced(now) && now - this.lastAmbientRender >= this.phoneAmbientStep) {
         this._needsRender = true
       }
     }
@@ -1167,9 +1207,23 @@ export class GameScreen {
       this.syncRendererScene(this.session.scene, now / 1000)
       if (!this.mapShown) {
         const weapon = st.player.inv[st.player.weapon_index]?.name
-        presentCombat(this.renderer, this.session.scene, combat, spells, weapon, now, settings.meleeBumpSpeed, true)
+        const compact = this.session.server.offline && combat.length + spells.length > 12
+        presentCombat(this.renderer, this.session.scene, compact ? combat.slice(-12) : combat,
+          compact ? spells.slice(-8) : spells, weapon, now, settings.meleeBumpSpeed, !compact)
       }
+      const diagnostic = this.session.offlineDiagnostic
+      const firstMap = diagnostic && !this.recordedFirstMap && this.session.scene.cells.size > 0
+      if (firstMap) diagnostic.mark('开始绘制首张地图')
       this.renderer.render(now / 1000)
+      if (firstMap) {
+        this.recordedFirstMap = true
+        diagnostic.mark(`首张地图绘制返回（${this.canvas.width} × ${this.canvas.height}）`)
+        for (const seconds of [2, 5, 15]) {
+          window.setTimeout(() => {
+            if (!this.destroyed && this.session.offlineDiagnostic === diagnostic) diagnostic.mark(`首张地图绘制后 ${seconds} 秒，页面仍在运行`)
+          }, seconds * 1000)
+        }
+      }
       this.lastAmbientRender = now
       if (this.hud.minimapShown && this.renderer instanceof Render25d) {
         this.hud.setMinimapWindow(this.renderer.viewportBounds())
@@ -1313,6 +1367,8 @@ export class GameScreen {
 
   private updateContext() {
     this.inputContextDirty = false
+    const { ui, crt } = this.session.state
+    if (ui.length || this.monsterPreview?.popup || (crt.lines.size && !this.session.scene.cells.size)) requestProseDictionary()
     this.overlays.setDevice(this.lastInput)
     this.overlays.update(this.session.state, this.monsterPreview?.popup)
     this.ctx = this.deriveContext(this.session.state)
@@ -1362,6 +1418,11 @@ export class GameScreen {
     return this.renderer instanceof Render25d && this.renderer.animatingAmbientOnly
   }
 
+  private get phoneAmbientStep(): number {
+    // Pace decorative motion separately from confirmed movement and combat.
+    return this.session.server.offline ? 100 : PHONE_AMBIENT_STEP_MS
+  }
+
   private phoneAmbientPaced(now: number): boolean {
     return this.grid.phone && this.ambientOnlyRenderer()
       && !this.overlayCoversWorld()
@@ -1374,7 +1435,7 @@ export class GameScreen {
       return true
     }
     if (now - this.lastActive < ACTIVE_MS) return true
-    if (this.phoneAmbientPaced(now) && now - this.lastAmbientRender >= PHONE_AMBIENT_STEP_MS) return true
+    if (this.phoneAmbientPaced(now) && now - this.lastAmbientRender >= this.phoneAmbientStep) return true
     // the safety tick woke the loop: a frame's body, and then sleep again
     return now - this.lastBody >= IDLE_TICK_MS
   }
@@ -2191,10 +2252,12 @@ export class GameScreen {
       const canDescribe = canTarget || im === MouseMode.COMMAND || st.uiState === UiState.VIEW_MAP
       const visible = this.session.scene.cells.get(cellKey(x, y))?.visibility === 'visible'
       let text = ''
-      if (canTarget && visible) text += 'Left click: select target'
-      if (canDescribe) text += (text ? '<br>' : '') + 'Right click: describe'
+      if (canTarget && visible) text += isZh() ? '左键：选择目标' : 'Left click: select target'
+      if (canDescribe) text += (text ? '<br>' : '') + (isZh() ? '右键：查看详情' : 'Right click: describe')
       if (text) text = '<br><br>' + text
-      this.hud.showTooltip(escapeHtml(cell.mon.name || '') + text, pageX + 10, pageY + 10)
+      const rawName = cell.mon.name || ''
+      const monName = isZh() ? (monsterTitle(rawName) || t(rawName)) : rawName
+      this.hud.showTooltip(escapeHtml(monName) + text, pageX + 10, pageY + 10)
     }, 500)
   }
 
@@ -2697,9 +2760,9 @@ export class GameScreen {
         break
       }
       case 'interact':
-        this.overlays.showChoices('Interact', [
+        this.overlays.showChoices(isZh() ? '交互' : 'Interact', [
           { label: contextualLabel(this.ctx), run: () => this.runner.contextual(false) },
-          { label: 'Pick up items', run: () => this.runner.contextual(true) },
+          { label: isZh() ? '拾取物品' : 'Pick up items', run: () => this.runner.contextual(true) },
         ])
         break
       case 'palette':
@@ -2723,7 +2786,7 @@ export class GameScreen {
       case 'forceAttack': {
         if (this.ctx.mode !== 'command' || this.session.watching) break
         const directions = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
-        this.overlays.showChoices('Force attack', directions.map((label, dir) => ({
+        this.overlays.showChoices(isZh() ? '强制攻击' : 'Force attack', directions.map((label, dir) => ({
           label,
           run: () => {
             if (deriveMode(this.session.state) === 'command') this.runner.step(dir as RelDir, { attack: true })
@@ -2734,11 +2797,11 @@ export class GameScreen {
       case 'findItems': {
         if (this.ctx.mode !== 'levelmap' && this.ctx.mode !== 'command') break
         const recent = this.touchControls ? this.itemSearchHistory.recent() : []
-        this.overlays.showChoices('Find items', [
-          { label: 'Items on this level', sub: 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems('.') },
-          { label: 'Search items…', sub: 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems() },
+        this.overlays.showChoices(isZh() ? '查找物品' : 'Find items', [
+          { label: 'Items on this level', sub: isZh() ? '当前楼层已知物品' : 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems('.') },
+          { label: 'Search items…', sub: isZh() ? '在已探索楼层中搜索' : 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems() },
         ], undefined, recent.length ? {
-          title: 'Recent searches',
+          title: isZh() ? '最近搜索' : 'Recent searches',
           choices: recent.map(query => ({
             label: query,
             run: () => this.runner.findItems(query),

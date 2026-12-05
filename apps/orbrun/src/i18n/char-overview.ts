@@ -8,6 +8,8 @@
 import { actionName, isZh, t, tItem } from './index'
 import { translateStatusLight } from './status'
 import { translateMutationName } from './mutations'
+import { formattedStringToHtml } from '@orbrun/webtiles'
+import { branchPlaceZh } from './branches'
 
 const SPECIES_ABBREV_ZH: Record<string, string> = {
   Hu: '人类', DE: '深精灵', Gn: '豺狼人', Mi: '牛头人', Mf: '人鱼',
@@ -62,7 +64,7 @@ const GOD_NAME_ZH: Record<string, string> = {
 const OVERVIEW_BRANCH_ZH: Record<string, string> = {
   Dungeon: '地牢', Temple: '神殿', 'Orcish Mines': '兽人矿坑', 'Elven Halls': '精灵大厅',
   Lair: '兽巢', Swamp: '沼泽', Shoals: '浅滩', 'Snake Pit': '蛇穴', 'Spider Nest': '蛛巢',
-  'Slime Pits': '史莱姆坑', Vaults: '宝库', Crypt: '墓穴', Tomb: '陵墓', Depths: '深渊',
+  'Slime Pits': '史莱姆坑', Vaults: '宝库', Crypt: '墓穴', Tomb: '陵墓', Depths: '深层',
   Zot: '佐特', Abyss: '深渊', Pandemonium: '潘多蒙尼姆', Hell: '地狱', Cocytus: '科库托斯',
   Gehenna: '盖黑纳', Tartarus: '塔尔塔罗斯', Dis: '迪斯', Vestibule: '前庭', Bazaar: '集市',
   Trove: '藏宝库', Sewer: '下水道', Ossuary: '藏骨堂', Bailey: '城寨', IceCave: '冰洞',
@@ -70,12 +72,12 @@ const OVERVIEW_BRANCH_ZH: Record<string, string> = {
 }
 
 const OVERVIEW_GOD_ZH: Record<string, string> = {
-  Ashenzari: '艾申札利', Beogh: '比欧弗', Cheibriados: '谢布里亚多斯', Dithmenos: '迪斯梅诺斯',
-  Elyvilon: '伊丽维伦', Fedhas: '费达斯', Gozag: '戈扎格', Hepliaklqana: '赫普利亚克拉纳',
-  Jiyva: '吉伊瓦', Kikubaaqudgha: '奇库巴库哈', Lugonu: '鲁古努', Makhleb: '马克勒布',
-  'Nemelex Xobeh': '奈梅莱克斯·索贝', Okawaru: '奥卡瓦鲁', Qazlal: '卡兹拉尔', Ru: '卢',
-  Sif: '希芙·穆娜', 'Sif Muna': '希芙·穆娜', Trog: '特洛格', Uskayaw: '乌斯卡亚乌',
-  Vehumet: '维胡梅特', 'Wu Jian': '武坚', Xom: '佐姆', Yredelemnul: '伊莱德莱姆努尔',
+  Ashenzari: '艾申扎利', Beogh: '比欧弗', Cheibriados: '切布理亚多', Dithmenos: '迪斯姆诺',
+  Elyvilon: '艾利维隆', Fedhas: '费德哈', Gozag: '哥萨戈', Hepliaklqana: '惠普利亚卡纳',
+  Ignis: '伊格尼斯', Jiyva: '吉瓦', Kikubaaqudgha: '奇库巴库哈', Lugonu: '卢格努', Makhleb: '马科列布',
+  'Nemelex Xobeh': '尼姆雷斯·索布', Okawaru: '奥卡瓦鲁', Qazlal: '卡兹拉尔', Ru: '入',
+  Sif: '西芙·穆娜', 'Sif Muna': '西芙·穆娜', Trog: '特洛格', Uskayaw: '乌斯卡亚',
+  Vehumet: '维胡梅特', 'Wu Jian': '无间', Xom: '佐姆', Yredelemnul: '伊莱德莱姆努尔',
   Zin: '辛', 'The Shining One': '光辉者', 'the Shining One': '光辉者',
 }
 
@@ -108,6 +110,54 @@ export function translateDungeonOverview(text: string): string {
       .replace(/(^|>)([A-Za-z][A-Za-z ]*?)(?= *(?:<|\(|$))/g, (raw, prefix: string, name: string) =>
         Object.hasOwn(names, name) ? prefix + (t(name) === name ? names[name] : t(name)) : raw)
   }).join('\n')
+}
+
+/** Recover engine cells rather than using their English column padding. */
+export function dungeonOverviewHtml(text: string): string {
+  const blocks: string[] = []
+  let section = ''
+  let cells: string[] = []
+  const flush = () => {
+    if (!cells.length) return
+    blocks.push(`<div class="overview-grid ${section}">${cells.map(cell => `<div>${formattedStringToHtml(cell)}</div>`).join('')}</div>`)
+    cells = []
+  }
+  const place = (name: string) => branchPlaceZh(name) ?? name
+  for (const raw of translateDungeonOverview(text).split('\n')) {
+    const line = raw.trim()
+    const heading = /^<green>(分支|祭坛|商店|传送门|标注|排除|独特怪物)[：:]/.exec(line)
+    if (heading || !line) {
+      flush()
+      section = ({ 分支: 'branches', 祭坛: 'altars', 商店: 'shops', 传送门: 'portals', 标注: 'notes' } as Record<string, string>)[heading?.[1] ?? ''] ?? ''
+    }
+    if (!line) continue
+    if (heading) {
+      const title = line.replace('(press ', '（按 ')
+        .replace(' to reach them - yellow denotes antique shop)', ' 前往；黄色表示古董店）')
+        .replace(' to add a new annotation)', ' 添加标注）')
+      blocks.push(`<div class="overview-heading">${formattedStringToHtml(title)}</div>`)
+    } else if (section === 'branches' && /^<(?:yellow|darkgrey)>\s*[^*<]/.test(line)) {
+      // Seen entries start with a yellow name followed by grey progress;
+      // unseen entries include their estimated depth in one grey run.
+      const entries = line.split(/(?<=.) *(?=<yellow>\s*[^<]+(?:<\/yellow> <darkgrey>\(|<lightgrey> +(?:<darkgrey>)?\()|<darkgrey>\s*[A-Za-z]+:)/)
+      for (const entry of entries) cells.push(entry.trim()
+        .replace(/^(<(?:yellow|darkgrey)>)\s*([A-Za-z][A-Za-z ]*?)(?=<\/yellow>|<lightgrey>|:)/, (_, tag: string, name: string) => tag + place(name))
+        .replace(/\b([A-Za-z]+)(?=:\d)/g, place)
+        .replace('(visited)', '（已探索）'))
+    } else if (section === 'altars') {
+      // The engine prints a complete colour run for each god, with the fee
+      // inside that run. Do not let a long translated name split the entry.
+      cells.push(...line.split(/(?<=<\/[a-z]+>) *(?=<[a-z]+>)|(?<=<lightgrey>) {2,}(?=<[a-z]+>)/i))
+    } else if (section === 'shops') {
+      cells.push(...line.split(/ {3,}/).map(entry => entry.replace(/\b([A-Za-z]+)(?=:\d)/g, place)))
+    } else {
+      flush()
+      const row = /^(?:notes|portals)$/.test(section) ? line.replace(/^(<yellow>)\s*([A-Za-z ]+?)(?=:\d|<\/yellow>:)/, (_, tag: string, name: string) => tag + place(name)) : line
+      blocks.push(`<div>${formattedStringToHtml(row)}</div>`)
+    }
+  }
+  flush()
+  return blocks.join('')
 }
 
 const SLOT_NAME_ZH: Record<string, string> = {
@@ -321,6 +371,15 @@ function translateGodName(name: string): string {
   return zh !== s ? zh : name
 }
 
+/** The menu passes the engine's save description after removing the known player name. */
+export function translateSaveSummary(text: string): string {
+  if (!isZh()) return text
+  const match = /^(?:a )?level (\d+) ([^,]+?)(?: of ([^,]+))?$/.exec(text)
+  if (!match) return text
+  const [, level, role, god] = match
+  return `${level} 级${translateSpeciesBg(role)}${god ? ` · 信仰${translateGodName(god)}` : ''}`
+}
+
 function translateTitleLine(line: string): string {
   const m = /^((?:<[^>]+>)*)(.*?)\s+\(([^()]+)\)(\s+)Turns:\s*(\d+),\s*Time:\s*([\d:]+)((?:<[^>]+>)*)$/.exec(line)
   if (!m) return line
@@ -433,11 +492,37 @@ function translateEquipPart(equip: string): string {
     .replace(/\[([^\]]+) occupied\]/gi, (_m, slot: string) => `[${translateSlotName(slot)}槽已占用]`)
   if (out !== equip) return out
 
-  // Equipped item row: "<w>a</w> - <col>ITEM</col>" or plain "a - ITEM".
-  const taggedItem = /^((?:<[^>]+>)*[a-zA-Z](?:<\/[^>]+>)*\s+-\s+(?:<[^>]+>)*)([^<]+)((?:<\/[^>]+>)*\s*)$/.exec(equip)
+  // Equipped item row: "<w>a</w> - <col>ITEM</col>" or plain "a - ITEM" (including inline colour tags).
+  const taggedItem = /^((?:<[^>]+>)*[a-zA-Z](?:<\/[^>]+>)*\s+-\s+(?:<[^>]+>)*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(equip)
   if (taggedItem) {
     const [, prefix, itemText, suffix] = taggedItem
-    return `${prefix}${translateOverviewItem(itemText)}${suffix}`
+    if (!itemText.includes('<')) return `${prefix}${translateOverviewItem(itemText)}${suffix}`
+    const runs = itemText.split(/(<\/?(?:bg:)?[a-z]+>)/i)
+    let changed = false
+    const perRun = runs.map((seg, i) => {
+      if (i % 2 || !/[A-Za-z]/.test(seg)) return seg
+      const lead = /^\s*/.exec(seg)![0]
+      const trail = /\s*$/.exec(seg)![0]
+      const core = seg.trim()
+      const zh = translateOverviewItem(core)
+      if (zh !== core) {
+        changed = true
+        return `${lead}${zh}${trail}`
+      }
+      // Standalone parenthesised qualifier or artefact brace in its own colour tag.
+      if (/^\([^()]+\)$/.test(core) || /^\{[^{}]+\}$/.test(core)) {
+        const probe = translateOverviewItem(`ring ${core}`)
+        if (probe.startsWith('戒指')) {
+          changed = true
+          return `${lead}${probe.slice(2).trimStart()}${trail}`
+        }
+      }
+      return seg
+    }).join('')
+    if (changed) return `${prefix}${perRun}${suffix}`
+    const plain = itemText.replace(/<[^>]+>/g, '').trim()
+    const whole = translateOverviewItem(plain)
+    if (whole !== plain) return `${prefix}${whole}${suffix}`
   }
 
   // Unarmed row: "  - unarmed" / "  - claws".
@@ -483,9 +568,12 @@ function translateResistEquipLine(line: string): string {
     const [, openTags, kind, sp, rate, tail] = regen
     const zhLabel = kind === 'HP' ? '回血' : '回魔'
     const zhRate = rate.replace('/turn', '/回合')
-    // Align the rate with resistance pips at column 8.
+    // Align the rate with resistance pips at column 8 and track any column overflow.
     const padAfterLabel = ' '.repeat(Math.max(1, 7 + sp.length - dispWidth(zhLabel)))
-    return `${openTags}${zhLabel}${padAfterLabel}${zhRate}${translateEquipSuffix(tail)}`
+    const origWidth = 7 + sp.length + dispWidth(rate)
+    const newWidth = dispWidth(zhLabel) + padAfterLabel.length + dispWidth(zhRate)
+    const overflow = newWidth - origWidth
+    return `${openTags}${zhLabel}${padAfterLabel}${zhRate}${translateEquipSuffix(tail, overflow)}`
   }
 
   // 3. Equipment-only continuation row (e.g. Octopode extra rings).
@@ -495,61 +583,73 @@ function translateResistEquipLine(line: string): string {
   return line
 }
 
+function withOuterTags(raw: string, fn: (inner: string) => string): string {
+  const paired = /^(\s*(?:<[a-z]+>)+)([\s\S]*?)((?:<\/[a-z]+>)+\s*)$/i.exec(raw)
+  if (paired) return `${paired[1]}${fn(paired[2])}${paired[3]}`
+  const openOnly = /^(\s*(?:<[a-z]+>)+)([^<>]+)$/.exec(raw)
+  if (openOnly) return `${openOnly[1]}${fn(openOnly[2])}`
+  return fn(raw)
+}
+
 function translatePassiveEntry(raw: string): string {
-  const s = raw.trim()
-  if (!s) return s
-  const lower = s.toLowerCase()
-  if (PASSIVE_ZH[lower]) return PASSIVE_ZH[lower]
-  const harm = /^harm \(\+(\d+)% outgoing, \+(\d+)% incoming\)$/i.exec(s)
-  if (harm) return `伤害加深（造成+${harm[1]}%，承受+${harm[2]}%）`
-  const inacc = /^inaccuracy \((-\d+)\)$/i.exec(s)
-  if (inacc) return `失准（${inacc[1]}）`
-  const rage = /^random rage \((\d+)%\)$/i.exec(s)
-  if (rage) return `随机狂暴（${rage[1]}%）`
-  const corr = /^corrode self \((\d+)%\)$/i.exec(s)
-  if (corr) return `自我腐蚀（${corr[1]}%）`
-  const slow = /^slow self \((\d+)%\)$/i.exec(s)
-  if (slow) return `自我减速（${slow[1]}%）`
-  const wiz = /^wizardry \(x(\d+)\)$/i.exec(s)
-  if (wiz) return `巫术（x${wiz[1]}）`
-  const chan = /^channel magic \((\d+)%\)$/i.exec(s)
-  if (chan) return `引导魔力（${chan[1]}%）`
-  const inf = /^infuse magic \((\d+) (HP|MP)\)$/i.exec(s)
-  if (inf) return `注入魔力（${inf[1]} ${inf[2] === 'HP' ? '生命' : '法力'}）`
-  const ramp = /^(rampage|roll)\+(\d+|∞|inf)$/i.exec(s)
-  if (ramp) return `${ramp[1].toLowerCase() === 'roll' ? '滚动' : '冲锋'}+${ramp[2] === 'inf' ? '∞' : ramp[2]}`
-  return lookupCI(s)
+  return withOuterTags(raw, (inner) => {
+    const s = inner.trim()
+    if (!s) return s
+    const lower = s.toLowerCase()
+    if (PASSIVE_ZH[lower]) return PASSIVE_ZH[lower]
+    const harm = /^harm \(\+(\d+)% outgoing, \+(\d+)% incoming\)$/i.exec(s)
+    if (harm) return `伤害加深（造成+${harm[1]}%，承受+${harm[2]}%）`
+    const inacc = /^inaccuracy \((-\d+)\)$/i.exec(s)
+    if (inacc) return `失准（${inacc[1]}）`
+    const rage = /^random rage \((\d+)%\)$/i.exec(s)
+    if (rage) return `随机狂暴（${rage[1]}%）`
+    const corr = /^corrode self \((\d+)%\)$/i.exec(s)
+    if (corr) return `自我腐蚀（${corr[1]}%）`
+    const slow = /^slow self \((\d+)%\)$/i.exec(s)
+    if (slow) return `自我减速（${slow[1]}%）`
+    const wiz = /^wizardry \(x(\d+)\)$/i.exec(s)
+    if (wiz) return `巫术（x${wiz[1]}）`
+    const chan = /^channel magic \((\d+)%\)$/i.exec(s)
+    if (chan) return `引导魔力（${chan[1]}%）`
+    const inf = /^infuse magic \((\d+) (HP|MP)\)$/i.exec(s)
+    if (inf) return `注入魔力（${inf[1]} ${inf[2] === 'HP' ? '生命' : '法力'}）`
+    const ramp = /^(rampage|roll)\+(\d+|∞|inf)$/i.exec(s)
+    if (ramp) return `${ramp[1].toLowerCase() === 'roll' ? '滚动' : '冲锋'}+${ramp[2] === 'inf' ? '∞' : ramp[2]}`
+    return lookupCI(s)
+  })
 }
 
 function translateStatusEntry(raw: string): string {
-  const s = raw.trim()
-  if (!s) return s
-  const lower = s.toLowerCase()
-  if (SPEED_STATUS_ZH[lower]) return SPEED_STATUS_ZH[lower]
-  if (SHORT_STATUS_ZH[lower]) return SHORT_STATUS_ZH[lower]
-  const expiring = /^(.*) \(expiring\)$/.exec(s)
-  if (expiring) return `${translateStatusEntry(expiring[1])}（即将结束）`
-  const cooldown = /^on (.+) cooldown$/.exec(lower)
-  if (cooldown && COOLDOWN_ZH[cooldown[1]]) return `${COOLDOWN_ZH[cooldown[1]]}冷却中`
-  const penalty = /^corroded \(([-+]?\d+)\)$/.exec(lower)
-  if (penalty) return `腐蚀（${penalty[1]}）`
-  const trickster = /^trickster \((\+\d+) AC\)$/.exec(s)
-  if (trickster) return `诡术（护甲 ${trickster[1]}）`
-  const fragile = /^fragile \((\+\d+%) incoming damage\)$/.exec(s)
-  if (fragile) return `脆弱（承受伤害 ${fragile[1]}）`
-  const bribe = /^bribing \[(.+)\]$/.exec(s)
-  if (bribe) return `贿赂中［${bribe[1].split(/,\s*/).map(lookupCI).join('、')}］`
-  const studying = /^studying (.+)$/.exec(s)
-  if (studying) return `研习${studying[1].split(/\s+and\s+/).map(lookupCI).join('、')}`
-  const poison = /^(lethally|seriously|quite|mildly) poisoned$/.exec(lower)
-  if (poison) {
-    const grade: Record<string, string> = { lethally: '致命', seriously: '严重', quite: '较重', mildly: '轻微' }
-    return `${grade[poison[1]]}中毒`
-  }
-  if (lower === 'invisible (but backlit and visible)') return '隐形（但因背光而可见）'
-  const light = translateStatusLight(s)
-  if (light !== s) return light
-  return lookupCI(s)
+  return withOuterTags(raw, (inner) => {
+    const s = inner.trim()
+    if (!s) return s
+    const lower = s.toLowerCase()
+    if (SPEED_STATUS_ZH[lower]) return SPEED_STATUS_ZH[lower]
+    if (SHORT_STATUS_ZH[lower]) return SHORT_STATUS_ZH[lower]
+    const expiring = /^(.*) \(expiring\)$/.exec(s)
+    if (expiring) return `${translateStatusEntry(expiring[1])}（即将结束）`
+    const cooldown = /^on (.+) cooldown$/.exec(lower)
+    if (cooldown && COOLDOWN_ZH[cooldown[1]]) return `${COOLDOWN_ZH[cooldown[1]]}冷却中`
+    const penalty = /^corroded \(([-+]?\d+)\)$/.exec(lower)
+    if (penalty) return `腐蚀（${penalty[1]}）`
+    const trickster = /^trickster \((\+\d+) AC\)$/.exec(s)
+    if (trickster) return `诡术（护甲 ${trickster[1]}）`
+    const fragile = /^fragile \((\+\d+%) incoming damage\)$/.exec(s)
+    if (fragile) return `脆弱（承受伤害 ${fragile[1]}）`
+    const bribe = /^bribing \[(.+)\]$/.exec(s)
+    if (bribe) return `贿赂中［${bribe[1].split(/,\s*/).map(lookupCI).join('、')}］`
+    const studying = /^studying (.+)$/.exec(s)
+    if (studying) return `研习${studying[1].split(/\s+and\s+/).map(lookupCI).join('、')}`
+    const poison = /^(lethally|seriously|quite|mildly) poisoned$/.exec(lower)
+    if (poison) {
+      const grade: Record<string, string> = { lethally: '致命', seriously: '严重', quite: '较重', mildly: '轻微' }
+      return `${grade[poison[1]]}中毒`
+    }
+    if (lower === 'invisible (but backlit and visible)') return '隐形（但因背光而可见）'
+    const light = translateStatusLight(s)
+    if (light !== s) return light
+    return lookupCI(s)
+  })
 }
 
 function translateMutationEntry(raw: string): string {

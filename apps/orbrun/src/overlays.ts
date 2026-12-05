@@ -41,14 +41,14 @@ import type { InputDevice } from './game'
 import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
 import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/monster-detail'
 import { featureBody } from './i18n/feature-detail'
-import { isDungeonOverview, translateCharOverview, translateDungeonOverview } from './i18n/char-overview'
+import { dungeonOverviewHtml, isDungeonOverview, translateCharOverview } from './i18n/char-overview'
 import { skillLine } from './i18n/skills'
 import { controlText } from './i18n/controls'
 import { shellText } from './i18n/shell'
 import { spellSchools } from './i18n/titles'
 import { isZh, t, tMore, tTitle } from './i18n'
 import { translateMessageHistory } from './i18n/messages'
-import { promptText } from './i18n/prompts'
+import { promptOptionText, promptText } from './i18n/prompts'
 import {
   cycleHeadersTarget,
   itemSelectable,
@@ -239,6 +239,24 @@ function fitTabs(tabs: HTMLElement): () => void {
   return refit
 }
 
+function wrapWideCellsHtml(html: string): string {
+  return html.split(/(<[^>]+>)/).map((run, index) => index % 2 ? run : Array.from(run, ch => rowLength([{ text: ch }]) === 2 ? `<span class="crt-wide-cell">${ch}</span>` : ch).join('')).join('')
+}
+
+/**
+ * Wrap wide CJK characters in `.crt-wide-cell` on tabular lines of the
+ * localized `%` character overview so columns align in monospace without
+ * breaking prose lines (status/mutation/rune lists, headings, etc.).
+ */
+function wrapCharOverviewWideCells(html: string): string {
+  return html.split('\n').map((line) => {
+    const plain = line.replace(/<[^>]+>/g, '')
+    // Tabular lines in `%` overview contain column separators (2+ spaces between non-space tokens).
+    if (!/\S {2,}\S/.test(plain)) return line
+    return wrapWideCellsHtml(line)
+  }).join('\n')
+}
+
 /** ui-layouts.js fmt_body_txt: a paragraph to each blank line; each paragraph's lines kept fit for a narrow popup (console-text.ts) */
 function fmtBody(txt: string, localizedMonster = false, localizedDetails = false): string {
   return txt
@@ -277,7 +295,7 @@ export function monsterDescriptionText(data: Popup['data']): string {
 function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
   const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
   const colour = typeof d.colour === 'number' ? (d.colour as number) : 7
-  const body = h('div', { class: 'body' })
+  const body = h('div', { class: isZh() ? 'body localized-describe' : 'body' })
   const shown = (key: string, value: string) => isZh() ? godProse(str('name') || str('title'), key as 'description' | 'powers' | 'wrath' | 'extra', value) : value
   const tbl = (txt: string) => h('div', { class: 'tbl', html: formattedStringToHtml(txt) })
   if (pane === 1) {
@@ -285,7 +303,7 @@ function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
     if (str('info_table')) body.append(tbl(isZh() ? godProse(str('name') || str('title'), 'powers', str('info_table')) : str('info_table')))
     return body
   }
-  if (pane === 2) return h('div', { class: 'body', html: fmtBody(shown('wrath', str('wrath'))) })
+  if (pane === 2) return h('div', { class: isZh() ? 'body localized-describe' : 'body', html: fmtBody(shown('wrath', str('wrath'))) })
   if (pane === 3) {
     body.append(tbl(shown('extra', str('extra'))))
     return body
@@ -977,6 +995,8 @@ export class Overlays {
     return true
   }
 
+  invalidateTranslation() { this.lastUiRev = -1 }
+
   update(state: GameState, suppressedPopup?: Popup) {
     this.state = state
     if (state.rev.ui === this.lastUiRev && suppressedPopup === this.lastSuppressedPopup) return
@@ -1245,7 +1265,7 @@ export class Overlays {
         if (translated !== question) title.textContent = translated
       } else title.innerHTML = formattedStringToHtml(shown)
     }
-    if (!tp) markKeyboardHints(title, /[ \t]+\(Left\/Right\/Tab to switch category\)/gi)
+    if (!tp) markKeyboardHints(title, /[ \t]*(?:\(Left\/Right\/Tab to switch category\)|（按\s*Left\/Right\/Tab\s*切换分类）|（左右方向键\/Tab\s*切换分类）)/gi)
     const strip = top ? packStrip(menu, state) : null
     // one of X's actions: the tabs over crawl's title, which keeps its column heads (failure, cost)
     const action = top ? actionTabOf(menu) : null
@@ -1323,14 +1343,18 @@ export class Overlays {
     if (menu.tag === GAME_MENU_TAG) this.addGameMenuRow(menu, ol, top)
     if (cols && isZh()) {
       const widths: number[] = cols.starts.map((_, i) => i === 0 ? 12 : 0)
+      let firstColWidth = 0
       for (const row of [title, ...ol.children]) {
         const cells = row.querySelectorAll('.cols > .col')
         cells.forEach((cell, i) => {
-          if (i) widths[i - 1] = Math.max(widths[i - 1], rowLength([{ text: cell.textContent?.trim() ?? '' }]))
+          const w = rowLength([{ text: cell.textContent?.trim() ?? '' }])
+          if (i === 0) firstColWidth = Math.max(firstColWidth, w)
+          else widths[i - 1] = Math.max(widths[i - 1], w)
         })
       }
       const icons = !!ol.querySelector('li > canvas')
       if (icons) el.classList.add('column-icons')
+      el.style.setProperty('--menu-cols', [firstColWidth, ...widths].map(w => w + 'ch').join(' '))
       el.style.setProperty('--menu-trailing-columns', widths.map(w => `minmax(0, ${w}ch)`).join(' '))
     }
     body.append(ol)
@@ -1415,7 +1439,7 @@ export class Overlays {
   showActionTabs(current: ActionTabId, text: string | null) {
     this.actionShown = current
     // the pad's buttons stand under the frame, as they do under crawl's menus (padPrompts)
-    const kbd = h('div', { class: 'more kbd-only menu-footer' }, h('kbd', null, '←'), ' ', h('kbd', null, '→'), ' Tabs · ', h('kbd', null, 'Esc'), ' Back')
+    const kbd = h('div', { class: 'more kbd-only menu-footer' }, h('kbd', null, '←'), ' ', h('kbd', null, '→'), isZh() ? ' 切换标签页 · ' : ' Tabs · ', h('kbd', null, 'Esc'), isZh() ? ' 返回' : ' Back')
     const parts = [this.actionStrip(current), h('div', { class: 'body' }, h('p', { class: 'action-empty' }, text ?? '\u00a0')), kbd]
     // under way, it keeps the height of the menu it stands in for, so a turn from one full tab to the next never shrinks the frame between
     const left = this.root.querySelector<HTMLElement>(':scope > .popup.menu.action-tabs:not([data-client])')
@@ -1565,6 +1589,11 @@ export class Overlays {
       const walker = more.ownerDocument.createTreeWalker(more, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         node.textContent = tMore(node.textContent ?? '', menu.tag)
+      }
+      for (const hot of more.querySelectorAll<HTMLElement>('.more-hot[title]')) {
+        const raw = hot.getAttribute('title') ?? ''
+        const translated = tMore(raw, menu.tag)
+        hot.title = translated !== raw ? translated : controlText(raw)
       }
     }
   }
@@ -2170,7 +2199,7 @@ export class Overlays {
      */
     const paneAction = (key: string, names: string[], currentChoice: number, foot: HTMLElement) => {
       if (names.length < 2) return
-      const label = names.map(name => isZh() ? t(name) : name).join(' | ')
+      const label = names.map(name => name === 'Quote' ? shellText(name) : t(name)).join(' | ')
       const send = () => this.hooks.send(cm.input(key))
       acts.push({ key, label, send, currentChoice })
       foot.classList.add('pane-switch')
@@ -2186,7 +2215,8 @@ export class Overlays {
      */
     const describeBody = (text: string, books: SpellBook[] = [], colour = false, mainPane = true) => {
       const localizedDetails = isZh() && mainPane && p.type === 'describe-item'
-      const body = h('div', { class: localizedDetails ? 'body localized-describe' : 'body' })
+      const localizedDescribe = isZh() && (p.type === 'describe-item' || p.type === 'describe-monster' || p.type === 'describe-god' || p.type === 'describe-generic' || p.type === 'describe-cards')
+      const body = h('div', { class: localizedDescribe ? 'body localized-describe' : 'body' })
       const shown = mainPane && p.type.startsWith('describe-') ? describeDisplay(p.type, str('title'), text).body : text
       const parts = shown.split('SPELLSET_PLACEHOLDER')
       const localizedMonster = isZh() && mainPane && p.type === 'describe-monster'
@@ -2210,16 +2240,17 @@ export class Overlays {
         const text = typeof p.state.text === 'string' ? (p.state.text as string) : str('text')
         // the overview is crawl's eighty-column console screen: its tables and lists kept fit for a narrow popup
         const history = /^(messages|message_history)$/.test(tag) || (!tag && (!!d.start_at_end && !title || formattedStringToText(title) === 'Message History'))
+        const dungeonOverview = isZh() && !history && isDungeonOverview(text)
         const html = tag === 'resists'
-          ? (isZh() ? formattedStringToHtml(translateCharOverview(text)) : consoleHtml(text))
-          : formattedStringToHtml(history ? translateMessageHistory(text) : isDungeonOverview(text) ? translateDungeonOverview(text) : text)
-        const body = h('div', { class: 'body', html })
+          ? (isZh() ? wrapCharOverviewWideCells(formattedStringToHtml(translateCharOverview(text))) : consoleHtml(text))
+          : dungeonOverview ? dungeonOverviewHtml(text) : formattedStringToHtml(history ? translateMessageHistory(text) : text)
+        const body = h('div', { class: dungeonOverview ? 'body dungeon-overview' : 'body', html })
         el.append(body)
         if (history) {
           body.style.fontSize = `${getSettings().messageHistoryTextScale * 100}%`
           if (top) this.attachHistoryPinch(body)
         }
-        if (str('more')) el.append(h('div', { class: 'more menu-footer', html: formattedStringToHtml(str('more')) }))
+        if (str('more')) el.append(h('div', { class: 'more menu-footer', html: formattedStringToHtml(isZh() ? tMore(str('more'), tag) : str('more')) }))
         // the keys a scroller answers to but never prints: a row of them, so the pad has them; they are
         // the reader's to go to, not what the screen is for, so nothing is lit on them at first
         actions(scrollerActions(tag, text, str('text')), false)
@@ -2250,7 +2281,7 @@ export class Overlays {
           el.append(hd)
           const text = f.body === f.title ? '' : featureBody(f.body)
           const quote = f.quote ? featureBody(f.quote) : ''
-          if (text || quote) el.append(h('div', { class: 'body', html: formattedStringToHtml([text, quote].filter(Boolean).join('\n\n')) }))
+          if (text || quote) el.append(h('div', { class: isZh() ? 'body localized-describe' : 'body', html: formattedStringToHtml([text, quote].filter(Boolean).join('\n\n')) }))
         }
         actions(str('actions'))
         break
@@ -2302,7 +2333,7 @@ export class Overlays {
           break
         }
         // official templates: the pane names sit behind the key that cycles them, in cyan
-        const foot = '<span class="keyboard-hint">[<b class="fg3">!</b>]:&nbsp;</span>' + names.map((n, i) => { const shown = isZh() ? t(n) : n; return i === cur ? `<b class="fg15">${shown}</b>` : shown }).join(' | ')
+        const foot = '<span class="keyboard-hint">[<b class="fg3">!</b>]:&nbsp;</span>' + names.map((n, i) => { const shown = n === 'Quote' ? shellText(n) : t(n); return i === cur ? `<b class="fg15">${shown}</b>` : shown }).join(' | ')
         const footEl = h('div', { class: 'footer menu-footer', html: foot })
         el.append(footEl)
         if (prompt) el.append(h('div', { class: 'footer', html: prompt }))
@@ -2327,26 +2358,26 @@ export class Overlays {
       }
       case 'seed-selection': {
         // the field is driven by the matching init_input (type 'seed-selection'), wired in update()
-        header(str('title'))
+        header(isZh() ? tTitle(str('title')) : str('title'))
         el.append(h('div', { class: 'body', html: str('body') }))
-        const input = h('input', { class: 'text', type: 'text', placeholder: 'seed (digits)', disabled: true })
+        const input = h('input', { class: 'text', type: 'text', placeholder: isZh() ? '种子（数字）' : 'seed (digits)', disabled: true })
         // the buttons' words are the chips' words: one name each, so a hint never
         // says something the button does not
-        const CLEAR = 'Clear'
-        const DAILY = "Today's daily seed"
+        const CLEAR = isZh() ? '清除' : 'Clear'
+        const DAILY = isZh() ? '今日每日种子' : "Today's daily seed"
         const clearBtn = h('button', { class: 'btn' }, h('span', { class: 'keyboard-hint' }, '[-] '), CLEAR)
         const daily = h('button', { class: 'btn' }, h('span', { class: 'keyboard-hint' }, '[d] '), DAILY)
         clearBtn.addEventListener('click', () => this.hooks.send(cm.key(45)))
         daily.addEventListener('click', () => this.hooks.send(cm.key(100)))
-        el.append(h('div', { class: 'footer seed-input' }, h('span', null, 'Enter seed: '), input, clearBtn, daily))
-        el.append(h('div', { class: 'footer menu-footer', html: str('footer') }))
+        el.append(h('div', { class: 'footer seed-input' }, h('span', null, isZh() ? '输入种子：' : 'Enter seed: '), input, clearBtn, daily))
+        el.append(h('div', { class: 'footer menu-footer', html: isZh() ? tMore(str('footer')) : str('footer') }))
         this.seedInput = input
         acts.push({ key: '-', label: CLEAR, send: () => this.hooks.send(cm.key(45)) })
         acts.push({ key: 'd', label: DAILY, send: () => this.hooks.send(cm.key(100)) })
-        acts.push({ key: '?', label: 'Help', send: () => this.hooks.send(cm.key(63)) })
+        acts.push({ key: '?', label: isZh() ? '帮助' : 'Help', send: () => this.hooks.send(cm.key(63)) })
         // the field opens the keyboard; the buttons send their keys
         const r = row++
-        items.push({ label: 'Type seed', el: input, activate: () => this.oskOp('shift'), row: r, col: 0, id: 'seed' })
+        items.push({ label: isZh() ? '输入种子' : 'Type seed', el: input, activate: () => this.oskOp('shift'), row: r, col: 0, id: 'seed' })
         items.push({ label: CLEAR, el: clearBtn, activate: () => this.hooks.send(cm.key(45)), row: r, col: 1, id: 'clear' })
         items.push({ label: DAILY, el: daily, activate: () => this.hooks.send(cm.key(100)), row: r, col: 2, id: 'daily' })
         break
@@ -2642,7 +2673,7 @@ export class Overlays {
       const styled = tag === 'skills' ? styleSkillTraining(line, keys.filter(key => key.kind === 'row')) : line
       let html = localized ? skillLine(styled, keys) : styled
       if (localized && !layout?.prose?.has(i)) {
-        html = html.split(/(<[^>]+>)/).map((run, index) => index % 2 ? run : Array.from(run, ch => rowLength([{ text: ch }]) === 2 ? `<span class="crt-wide-cell">${ch}</span>` : ch).join('')).join('')
+        html = wrapWideCellsHtml(html)
       }
       return h('div', { class: 'crt-line' + (layout?.prose?.has(i) ? ' wrap' : ''), html: html || ' ' })
     })
@@ -2757,7 +2788,14 @@ export class Overlays {
       return ls.map((line, i) => rowLength([{ text: crtPlainText(isZh() ? skillLine(line, keys[i] ?? []) : line).trimEnd() }]))
     }
     const upright = !!this.root.closest('.phone') && window.matchMedia('(orientation: portrait)').matches
-    if (!upright && Math.max(0, ...widths(lines)) <= room.cols) return { key: 'wide' }
+    if (!upright && Math.max(0, ...widths(lines)) <= room.cols) {
+      const wideKeys = scrapeCrt(tag, lines)
+      const hot = new Set(wideKeys.map((hk) => hk.line))
+      const rows = Math.max(-1, ...wideKeys.filter(hk => hk.kind === 'row').map(hk => hk.line),
+        ...lines.flatMap((line, i) => passiveSkillRows(crtPlainText(line)).length ? [i] : []))
+      const prose = new Set(lines.flatMap((_, i) => (i > rows && !hot.has(i) ? [i] : [])))
+      return { key: 'wide', prose }
+    }
     const stacked = stackSkills(lines)
     const hotkeys = scrapeCrt(tag, stacked)
     const hot = new Set(hotkeys.map((hk) => hk.line))
@@ -2865,7 +2903,7 @@ export class Overlays {
         unlit = !p.cancel
       }
     }
-    const key = screen && screen + '|' + device
+    const key = screen && screen + '|' + device + '|' + isZh()
     if (key === this.promptKey) return
     const sameScreen = !!screen && screen === this.promptScreen
     this.promptKey = key
@@ -2895,14 +2933,15 @@ export class Overlays {
         const caps: Element[] = pad ? (b ? [glyph(b, padKind)] : []) : spelled ? [] : [h('kbd', null, keyName)]
         // the keyboard's Enter is crawl's default answer: the chip it takes says so
         if (!pad && c.hotkey === dflt) caps.push(h('kbd', { class: 'default' }, 'Enter'))
-        const title = pad && b ? glyphName(b, padKind) : promptText(unbracket(c.label, c.hotkey))
-        const chip = h('span', { class: 'chip' + (b ? ' ' + b : '') + (c.hotkey === dflt ? ' default' : ''), title }, ...caps, h('span', { class: 'label', html: inlineKeyLabel(promptText(c.label), c.hotkey) }))
+        const label = promptOptionText(c.label, text)
+        const title = pad && b ? glyphName(b, padKind) : promptOptionText(unbracket(c.label, c.hotkey), text)
+        const chip = h('span', { class: 'chip' + (b ? ' ' + b : '') + (c.hotkey === dflt ? ' default' : ''), title }, ...caps, h('span', { class: 'label', html: inlineKeyLabel(label, c.hotkey) }))
         chip.addEventListener('click', c.send)
         rowEl.append(chip)
         // a yes/no's answers are on A and B, not under a cursor
         if (yesno) return
         // one row of chips; the card is linear, so up/down walk it as well as left/right
-        const item: Focusable = { label: c.label, el: chip, activate: c.send, row: 0, col: i, id: 'chip:' + i }
+        const item: Focusable = { label: /^\s*Where to\?/.test(text) ? label : c.label, el: chip, activate: c.send, row: 0, col: i, id: 'chip:' + i }
         // the bar names the focused answer on A in the log's own colour (bindings.ts actionLabel)
         if (c.colour !== undefined) item.colour = c.colour
         this.promptFocusables.push(item)
@@ -3209,10 +3248,10 @@ export class Overlays {
     const baseSkill = isZh() && ti.tag === 'skill_target' ? /^Enter a base skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
     const header = skill
       ? h('div', { class: 'header' }, h('span', { class: 'what' }, isZh() ? '技能目标' : 'Skill target'), h('span', { class: 'skill' }, t(skill[1])))
-      : h('div', { class: 'header', html: formattedStringToHtml(baseSkill ? `请输入${t(baseSkill[1])}的基础技能目标：` : ti.prompt || 'Input here (ESC to cancel): ') })
+      : h('div', { class: 'header', html: formattedStringToHtml(baseSkill ? `请输入${t(baseSkill[1])}的基础技能目标：` : ti.prompt || (isZh() ? '在此输入（按 ESC 取消）：' : 'Input here (ESC to cancel): ')) })
     el.append(header, h('div', { class: 'body' }, input))
     // the keys, for a keyboard: the pad's keyboard brings its own line, and stands this one down (styles.css)
-    if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), ' set'), h('span', null, h('b', null, '-'), ' clear'), h('span', null, h('b', null, 'Esc'), ' cancel')))
+    if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), isZh() ? ' 设定' : ' set'), h('span', null, h('b', null, '-'), isZh() ? ' 清除' : ' clear'), h('span', null, h('b', null, 'Esc'), isZh() ? ' 取消' : ' cancel')))
     return { state: ti, el, target: this.wireInput(input, ti) }
   }
 
@@ -3689,13 +3728,15 @@ export class Overlays {
   }
 
   showChoices(title: string, choices: readonly Choice[], back?: () => void, recent?: { title: string; choices: readonly Choice[] }) {
+    const shownTitle = controlText(title)
+    const shownRecent = recent ? controlText(recent.title) : ''
     const el = h('div', { class: 'popup menu game command-menu', dataset: recent ? {} : { remember: title } })
     const primary = this.choiceRows(choices)
     const history = recent ? this.choiceRows(recent.choices) : []
     const items = [...primary, ...history]
     const body = h('div', { class: 'body' }, h('ol', null, ...primary))
-    if (recent) body.append(h('h2', { class: 'choice-section-title' }, recent.title), h('ol', { class: 'choice-history', 'aria-label': recent.title }, ...history))
-    el.append(h('div', { class: 'title' }, title), body)
+    if (recent) body.append(h('h2', { class: 'choice-section-title' }, shownRecent), h('ol', { class: 'choice-history', 'aria-label': shownRecent }, ...history))
+    el.append(h('div', { class: 'title' }, shownTitle), body)
     const hint = this.clientHint(items)
     if (hint) el.append(hint)
     el.append(this.clientFooter(false))
@@ -3952,7 +3993,7 @@ export class Overlays {
     panel.el.classList.add('popup', 'settings', 'command-menu')
     if (panel.el.classList.contains('sectioned-settings')) {
       panel.el.setAttribute('role', 'dialog')
-      panel.el.setAttribute('aria-label', `${group} settings`)
+      panel.el.setAttribute('aria-label', isZh() ? `${shellText(group)}设置` : `${group} settings`)
       panel.el.setAttribute('aria-modal', 'true')
       panel.rows.forEach((row, i) => {
         row.tabIndex = 0
@@ -3985,9 +4026,9 @@ export class Overlays {
 
   showBindings(padKind: PadKind = 'generic', back?: () => void) {
     const el = h('div', { class: 'popup bindings-sheet ours' })
-    el.append(h('div', { class: 'header' }, 'Gamepad controls'))
+    el.append(h('div', { class: 'header' }, shellText('Gamepad controls')))
     el.append(controlsSheet(padKind))
-    const close = h('div', { class: 'row action' }, h('span', { class: 'marker' }), h('span', { class: 'label' }, 'Close'))
+    const close = h('div', { class: 'row action' }, h('span', { class: 'marker' }), h('span', { class: 'label' }, shellText('Close')))
     close.addEventListener('click', () => {
       this.closeClientOverlay()
       back?.()

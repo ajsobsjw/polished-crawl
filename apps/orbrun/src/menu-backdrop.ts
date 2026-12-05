@@ -28,6 +28,7 @@ export class MenuBackdrop {
       h('label', { class: 'menu-replay-slider' }, tr('Zoom'), this.zoom, this.zoomValue)))
   private status = h('span', { role: 'status' })
   private retry = h('button', { type: 'button', hidden: true }, tr('Retry replay'))
+  private replayStatus = h('div', { class: 'menu-replay-status', hidden: true }, this.status, this.retry)
   private entrance = h('div', { class: 'menu-entrance' },
     h('div', { class: 'menu-orb-shrine', 'aria-hidden': 'true' },
       h('div', { class: 'menu-orb-relic' }, h('img', { src: '/orb.png', width: 32, height: 32, alt: '' })),
@@ -40,10 +41,11 @@ export class MenuBackdrop {
         '       ┌───┴─────┴───┐       ',
         '    ───┴─────────────┴───    ',
       ].join('\n'))),
-    h('div', { class: 'menu-replay-status' }, this.status, this.retry))
+    this.replayStatus)
   private playlist = new ReplayPlaylist(manifest.clips.length)
   private entry = manifest.clips[this.playlist.next()]
   private covered = false
+  private staticEntrance = false
   private destroyed = false
   private failure = ''
   private hasPlayed = false
@@ -89,6 +91,25 @@ export class MenuBackdrop {
 
   cover(on: boolean) { this.covered = on; this.applySettings() }
 
+  setStaticEntrance(on: boolean) {
+    if (this.staticEntrance === on) return
+    this.staticEntrance = on
+    if (on) this.releaseReplay()
+    this.applySettings()
+  }
+
+  releaseForGame() {
+    this.cover(true)
+    this.releaseReplay()
+  }
+
+  private releaseReplay() {
+    this.demo?.destroy()
+    this.demo = null
+    this.canvas.hidden = true
+    this.canvas.width = this.canvas.height = 0
+  }
+
   private switchTo(entry: typeof this.entry) {
     this.entry = entry
     this.failure = ''
@@ -100,22 +121,33 @@ export class MenuBackdrop {
 
   private applySettings = () => {
     const settings = getSettings()
+    this.tilt.setAttribute('aria-label', tr('Dungeon tilt'))
+    this.zoom.setAttribute('aria-label', tr('Dungeon zoom'))
+    this.recording.setAttribute('aria-label', tr('Choose scene'))
+    this.controls.setAttribute('aria-label', tr('Dungeon replay'))
+    this.retry.textContent = tr('Retry replay')
+    if (this.recording.options[0]) this.recording.options[0].textContent = tr('Shuffle all')
+    for (let i = 0; i < manifest.clips.length; i++) {
+      const opt = this.recording.options[i + 1]
+      if (opt) opt.textContent = tr(manifest.clips[i].title)
+    }
     this.sceneTitle.textContent = tr(this.entry.title)
-    this.recording.setAttribute('aria-description', 'Current scene: ' + this.entry.title)
+    this.recording.setAttribute('aria-description', tr('Current scene: ' + this.entry.title))
     this.tilt.disabled = !settings.depthPerspective
     this.tilt.value = String(settings.depthTilt)
     this.tiltValue.textContent = `${settings.depthTilt}°`
-    this.tilt.setAttribute('aria-valuetext', `${settings.depthTilt} degrees`)
+    this.tilt.setAttribute('aria-valuetext', tr(`${settings.depthTilt} degrees`))
     const zoomPercent = Math.round(settings.depthZoom * 100)
     this.zoom.value = String(zoomPercent)
     this.zoomValue.textContent = zoomPercent + '%'
     this.zoom.setAttribute('aria-valuetext', zoomPercent + '%')
-    const active = !this.destroyed && !this.covered && !document.hidden
+    const active = !this.destroyed && !this.covered && !this.staticEntrance && !document.hidden
     this.controls.hidden = !active || !this.hasPlayed
     this.el.dataset.loading = String(active && !this.demo && !this.failure)
     this.entrance.hidden = this.destroyed || this.covered || document.hidden
     this.retry.hidden = !active || !this.failure
-    const message = this.failure || 'Loading dungeon replay…'
+    this.replayStatus.hidden = !active || !!this.demo
+    const message = this.replayStatus.hidden ? '' : tr(this.failure || 'Loading dungeon replay…')
     if (this.status.textContent !== message) this.status.textContent = message
     this.host.dataset.menuMotion = active ? 'on' : 'off'
     this.demo?.setActive(active)
@@ -152,8 +184,7 @@ export class MenuBackdrop {
       this.demo = demo
       demo.setActive(true)
       this.hasPlayed = true
-      this.controls.hidden = false
-      this.el.dataset.loading = 'false'
+      this.applySettings()
     } catch (error) {
       if (!controller.signal.aborted) this.reportFailure(error)
     } finally {

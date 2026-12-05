@@ -76,6 +76,7 @@ let lastBeat = Date.now()
 let hiddenAt = 0
 await initI18n()
 document.documentElement.style.setProperty('--ui-scale', String(getSettings().uiScale))
+window.addEventListener('orbrun-settings', () => updateTitle(session))
 /**
  * What a character's tab title ends in, so a game in progress reads as "orbrun the Chiller | Vine Stalker - Polished Crawl".
  * Nothing in a window of its own: an installed app's title bar puts the app's name in front already.
@@ -105,6 +106,10 @@ function play(s: Session, gameId: string) {
   setLast({ serverId: s.server.id, gameId, username: s.state.lobby.username || undefined })
   const account = accountOf(s)
   if (account) setRoute({ kind: 'play', account, gameId })
+  if (s.server.offline) {
+    s.beginOfflinePlay()
+    lobby?.releaseReplayForGame()
+  }
   showPlayBoot(s.server.offline ? 'Starting the game on this device…' : 'Waiting for the game server…')
   s.send(cm.play(gameId))
 }
@@ -760,6 +765,7 @@ function makeGame(GameScreen: typeof import('./game').GameScreen, s: Session, lo
         applyRoute(r)
         return
       }
+      if (s.server.offline) setRoute({ kind: 'menu', path: 'offline' })
       leaveFor(s)
     },
   })

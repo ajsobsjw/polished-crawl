@@ -1276,6 +1276,10 @@ describe('render performance invariants', () => {
     expect(r.animating).toBe(true)
     expect(r.animatingAmbientOnly).toBe(true)
 
+    r.setOptions({ ambientAnimation: false, dynamicLighting: false })
+    r.render(0.1)
+    expect(r.animating).toBe(false)
+
     const moved = sceneOf(cell(0, 0), cell(1, 0))
     moved.revision = 2
     moved.player = { x: 1, y: 0 }
@@ -1285,10 +1289,9 @@ describe('render performance invariants', () => {
     expect(r.animating).toBe(true)
     expect(r.animatingAmbientOnly).toBe(false)
 
-    // Once movement settles, it returns to ambient-only.
+    // With the idle scene static, the render loop can park after a move.
     r.render(2)
-    expect(r.animating).toBe(true)
-    expect(r.animatingAmbientOnly).toBe(true)
+    expect(r.animating).toBe(false)
 
     // A combat impact switches back to transient animation.
     r.impact(1, 0, 0.7, 2)

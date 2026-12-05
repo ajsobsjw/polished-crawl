@@ -147,7 +147,7 @@ export function settingsPanel(group: SettingGroup, opts: {
     rows.push(r)
     if (sr.section && !sections.has(sr.section)) {
       const list = h('ol')
-      body.insertBefore(h('section', { class: 'settings-section', 'aria-label': tr(sr.section) }, h('h2', null, tr(sr.section)), list), ol)
+      body.insertBefore(h('section', { class: 'settings-section', dataset: { section: sr.section }, 'aria-label': tr(sr.section) }, h('h2', null, tr(sr.section)), list), ol)
       sections.set(sr.section, list)
     }
     const list = sections.get(sr.section ?? '') ?? ol

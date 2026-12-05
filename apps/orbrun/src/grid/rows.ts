@@ -87,10 +87,23 @@ export function fromFormatted(str: string, fg?: number): Row {
   })
 }
 
+const OPEN_PUNCT = /[（「『【《“‘]/
+const CLOSE_PUNCT = /[，。！？：；、）」』】》”’]/
+const CJK_WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3ffff}—…“”‘’]/u
+
+function canBreakAt(chars: { ch: string; span: Span }[], i: number): boolean {
+  const prev = chars[i - 1].ch
+  const next = chars[i].ch
+  if (/\p{Mark}/u.test(next) || OPEN_PUNCT.test(prev) || CLOSE_PUNCT.test(next)) return false
+  if (prev === ' ') return true
+  if (!CJK_WIDE.test(prev) && !CJK_WIDE.test(next)) return false
+  return true
+}
+
 /**
  * The row wrapped to `width` cells as `white-space: pre-wrap` wraps a
- * message: at the last space that fits, else hard at the width. A row that
- * fits is one line; an empty row is one empty line.
+ * message: at the last space or CJK soft-break that fits, else hard at the
+ * width. A row that fits is one line; an empty row is one empty line.
  */
 export function wrapRow(row: Row, width: number): Row[] {
   if (width <= 0) return [row]
@@ -110,7 +123,7 @@ export function wrapRow(row: Row, width: number): Row[] {
     if (end < chars.length) {
       let brk = -1
       for (let i = end; i > start; i--)
-        if (chars[i - 1].ch === ' ') {
+        if (canBreakAt(chars, i)) {
           brk = i
           break
         }

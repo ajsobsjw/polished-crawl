@@ -156,20 +156,66 @@ const SUFFIXES: Record<string, string> = {
   'of elitism': '精英主义',
   'of the fox': '狐狸',
   'of fox': '狐狸',
+  'of concussion': '震荡',
+  'of entangling': '缠绕',
+  'of sundering': '碎裂',
+  'of foul flame': '邪焰',
+  'of archery': '箭术',
+  'of attunement': '调谐',
+  'of command': '号令',
+  'of death': '死亡',
+  'of energy': '能量',
+  'of glass': '玻璃',
+  'of hurling': '投掷',
+  'of light': '光明',
+  'of mayhem': '混乱狂潮',
+  'of parrying': '招架',
+  'of pyromania': '纵火狂',
+  'of resonance': '共鸣',
+  'of shadows': '暗影',
+  'of sniping': '狙击',
+  'of stardust': '星尘',
+  'of the archmagi': '大法师',
+  'of wrath': '狂怒',
+  'of positive energy': '正能量',
+  'of see invisible': '视隐',
+  'of ambrosia': '神馔',
+  'of berserk rage': '狂暴',
+  'of agility': '敏捷',
+  'of experience': '经验',
+  'of magic': '魔法',
+  'of degeneration': '退化',
+  'of enlightenment': '启明',
+  'of moonshine': '月光',
+  'of fog': '浓雾',
+  'of fear': '恐惧',
+  'of torment': '折磨',
+  'of butterflies': '蝴蝶',
+  'of revelation': '揭示',
+  'of acquirement': '获取',
 }
 
 const PROP_BASE: Record<string, string> = {
   rF: '火抗', rC: '冰抗', rPois: '毒抗', rN: '负能抗', rElec: '电抗', rCorr: '腐蚀抗',
   Str: '力量', Int: '智力', Dex: '敏捷', MP: '法力', HP: '生命', AC: '护甲',
-  EV: '闪避', SH: '格挡', Slay: '屠戮', Will: '意志', Stlth: '潜行', Regen: '再生',
+  EV: '闪避', SH: '格挡', Slay: '屠戮', Will: '意志', Stlth: '潜行',
+  Regen: '再生', RegenMP: '回魔', MPRegen: '回魔', HPRegen: '回血',
 }
 
 /** "rF+" → 火抗+, "Str-1" → 力量-1, unknown tokens stay verbatim. */
 const PROP_LABELS: Record<string, string> = {
   '*Rats': '鼠群', '*Silence': '沉默', '*Corrode': '腐蚀', '*Contam': '污染',
   '*Drain': '汲取', '*Slow': '迟缓', '*Noise': '噪音', '*Tele': '传送',
+  '*Rage': '随机狂暴', '*Blink': '随机闪现', '*Fragile': '脆弱', '*Harm': '伤害加深',
+  '-Tele': '禁传送', '-Cast': '禁施法', '-Move': '禁移动', '-Scroll': '禁卷轴', '-Potion': '禁药水',
+  '+Blink': '可闪现', '+Rage': '可狂暴',
   Ponderous: '笨重', rebuke: '反击', VirtueSH: '五德格挡', VirtueRefl: '五德反射', '^Fragile': '^脆弱',
-  Umbra: '幽影', SInv: '看见隐形', '+Inv': '可隐身', Fly: '飞行', '+Fly': '可飞行',
+  Fragile: '脆弱', Umbra: '幽影', SInv: '看见隐形', '+Inv': '可隐身', Fly: '飞行', '+Fly': '可飞行',
+  Rampage: '冲锋', Spirit: '灵盾', Archmagi: '大法师', Acrobat: '杂技', Clarity: '清晰',
+  Faith: '信仰', Reflect: '反射', rMut: '抗变异', Wiz: '巫术', Halo: '光环',
+  Guile: '诡诈', Mayhem: '狂乱', Stasis: '锁定', Inacc: '失准', Wild: '野性',
+  Corrosion: '腐蚀', Mesm: '迷惑', Bane: '厄运',
+  RegenMP: '回魔', MPRegen: '回魔', HPRegen: '回血',
   Forge: '锻造', Stlth: '潜行', Arm: '护甲', Dodg: '闪避', Tloc: '传送',
   Shape: '变形', Melee: '近战', Range: '远程', Evo: '释放', Conj: '咒法',
   Alch: '炼金', Summ: '召唤', Necro: '死灵', Hex: '诅咒',
@@ -191,15 +237,30 @@ export function propLabel(label: string): string {
 }
 
 export function propToken(tok: string): string {
-  const m = /^(rF|rC|rPois|rN|rElec|rCorr|Str|Int|Dex|MP|HP|AC|EV|SH|Slay|Will|Stlth|Regen)((?:\++|-+|[+-]?\d+)?)$/.exec(tok)
+  const m = /^(rF|rC|rPois|rN|rElec|rCorr|Str|Int|Dex|MP|HP|AC|EV|SH|Slay|Will|Stlth|RegenMP|MPRegen|HPRegen|Regen)((?:\++|-+|∞|[+-]?\d+)?)$/.exec(tok)
   if (!m) return tok
   return PROP_BASE[m[1]] + (m[2] ?? '')
 }
 
-const PARENS: Record<string, string> = {  worn: '已穿戴',
+const PARENS: Record<string, string> = {
+  worn: '已穿戴',
   unknown: '未知', bound: '已束缚', equipped: '已装备',
-  cursed: '被诅咒',
+  cursed: '被诅咒', curse: '诅咒',
   melded: '已融合',
+  quivered: '已预备',
+  'in hand': '手持',
+  offhand: '副手',
+  'in offhand': '副手',
+  'in shop': '商店中',
+  'in stash': '藏匿处',
+  'around neck': '佩戴于颈',
+  'on left hand': '戴于左手',
+  'on right hand': '戴于右手',
+  active: '生效中',
+  inert: '未激活',
+  empty: '空',
+  forbidden: '禁用',
+  useless: '无用',
   'in inventory': '在背包中', 'unidentified': '未鉴定', 'unidentified scroll': '未鉴定',
   removed: '已取下',
   wielded: '已持握',
@@ -391,25 +452,20 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   const row = /^\s*((?:\([^)]\)|[A-Za-z0-9*!?])\s+[-+#$]\s+)(.*)$/.exec(raw)
   const originalHotkey = row?.[1] ?? ''
   const source = row?.[2] ?? raw
-  const priceBeforeHotkey = /^(\d+)\s+gold(?:\s+pieces)?\s+((?:a|an|the)\s+)?(.+)$/i.exec(source.trim())
-  if (priceBeforeHotkey) {
-    const unknown = /\s+\(unknown\)$/i.test(priceBeforeHotkey[3])
-    const name = `${priceBeforeHotkey[2] ?? ''}${priceBeforeHotkey[3]}`.replace(/\s+\(unknown\)$/i, '').replace(/[.。]$/, '')
-    const item = translateItem(m, name, opts)
-    if (item) return `${originalHotkey}${item}${unknown ? '（未知）' : ''}（${priceBeforeHotkey[1]} 金币）`
+  // Shop rows put the price first: "202 gold a runed buckler" or "50 gold 5 darts".
+  // Match quantity-prefixed stock before the general price-first branch.
+  const priceQuantityShop = /^(\d+)\s+gold(?:\s+pieces)?[\s,;:]+(\d+)\s+(.+)$/i.exec(source.trim())
+  if (priceQuantityShop) {
+    const unknown = /\s+\(unknown\)$/i.test(priceQuantityShop[3])
+    const item = translateItem(m, `${priceQuantityShop[2]} ${priceQuantityShop[3].replace(/\s+\(unknown\)$/i, '').replace(/[.。]$/, '')}`, opts)
+    if (item) return `${originalHotkey}${item}${unknown ? '（未知）' : ''}（${priceQuantityShop[1]} 金币）`
   }
-  const priceFirstShop = /^(\d+)\s+gold(?:\s+pieces)?\s+((?:a|an|the)\s+)?(.+)$/i.exec(raw.trim())
-  if (priceFirstShop) {
+  const priceFirstShop = /^(\d+)\s+gold(?:\s+pieces)?[\s,;:]+((?:a|an|the)\s+)?(.+)$/i.exec(source.trim())
+  if (priceFirstShop && !/^\(you have \d+ gold\)$/i.test(priceFirstShop[3])) {
     const unknown = /\s+\(unknown\)$/i.test(priceFirstShop[3])
     const name = `${priceFirstShop[2] ?? ''}${priceFirstShop[3]}`.replace(/\s+\(unknown\)$/i, '').replace(/[.。]$/, '')
     const item = translateItem(m, name, opts)
-    if (item) return `${item}${unknown ? '（未知）' : ''}（${priceFirstShop[1]} 金币）`
-  }
-  const priceQuantityBeforeHotkey = /^(\d+)\s+gold(?:\s+pieces)?\s+(\d+)\s+(.+)$/i.exec(source.trim())
-  if (priceQuantityBeforeHotkey) {
-    const unknown = /\s+\(unknown\)$/i.test(priceQuantityBeforeHotkey[3])
-    const item = translateItem(m, `${priceQuantityBeforeHotkey[2]} ${priceQuantityBeforeHotkey[3].replace(/\s+\(unknown\)$/i, '')}`, opts)
-    if (item) return `${originalHotkey}${item}${unknown ? '（未知）' : ''}（${priceQuantityBeforeHotkey[1]} 金币）`
+    if (item) return `${originalHotkey}${item}${unknown ? '（未知）' : ''}（${priceFirstShop[1]} 金币）`
   }
   // Reassignment rows: "s -> M - a potion of mutation".
   let prefix = ''
@@ -451,22 +507,6 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   if (direct) return prefix + hotkey + direct
   const book = bookName(bare, name => m.exact.get(name))
   if (book) return prefix + hotkey + book
-
-  // Shop rows put the price first: "202 gold a runed buckler". Handled before
-  // splitItem, whose quantity rule would otherwise eat the number.
-  const priceFirst = /^(\d+)\s+gold(?:\s+pieces)?[\s,;:]*((?:a|an|the)\s+)?(.+)$/i.exec(noHot)
-  if (priceFirst) {
-    const inner = translateItem(m, `${priceFirst[2] ?? ''}${priceFirst[3]}`.replace(/\s+\(unknown\)$/i, '').replace(/\.\s*$/, ''))
-    if (inner) return hotkey + inner + `（${priceFirst[1]} 金币）`
-  }
-
-  const quantityFirst = /^(\d+)\s+gold(?:\s+pieces)?\s+(\d+)\s+(.+)$/i.exec(noHot)
-  if (quantityFirst) {
-    const rawItem = `${quantityFirst[2]} ${quantityFirst[3]}`
-    const unknown = /\s+\(unknown\)$/i.test(rawItem)
-    const inner = translateItem(m, rawItem.replace(/\s+\(unknown\)$/i, ''))
-    if (inner) return `${hotkey}${inner}${unknown ? '（未知）' : ''}（${quantityFirst[1]} 金币）`
-  }
 
   const parts = splitItem(text)
   if (!parts.body) return null
@@ -576,31 +616,40 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
   if (scroll) out += `（标签 ${scroll[1]}）`
   if (quothName || artefactName) out += `「${quothName || artefactName}」`
   if (!suffixZh && suffixNote) out += `（${suffixNote}）`
+  const STATUS_PARENS = /^(已穿戴|未知|已束缚|被诅咒|诅咒|已装备|已取下|已持握|手持|副手|已预备|在背包中|商店中|藏匿处|已融合|未鉴定|生效中|未激活|空|禁用|无用|佩戴于颈|戴于左手|戴于右手)$/
   const parenKnown = PARENS[parts.paren.toLowerCase()]
-  const parenIdentity = !!parenKnown && !/^(已穿戴|未知|已束缚|被诅咒|已装备|已取下|已持握|在背包中)$/.test(parenKnown)
+  const parenIdentity = !!parenKnown && !STATUS_PARENS.test(parenKnown)
   if (parenIdentity) out += `（${parenKnown}）`
   if (parts.qty > 1) out += `×${parts.qty}`
   if (parts.paren) {
-    const known = PARENS[parts.paren.toLowerCase()]
-    // Nested qualifier: "Pondering (worn)" / "Lethargy (curse)".
-    const nested = /^(.*?)\s*\((worn|curse|bound)\)$/i.exec(parts.paren)
-    // Shop rows append the price: "(66 gold)" / "(66 gold pieces)"; pickup rows
-    // append "(gained 1)".
-    const price = /^(\d+)\s+gold(?:\s+pieces)?$/i.exec(parts.paren)
-    const gained = /^gained\s+(\d+)$/i.exec(parts.paren)
-    const brand = SUFFIXES[`of ${parts.paren.toLowerCase()}`]
-      ?? (!quoted && !brace && Object.hasOwn(WEAPON_EGO_LABELS, parts.paren.toLowerCase()) ? WEAPON_EGO_LABELS[parts.paren.toLowerCase()] : undefined)
-      ?? m.exact.get(parts.paren)
-    let inner = known ?? brand
-      ?? (price ? `${price[1]} 金币`
-        : gained ? `获得 ${gained[1]}`
-          : /^\d+(?:\/\d+)?$/.test(parts.paren) ? parts.paren : '')
-    if (!inner && nested) {
-      const qual = { worn: '已穿戴', curse: '被诅咒', bound: '已束缚' }[nested[2].toLowerCase()] ?? nested[2]
-      inner = `${translateItem(m, nested[1]) ?? nested[1]}（${qual}）`
+    const translateParenPart = (seg: string): string => {
+      const trimmed = seg.trim()
+      const low = trimmed.toLowerCase()
+      const known = PARENS[low]
+      if (known) return known
+      const price = /^(\d+)\s+gold(?:\s+pieces)?$/i.exec(trimmed)
+      if (price) return `${price[1]} 金币`
+      const gained = /^gained\s+(\d+)$/i.exec(trimmed)
+      if (gained) return `获得 ${gained[1]}`
+      if (/^\d+(?:\/\d+)?$/.test(trimmed)) return trimmed
+      const brand = SUFFIXES[`of ${low}`]
+        ?? (!quoted && !brace && Object.hasOwn(WEAPON_EGO_LABELS, low) ? WEAPON_EGO_LABELS[low] : undefined)
+        ?? m.exact.get(trimmed)
+      if (brand) return brand
+      const nested = /^(.*?)\s*\((worn|curse|cursed|bound|melded|quivered|in hand|offhand)\)$/i.exec(trimmed)
+      if (nested) {
+        const qual = PARENS[nested[2].toLowerCase()] ?? nested[2]
+        return `${translateItem(m, nested[1]) ?? nested[1]}（${qual}）`
+      }
+      return ''
+    }
+    let inner = translateParenPart(parts.paren)
+    if (!inner && parts.paren.includes(',')) {
+      const segs = parts.paren.split(/\s*,\s*/).map(translateParenPart)
+      if (segs.length > 1 && segs.every(Boolean)) inner = segs.join('，')
     }
     if (inner && !parenIdentity) out += `（${inner}）`
-    else if (!known) return null
+    else if (!parenKnown) return null
   }
   if (unknown) out += '（未知）'
   return prefix + parts.hotkey + out + propNote

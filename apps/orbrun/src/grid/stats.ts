@@ -253,13 +253,15 @@ const statCaptions: Record<string, [full: string, short: string]> = {
   'XL:': ['等级', '级'], 'Next:': ['下级', '进'], 'Place:': ['位置', '址'],
   'Time:': ['时间', '时'], 'Turn:': ['回合', '轮'], 'Noise:': ['噪音', '声'],
   'Doom:': ['末日', '劫'], 'Contam:': ['污染', '污'],
+  ' Gold: ': [' 金币', ' $'],
 }
 const cap = (text: string): Span => ({ text, fg: CAPTION })
 /** a caption and, on a compact pane, the shorter one that stands for it; the long one is its tooltip there */
 function capShort(compact: boolean, text: string, short: string): Span {
   const zh = isZh() ? statCaptions[text] : undefined
-  return compact ? { text: zh ? zh[1] + ':' : short, fg: CAPTION, title: zh?.[0] ?? text.replace(/:$/, '') }
-    : { text: zh ? zh[0] + ':' : text, fg: CAPTION }
+  const suffix = text.endsWith(': ') ? ': ' : ':'
+  return compact ? { text: zh ? zh[1] + ':' : short, fg: CAPTION, title: zh?.[0].trim() ?? text.replace(/:$/, '') }
+    : { text: zh ? zh[0] + suffix : text, fg: CAPTION }
 }
 const rep = (ch: string, n: number) => ch.repeat(Math.max(0, n))
 
@@ -293,10 +295,10 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
   }
 
   // title line, the wizmode marker floated right
-  const wiz = p.wizard ? '*WIZARD*' : p.explore ? '*EXPLORE*' : ''
+  const wiz = p.wizard ? (isZh() ? '*巫师模式*' : '*WIZARD*') : p.explore ? (isZh() ? '*探索模式*' : '*EXPLORE*') : ''
   const rawTitle = p.title || ''
   const title: Row = [{ text: p.name + (rawTitle[0] === ',' ? '' : ' ') + (isZh() ? translatePlayerTitle(rawTitle) : rawTitle), fg: TITLE }]
-  const titleIn = (room: number): Row => (wiz ? joinRows(title, room - wiz.length, [{ text: wiz, fg: WIZMODE }]) : cutRow(title, room))
+  const titleIn = (room: number): Row => (wiz ? joinRows(title, room - rowLength([{ text: wiz }]), [{ text: wiz, fg: WIZMODE }]) : cutRow(title, room))
 
   // species of god, piety pips, Gozag's gold. Trunk's player.js prints `species_display_name`; a 0.34
   // server (the recorded CDI session) sends only `species`, which its own client printed.
@@ -357,7 +359,7 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     if (isZh() && !compact && !fits(chosen)) extra.push([label, value])
     else row.push({ text: gap }, chosen, value)
   }
-  if (showDoomContam(p.doom)) append(right[0], compact ? ' ' : '  ', 'Doom:', 'Dm:', { text: ` ${p.doom}%`, fg: doomColour, title: p.doom_desc || undefined })
+  if (showDoomContam(p.doom)) append(right[0], compact ? ' ' : '  ', 'Doom:', 'Dm:', { text: ` ${p.doom}%`, fg: doomColour, title: p.doom_desc ? (isZh() ? t(p.doom_desc) : p.doom_desc) : undefined })
   if (showDoomContam(p.contam)) append(right[1], ' ', 'Contam:', 'Cn:', { text: ` ${p.contam}%`, fg: contamColour })
   // Health and Magic: the bar over the row, one cell, then the value/max left-aligned in one column at the
   // pane's right edge (as wide as the longer of the two, so the bars end together). WebTiles prints
@@ -572,15 +574,19 @@ function noiseRow(p: PlayerState, prev: BarMemory, next: BarMemory, split: numbe
   const changeC = Math.min(barW - fullC, Math.round((barW * change) / 10000))
   const row: Row = [capShort(compact, 'Noise:', 'N:')]
   if (showNum) row.push({ text: ' ' + p.noise, fg: 7 })
-  const lead = isZh() ? Math.max(rowLength(row), noiseW - interW) : noiseW - interW
   if (silenced) {
     // style.css #stats_noise_status: magenta, at the right end of the row
     const status: Span = { text: isZh() ? '静默' : 'Silenced', fg: 5 }
-    return [...padRow(row, Math.max(rowLength(row), noiseW - rowLength([status]))), status]
+    const padTo = isZh() ? Math.min(Math.max(rowLength(row), noiseW - rowLength([status])), Math.max(0, split - rowLength([status]))) : Math.max(rowLength(row), noiseW - rowLength([status]))
+    return [...padRow(cutRow(row, padTo), padTo), status]
   }
+  const lead = isZh() ? Math.min(Math.max(rowLength(row), noiseW - interW), Math.max(0, split - 1)) : noiseW - interW
+  const availBarW = isZh() ? Math.max(1, Math.min(barW, split - lead)) : barW
+  const fullCells = isZh() ? Math.min(availBarW, Math.round((availBarW * full) / 10000)) : fullC
+  const changeCells = isZh() ? Math.min(availBarW - fullCells, Math.round((availBarW * change) / 10000)) : changeC
   const bar: Row = []
-  if (fullC) bar.push({ text: ' '.repeat(fullC), bg: NOISE_FULL[cat], cls: 'noise_' + cat })
-  if (changeC) bar.push(blank(changeC, NOISE_DECREASE))
-  if (barW - fullC - changeC > 0) bar.push(blank(barW - fullC - changeC, NOISE_TRACK))
+  if (fullCells) bar.push({ text: ' '.repeat(fullCells), bg: NOISE_FULL[cat], cls: 'noise_' + cat })
+  if (changeCells) bar.push(blank(changeCells, NOISE_DECREASE))
+  if (availBarW - fullCells - changeCells > 0) bar.push(blank(availBarW - fullCells - changeCells, NOISE_TRACK))
   return [...padRow(cutRow(row, lead), lead), ...bar]
 }

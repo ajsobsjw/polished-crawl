@@ -12,6 +12,7 @@
 import { compileDict, fill, lookup, type Matcher } from './translate'
 import { translateItem, translateScroll } from './items'
 import { matchTitle } from './titles'
+import { branchPlaceZh } from './branches'
 import { UI_ZH } from './ui-zh'
 import { SUPP_ZH } from './supp-zh'
 import { ABILITY_NAMES, ITEM_NAMES, MONSTER_NAMES, featureName } from './names-zh'
@@ -21,7 +22,6 @@ import { ACTION_NAMES } from './action-names'
 import { noteMiss } from './miss-log'
 import { knownMonsterTitle } from './monster-detail'
 import { divineEffectMessage } from './gods'
-import monsterLogZh from './data/monster-log-zh.json'
 
 export type Lang = 'zh' | 'en'
 
@@ -43,6 +43,7 @@ let lang: Lang = (() => {
 })()
 let matcher: Matcher | null = null
 let loading: Promise<void> | null = null
+let monsterLog: { quotes: Record<string, string>; actorEffects: Record<string, string>; effects: Record<string, string> } | undefined
 let translationRevision = 0
 const cache = new Map<string, string | null>()
 const CACHE_MAX = 4000
@@ -64,7 +65,11 @@ export function getTranslationRevision(): number {
 export function loadDict(): Promise<void> {
   if (matcher) return Promise.resolve()
   if (!loading) {
-    loading = import('./data/zh.json').then((mod) => {
+    loading = Promise.all([
+      import('./data/zh.json'),
+      import('./data/monster-log-zh.json').catch(() => undefined),
+    ]).then(([mod, log]) => {
+      monsterLog = log?.default
       const raw = (mod.default ?? mod) as { entries: Record<string, string> }
       // Supplements fill the gaps the engine dictionary leaves (menu category
       // words, prompt questions, common item nouns). The engine's own
@@ -98,7 +103,7 @@ export function loadDict(): Promise<void> {
 export async function initI18n(): Promise<void> {
   if (lang === 'zh') {
     try {
-      await Promise.all([loadDict(), import('./describe').then(({ loadDescript }) => loadDescript())])
+      await loadDict()
     } catch (error) {
       // A stale bundle or missing dictionary must not prevent offline play.
       console.warn('Could not load Chinese localization; using English.', error)
@@ -115,8 +120,7 @@ export async function initI18n(): Promise<void> {
 export async function setLang(next: Lang): Promise<void> {
   if (next === lang) return
   if (next === 'zh') {
-    // A switch from English must load the prose dictionary too.
-    await Promise.all([loadDict(), import('./describe').then(({ loadDescript }) => loadDescript())])
+    await loadDict()
   }
   lang = next
   translationRevision++
@@ -283,7 +287,7 @@ const VERB_ZH: Record<string, string> = {
   bites: '咬了', bite: '咬了', claws: '抓伤了', claw: '抓伤了',
   stings: '蜇了', sting: '蜇了', gores: '用角顶了', gore: '用角顶了',
   kicks: '踢了', kick: '踢了', headbutts: '用头撞了', headbutt: '用头撞了',
-  tramples: '踩踏了', trample: '踩踏了', 'trunk-slaps': '用鼻子抽打了',
+  tramples: '踩踏了', trample: '踩踏了', 'trunk-slap': '用鼻子抽打了', 'trunk-slaps': '用鼻子抽打了',
   drains: '吸取了', drain: '吸取了', constricts: '缠绕着', constrict: '缠绕着',
   grabs: '抓住了', grab: '抓住了', hits: '击中了', hit: '击中了',
   misses: '没有击中', miss: '没有击中', pecks: '啄了', peck: '啄了',
@@ -301,18 +305,26 @@ const VERB_ZH: Record<string, string> = {
   butts: '顶了', butt: '顶了', gnaws: '啃咬了', gnaw: '啃咬了',
   nibbles: '轻咬了', nibble: '轻咬了', blasts: '轰击了', blast: '轰击了',
   puncture: '刺穿了', punctures: '刺穿了', bash: '猛击了', bashes: '猛击了',
-  'clumsily bash': '笨拙地撞击了', 'tail-slap': '用尾巴拍击了', 'tail-slaps': '用尾巴拍击了',
+  'clumsily bash': '笨拙地撞击了', 'clumsily bashes': '笨拙地撞击了',
+  'tail-slap': '用尾巴拍击了', 'tail-slaps': '用尾巴拍击了',
   burn: '灼烧了', burns: '灼烧了', shock: '电击了', shocks: '电击了', melt: '熔化了', melts: '熔化了',
+  poison: '使中毒了', poisons: '使中毒了', freeze: '冻伤了', freezes: '冻伤了',
   'tentacle-slap': '用触手拍击了', 'tentacle-slaps': '用触手拍击了',
   touches: '触碰了', touch: '触碰了',
-  carve: '砍进了', dice: '切碎了', slice: '切割了', fracture: '击裂了', shave: '削伤了',
-  thump: '捶了', sock: '猛揍了', shatter: '击碎了', splatter: '打得飞溅',
-  flog: '鞭打了', flagellate: '鞭笞了', thrash: '痛打了', scratch: '抓伤了',
-  mangle: '撕烂了', eviscerate: '剖开了', batter: '猛击了', pummel: '连击了',
-  squash: '压扁了', beat: '殴打了',
+  carve: '砍进了', carves: '砍进了', dice: '切碎了', dices: '切碎了',
+  slice: '切割了', slices: '切割了', fracture: '击裂了', fractures: '击裂了',
+  shave: '削伤了', shaves: '削伤了', thump: '捶了', thumps: '捶了',
+  sock: '猛揍了', socks: '猛揍了', shatter: '击碎了', shatters: '击碎了',
+  splatter: '打得飞溅', splatters: '打得飞溅', flog: '鞭打了', flogs: '鞭打了',
+  flagellate: '鞭笞了', flagellates: '鞭笞了', thrash: '痛打了', thrashes: '痛打了',
+  scratch: '抓伤了', scratches: '抓伤了', mangle: '撕烂了', mangles: '撕烂了',
+  eviscerate: '剖开了', eviscerates: '剖开了', batter: '猛击了', batters: '猛击了',
+  pummel: '连击了', pummels: '连击了', squash: '压扁了', squashes: '压扁了',
+  beat: '殴打了', beats: '殴打了',
 }
 
 const explorationCopy = new Map([
+  ['Your hoarfrost cannon melts away.', '你的霜冻炮融化了。'],
   ['...but it dissipates before reaching you.', '……但它还没到你身边就消散了。'],
   ['A web moves frantically as something is caught in it!', '有什么东西被蛛网缠住了，蛛网剧烈晃动！'],
   ['All waypoints deleted. Have a nice day!', '所有航点已删除。祝你愉快！'],
@@ -385,7 +397,7 @@ const explorationCopy = new Map([
   ['You cannot issue another dragon\'s call so soon.', '你暂时不能再召唤龙群。'],
   ['A cloud of volatile blastmotes flares up around you! Run!', '一团不稳定的爆裂微粒在你周围亮起！快跑！'],
   ['(Press . to intensify the flame waves.)', '（按 . 增强火焰波。）'],
-  ['(press Y on the ability menu to convert to Beogh)', '（在能力菜单按 Y 改信贝奥格。）'],
+  ['(press Y on the ability menu to convert to Beogh)', '（在能力菜单按 Y 改信比欧弗。）'],
   ['The burning spray hits you.', '燃烧的液滴击中了你。'],
   ['The liquid fire burns you.', '液态火焰灼烧着你。'],
   ['A cannonade of hail descends around you!', '冰雹如炮弹般砸向你周围！'],
@@ -411,7 +423,7 @@ const explorationCopy = new Map([
   ['Gastronok waves his eye-stalks in wide circles.', '加斯特罗诺克挥动眼柄，画出大圈。'],
   ['Gastronok wobbles crazily.', '加斯特罗诺克疯狂地摇晃。'],
   ['Gastronok chants a spell, wobbling all the while.', '加斯特罗诺克一边摇晃，一边吟唱法术。'],
-  ['Ashenzari invites you to partake of a vision and a curse of elements and companions.', '艾申札利邀你见证异象，并承受元素与同伴之诅咒。'],
+  ['Ashenzari invites you to partake of a vision and a curse of elements and companions.', '艾申扎利邀你见证异象，并承受元素与同伴之诅咒。'],
   ['You block the .', '你挡住了攻击。'],
   ['A magical hammer augments the phalanx beetle in a flurry of sparks and slag.', '一柄魔法锤在飞溅的火花与炉渣中强化了方阵甲虫。'],
   ['The forest starts to sway and rumble!', '森林开始摇晃，发出隆隆声！'],
@@ -569,8 +581,8 @@ const monsterDialogue = new Map([
   ['I shall feast on thy gizzard!', '我要拿你的内脏饱餐一顿！'],
   ['Remove thy stench whilst thou can!', '趁还能走，快带着你那身臭气滚开！'],
   ['Crawl home, thou grime-gilt weather-bitten lout!', '爬回家去吧，你这满身脏污的粗汉！'],
-  ["Surrender to Beogh and we'll let you live!", '向贝奥格投降，我们就饶你一命！'],
-  ['Beogh offers mercy even to people such as you. Join us and be reborn!', '连你这样的人，贝奥格也愿意宽恕。加入我们，获得新生！'],
+  ["Surrender to Beogh and we'll let you live!", '向比欧弗投降，我们就饶你一命！'],
+  ['Beogh offers mercy even to people such as you. Join us and be reborn!', '连你这样的人，比欧弗也愿意宽恕。加入我们，获得新生！'],
   ['O dreadful one, destroy my foe!', '可怖的主啊，消灭我的敌人！'],
   ["It's true, you are what you eat.", '果然，吃什么就会变成什么。'],
   ['Take thy face hence whilst thou art whole!', '趁你还完好无损，快从我眼前消失！'],
@@ -928,10 +940,10 @@ const monsterDialogue = new Map([
   ['Are you sure that\'s the real Orb, and not some cheap imitation?', '你确定那是真的宝珠，不是什么廉价仿品吗？'], ['You have the Orb. Was it worth it?', '你拿到宝珠了。值得吗？'],
   ['So much for spreading the word; you get punched in the face instead.', '说什么传播教义，结果反倒挨了一拳。'],
   ['This pamphlet doesn\'t say what the point to Recitation is.', '这本小册子没说宣读教义到底有什么用。'],
-  ['I wanna be an adventurer, not a preacher!', '我想当冒险者，不想当传教士！'], ['What does Zin need our gold for, anyway?', '齐纳到底要我们的金币做什么？'],
+  ['I wanna be an adventurer, not a preacher!', '我想当冒险者，不想当传教士！'], ['What does Zin need our gold for, anyway?', '辛到底要我们的金币做什么？'],
   ['Something seems a little bit odd about a God who wants to be paid.', '一个神明居然想收钱，这听起来有点奇怪。'],
   ['I\'ve got two hundred gold pieces. Is that enough to cure these mutations?', '我有两百枚金币，够治好这些变异吗？'], ['Didn\'t you like your horns?', '你不喜欢自己的角吗？'],
-  ['Wouldn\'t you get more for your money with Gozag?', '信戈扎格的话，你的钱不是能发挥更大作用吗？'], ['I hate demons.', '我讨厌恶魔。'], ['I hate books.', '我讨厌书。'],
+  ['Wouldn\'t you get more for your money with Gozag?', '信哥萨戈的话，你的钱不是能发挥更大作用吗？'], ['I hate demons.', '我讨厌恶魔。'], ['I hate books.', '我讨厌书。'],
   ['I hate spells.', '我讨厌法术。'], ['I hate magic.', '我讨厌魔法。'], ['I hate the gods.', '我讨厌诸神。'],
   ['I hate this place.', '我讨厌这个地方。'], ['I hate you, too.', '我也讨厌你。'], ['My feet hurt.', '我的脚好疼。'],
   ['My hands hurt, too.', '我的手也疼。'], ['I hate skeletons.', '我讨厌骷髅。'], ['I hate vampires.', '我讨厌吸血鬼。'],
@@ -963,7 +975,7 @@ const monsterDialogue = new Map([
   ['Nothing can help you.', '没人能救得了你。'], ['Death is my middle name!', '死亡就是我的代名词！'],
   ["I've slain countless dragons!", '我杀过数不清的龙！'],
   ['Let me show you how many colours things can be!', '让我告诉你，万物能有多少种颜色！'],
-  ['Beogh has given me so many different colours to drink.', '贝奥格赐给我好多种颜色，让我喝个够。'],
+  ['Beogh has given me so many different colours to drink.', '比欧弗赐给我好多种颜色，让我喝个够。'],
   ["I was weak before I became an orc, but now I'm strong. And I'll get stronger.", '变成兽人之前我很弱，现在我很强，而且还会更强。'],
   ["Everything's been so different since that missionary gave me these suspenders.", '自从那个传教士送了我这副吊带，一切都不一样了。'],
   ['Such pretty colours everywhere...', '到处都是好漂亮的颜色……'],
@@ -1022,6 +1034,16 @@ for (const pronoun of ['his', 'her', 'its', 'their']) {
   dialogueVerbs.set(`looks down at ${pronoun} mortal wounds and cries`, '低头看着致命伤，喊道')
   dialogueVerbs.set(`holds ${pronoun} sides and says`, '捂着肚子说道')
 }
+
+let proseRequest: Promise<void> | undefined
+export function requestProseDictionary() {
+  if (lang !== 'zh' || proseRequest) return
+  proseRequest = import('./describe').then(({ loadDescript }) => loadDescript()).then(() => {
+    translationRevision++
+    cache.clear()
+    if (lang === 'zh' && typeof window !== 'undefined') window.dispatchEvent(new Event(LANG_CHANGED_EVENT))
+  }, error => console.warn('Could not load Chinese descriptions.', error))
+}
 for (const reflexive of ['herself', 'itself', 'themself', 'themselves']) {
   for (const verb of ['affirms', 'whispers', 'mutters']) {
     dialogueVerbs.set(`${verb} to ${reflexive}`, dialogueVerbs.get(`${verb} to himself`)!)
@@ -1037,9 +1059,9 @@ for (const [card, zh] of speechCards) dialogueVerbs.set(`draws ${card}`, `抽出
 const monsterSpeech = new RegExp(
   String.raw`^(.+?)\s+(${[...dialogueVerbs.keys()].sort((a, b) => b.length - a.length).join('|')})(\s+(?:(?:at|to) )?(?:you|the player))?[,.:]?\s+"([^"\r\n]+)"$`,
 )
-const importedQuotes = new Map(Object.entries(monsterLogZh.quotes))
-const actorEffects = new Map(Object.entries(monsterLogZh.actorEffects))
-const monsterEffects = new Map(Object.entries(monsterLogZh.effects))
+function monsterLogEntry(table: Record<string, string> | undefined, key: string): string | undefined {
+  return table && Object.hasOwn(table, key) ? table[key] : undefined
+}
 
 /** Fixed engine dialogue requires both a known speaker and an exact quote. */
 export function translateMonsterSpeech(line: string): string | null {
@@ -1048,7 +1070,7 @@ export function translateMonsterSpeech(line: string): string | null {
   if (!speech) return null
   const [, subject, verb, recipient, quote] = speech
   if (/^(?:you|it|he|she|they|something)$/i.test(subject)) return null
-  const copy = monsterDialogue.get(quote) ?? importedQuotes.get(quote)
+  const copy = monsterDialogue.get(quote) ?? monsterLogEntry(monsterLog?.quotes, quote)
   const speaker = copy && translateCombatActor(subject)
   if (!speaker) return null
   const action = dialogueVerbs.get(verb)!
@@ -1056,12 +1078,12 @@ export function translateMonsterSpeech(line: string): string | null {
 }
 
 function translateMonsterEffect(line: string): string | null {
-  const fixed = monsterEffects.get(line)
+  const fixed = monsterLogEntry(monsterLog?.effects, line)
   if (fixed) return fixed
   if (!/[.!?]$/.test(line)) return null
   const words = line.split(' ')
   for (let i = 1; i < words.length; i++) {
-    const effect = actorEffects.get(words.slice(i).join(' '))
+    const effect = monsterLogEntry(monsterLog?.actorEffects, words.slice(i).join(' '))
     if (!effect) continue
     const actor = translateCombatActor(words.slice(0, i).join(' '))
     if (actor) return actor + effect
@@ -1191,6 +1213,9 @@ export function translateAimLine(plain: string): string | null {
 
 /** "Dungeon:1" → "地牢:1"; numbers and already-Chinese values pass through. */
 export function translatePlaceValue(tail: string): string {
+  if (!isZh()) return tail
+  const branch = branchPlaceZh(tail)
+  if (branch) return branch
   if (!matcher) return tail
   const m = /^([A-Za-z][A-Za-z' -]*?)((?::\d+)+)?$/.exec(tail.trim())
   if (!m) return tail
@@ -1228,8 +1253,23 @@ function splitSentences(text: string): string[] {
   return out.filter((p) => p.length > 0)
 }
 
+const OUTER_COLOR_TAG = /^((?:<(?:bg:)?[a-z]+>)+)([^<>]+)((?:<\/?(?:bg:)?[a-z]+>)*)$/i
+
 /** One attempt, no cache: used for a whole line and for each of its sentences. */
 function translateOne(text: string): string | null {
+  const raw = text.trim()
+  const outer = OUTER_COLOR_TAG.exec(raw)
+  if (outer) {
+    const exactTagged = matcher?.exact.get(raw)
+    if (exactTagged) return exactTagged
+    const inner = translateOnePlain(outer[2])
+    if (inner != null) return `${outer[1]}${inner}${outer[3]}`
+    return null
+  }
+  return translateOnePlain(raw)
+}
+
+function translateOnePlain(text: string): string | null {
   const line = text.trim()
   if (line === `"Hmm... If I were the Orb of Zot, I'd be down here."` || line === `Hmm... If I were the Orb of Zot, I'd be down here.`) return '“唔……如果我是佐特宝珠，我也会待在这下面。”'
   const iceThorns = /^(Thorns of ice sprout around|The ice thorns skewer) (.+?)( but do no damage)?([.!])$/.exec(line)
@@ -1385,12 +1425,12 @@ function translateOne(text: string): string | null {
   if (flooded) return `水涌入了${translateCapture(flooded[1])}的肺里！`
   const wrath = /^([^.!?]+) calls down the wrath of (Makhleb|Beogh) upon you\.$/.exec(line)
   if (wrath) {
-    const god = wrath[2] === 'Makhleb' ? '马克莱布' : '贝奥格'
+    const god = wrath[2] === 'Makhleb' ? '马科列布' : '比欧弗'
     return `${translateCapture(wrath[1])}召来${god}的怒火惩罚你。`
   }
   const prayer = /^([^.!?]+) (prays to|utters an invocation to|mumbles some strange prayers to) (Makhleb|Beogh)( against you)?\.$/.exec(line)
   if (prayer) {
-    const god = prayer[3] === 'Makhleb' ? '马克莱布' : '贝奥格'
+    const god = prayer[3] === 'Makhleb' ? '马科列布' : '比欧弗'
     const subject = translateCapture(prayer[1])
     if (prayer[2] === 'mumbles some strange prayers to') {
       return `${subject}低声向${god}念起古怪的祷词${prayer[4] ? '来对付你' : ''}。`
@@ -1802,6 +1842,22 @@ function translateOne(text: string): string | null {
   return r ? r.out : translateMonsterEffect(line)
 }
 
+function translateWithExclamation(sentence: string): string | null {
+  const direct = translateOne(sentence)
+  if (direct != null) return direct
+  const trimmed = sentence.trim()
+  const outer = OUTER_COLOR_TAG.exec(trimmed)
+  if (outer && /!+$/.test(outer[2].trimEnd())) {
+    const alt = translateOnePlain(outer[2].trimEnd().replace(/!+$/, '.'))
+    if (alt != null) return `${outer[1]}${alt.replace(/。$/, '！')}${outer[3]}`
+  }
+  if (/!+$/.test(trimmed)) {
+    const alt = translateOne(trimmed.replace(/!+$/, '.'))
+    if (alt != null) return alt.replace(/。$/, '！')
+  }
+  return null
+}
+
 /** Whole-string translation of a game line (message log, menu row, title). */
 export function t(text: string): string {
   if (lang !== 'zh' || !matcher || !text) return text
@@ -1813,22 +1869,20 @@ export function t(text: string): string {
     return hit ?? text
   }
 
-  let out = translateOne(text)
+  let out = translateWithExclamation(text)
   if (out == null) {
     // Compound messages ("The rat squeaks loudly. You hear a shout!") arrive as
     // one string. Translate all sentences or none: a partial line would be
     // half English, which the display contract forbids.
-    const parts = splitSentences(text)
+    const outer = OUTER_COLOR_TAG.exec(text.trim())
+    const inner = outer ? outer[2] : text
+    const parts = splitSentences(inner)
     if (parts.length > 1) {
-      const translated = parts.map((p) => translateOne(p))
-      if (translated.every((one) => one != null)) out = translated.join('')
+      const translated = parts.map((p) => translateWithExclamation(p))
+      if (translated.every((one) => one != null)) {
+        out = outer ? `${outer[1]}${translated.join('')}${outer[3]}` : translated.join('')
+      }
     }
-  }
-  // Exclamations: "The yak gores you!" — retry the same sentence as a plain
-  // statement, then put the emphasis back.
-  if (out == null && /!+$/.test(text)) {
-    const alt = translateOne(text.replace(/!+$/, '.'))
-    if (alt != null) out = alt.replace(/。$/, '！')
   }
 
   cache.set(text, out ?? null)
@@ -1887,28 +1941,26 @@ export function tItem(text: string): string {
     cache.set(key, scroll)
     return scroll
   }
-  const priceRow = /^(\S\s*[-+#$]\s+)?(\d+)\s+gold(?:\s+pieces)?\s+(.+)$/i.exec(plainText)
-  if (priceRow) {
-    const unknown = /\s+\(unknown\)$/i.test(priceRow[3])
-    const item = translateItem(matcher, priceRow[3].replace(/\s+\(unknown\)$/i, ''), { loose: true })
-    if (item) out = `${priceRow[1] ?? ''}${item}${unknown ? '（未知）' : ''}（${priceRow[2]} 金币）`
-  }
-  const rawShopPrice = /^(\d+)\s+gold(?:\s+pieces)?\s+(.+)$/i.exec(plainText)
-  if (rawShopPrice) {
-    const unknown = /\s+\(unknown\)$/i.test(rawShopPrice[2])
-    const item = translateItem(matcher, rawShopPrice[2].replace(/\s+\(unknown\)$/i, ''), { loose: true })
-    if (item) out = `${item}${unknown ? '（未知）' : ''}（${rawShopPrice[1]} 金币）`
-  }
   // Acquirement gold row: "a - 500 gold pieces (you have 123 gold)"
   const acqGold = /^(\S\s*[-+#$]\s+)?(\d+)\s+gold(?:\s+pieces)?\s+\(you have (\d+) gold\)$/i.exec(plainText)
   if (acqGold) {
     out = `${acqGold[1] ?? ''}${acqGold[2]} 枚金币（你现有 ${acqGold[3]} 金币）`
   }
+  if (!out) {
+    const priceRow = /^(\S\s*[-+#$]\s+)?(\d+)\s+gold(?:\s+pieces)?\s+(.+)$/i.exec(plainText)
+    if (priceRow) {
+      const unknown = /\s+\(unknown\)$/i.test(priceRow[3])
+      const item = translateItem(matcher, priceRow[3].replace(/\s+\(unknown\)$/i, ''), { loose: true })
+      if (item) out = `${priceRow[1] ?? ''}${item}${unknown ? '（未知）' : ''}（${priceRow[2]} 金币）`
+    }
+  }
   // Inventory category rows: "Potions        (go to first with !)".
-  const cat = /^(.+?)\s{2,}\(go to first with (.+)\)$/.exec(plainText)
-  if (cat) {
-    const head = matcher.exact.get(cat[1])
-    if (head) out = `${head}（${cat[2]} 跳到第一项）`
+  if (!out) {
+    const cat = /^(.+?)\s{2,}\(go to first with (.+)\)$/.exec(plainText)
+    if (cat) {
+      const head = matcher.exact.get(cat[1])
+      if (head) out = `${head}（${cat[2]} 跳到第一项）`
+    }
   }
   // A row with a hotkey prefix ("g - a potion") must go through the grammar,
   // which re-attaches the prefix; the plain lookup would drop it.

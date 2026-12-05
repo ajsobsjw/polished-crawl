@@ -275,9 +275,9 @@ function reflowCells(pieces: string[]): string | null {
     // A tag inside the text itself (mid-sentence colour change) is left alone:
     // translating it would drop the markup.
     const translated = core.includes('<') ? text : translateCellText(text)
-    const gap = emitted ? Math.max(1, target - pos) : Math.max(0, target)
+    const gap = emitted ? Math.max(1, target - pos) : Math.max(0, target - pos)
     out += ' '.repeat(gap) + pre + lead + translated + post
-    pos = target + displayWidth(lead) + displayWidth(translated)
+    pos = pos + gap + displayWidth(lead) + displayWidth(translated)
     emitted = true
     if (translated !== text) changed = true
   }
@@ -288,6 +288,7 @@ const FORM_COLUMNS: Record<string, string> = {
   AC: '防御力', EV: '闪避', HP: '生命值', MP: '法力值',
   'Jolt damage': '电击伤害',
   'Surge Dmg': '爆发伤害', 'Glimmer Dmg': '微光伤害',
+  'Watery Grave Dmg': '水葬伤害',
 }
 
 /** Widen a scaling table as a unit rather than shifting just its header. */
@@ -361,11 +362,28 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
         return outerColor ? `${outerColor[1]}${detail}${outerColor[3]}` : detail
       }
     }
-    // Single lines and coloured rows are handled below with their markup intact.
-    if (!plain.includes('\n') || /<[^>]+>/.test(block)) return block
+    // Single lines are handled below with their markup intact.
+    if (!plain.includes('\n')) return block
     const row = /^([^:\n]{1,40}):\s+([\s\S]+)$/.exec(plain)
     const explanation = translateEgoProse(row ? row[2] : plain)
-    return explanation ? (row ? `${labelOf(row[1])}：` : '') + explanation : block
+    if (!explanation) return block
+    if (!/<[^>]+>/.test(block)) return (row ? `${labelOf(row[1])}：` : '') + explanation
+    const outerColor = /^(\s*<([a-z]+)>)([\s\S]*?)(<\/\2>\s*)$/i.exec(block)
+    if (outerColor && !/<[^>]+>/.test(outerColor[3])) {
+      return `${outerColor[1]}${row ? `${labelOf(row[1])}：` : ''}${explanation}${outerColor[4]}`
+    }
+    if (row) {
+      const labelled = /^(\s*(?:<[^>]+>)*)([^:<\n]{1,40})((?:<[^>]+>)*:\s*(?:<\/[^>]+>\s*)*)([\s\S]+)$/.exec(block)
+      if (labelled && !/<[^>]+>/.test(labelled[4].replace(/<\/?[a-z]+>\s*$/i, ''))) {
+        const trailing = /(<\/?[a-z]+>\s*)$/i.exec(labelled[4])?.[1] ?? ''
+        return `${labelled[1]}${labelOf(row[1])}${labelled[3].replace(/:\s*/, '：').trimEnd()}${explanation}${trailing}`
+      }
+    }
+    const leadSwitch = /^(\s*<[a-z]+>)([\s\S]*?)(<\/?[a-z]+>\s*)?$/i.exec(block)
+    if (leadSwitch && !/<[^>]+>/.test(leadSwitch[2])) {
+      return `${leadSwitch[1]}${row ? `${labelOf(row[1])}：` : ''}${explanation}${leadSwitch[3] ?? ''}`
+    }
+    return block
   }).join('')
   // The engine hard-wraps long property values ("Flame:  It burns victims,\n
   // dealing …"). Join indented continuation lines back onto their label so the
@@ -440,25 +458,31 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
       return `等级：${fullSpellMeta[1]}  学派：${spellSchools(fullSpellMeta[2])}${failure ? `  失败率：${failure}` : ''}`
     }
     const labelValue = /^([^:]{1,40}):\s*(.*)$/.exec(plain)
+    const rawLabelRow = labelValue ? /^(\s*(?:<[^>]+>)*)([^:<]+?)(\s*(?:<[^>]+>)*:\s*(?:<\/[^>]+>\s*)*)(.*)$/.exec(line) : null
+    const formatLabelRow = (title: string, translate: (value: string) => string): string => {
+      if (!rawLabelRow) return keepColor(`${title}：${translate(labelValue![2])}`)
+      const [, pre, , rawSep, rawVal] = rawLabelRow
+      const sep = rawSep.replace(/^\s+/, '').replace(/:\s*/, '：').trimEnd()
+      const valSplit = /^((?:<[^>]+>)*)([\s\S]*?)((?:<\/[^>]+>)*\s*)$/.exec(rawVal)
+      if (!valSplit) return `${pre}${title}${sep}${translate(rawVal)}`
+      return `${pre}${title}${sep}${valSplit[1]}${translate(valSplit[2])}${valSplit[3]}`
+    }
     if (spell && labelValue) {
       const label = labelValue[1].trimEnd()
-      const value = /^\s*[^:<]+:\s*(.*)$/.exec(line)?.[1]
-      const row = (title: string, translate: (value: string) => string) => value === undefined
-        ? keepColor(`${title}：${translate(labelValue[2])}`) : `${title}：${translate(value)}`
-      if (label === 'Damage') return row('伤害', spellDamage)
+      if (label === 'Damage') return formatLabelRow('伤害', spellDamage)
       if (/^(?:Defences?|Resists?|Resistances)$/.test(label)) {
-        return row(label.startsWith('Defence') ? '防御' : '抗性', spellDefence)
+        return formatLabelRow(label.startsWith('Defence') ? '防御' : '抗性', spellDefence)
       }
       const field = SPELL_STATS[label]
-      if (field) return row(field, spellStat)
+      if (field) return formatLabelRow(field, spellStat)
     }
-    if (labelValue && DESCRIBE_LABELS[labelValue[1]]) {
-      const label = DESCRIBE_LABELS[labelValue[1]]
-      const value = labelValue[2]
-      if (/^(?:School|Schools|Defences|Resists|Resistances)$/.test(labelValue[1])) {
-        return keepColor(`${label}：${spellField(labelValue[1], value)}`)
+    const labelKey = labelValue?.[1].trimEnd()
+    if (labelValue && labelKey && DESCRIBE_LABELS[labelKey]) {
+      const label = DESCRIBE_LABELS[labelKey]
+      if (/^(?:School|Schools|Defences|Resists|Resistances)$/.test(labelKey)) {
+        return formatLabelRow(label, (v) => spellField(labelKey, v))
       }
-      return keepColor(`${label}：${value.replace(/\bmax\b/g, '最高').replace(/\bcollision\b/g, '撞击')}`)
+      return formatLabelRow(label, (v) => v.replace(/\bmax\b/g, '最高').replace(/\bcollision\b/g, '撞击'))
     }
     const detail = translateSpellDetail(line)
     if (detail) return keepColor(detail)
@@ -496,9 +520,12 @@ export function translateBody(body: string, spell = false, lineOverride?: (line:
     const computed = translateComputedLine(line)
     if (computed) return computed
     if (line.includes('\u0001')) {
-      const unmarked = line.replace('\u0001', '')
+      const parts = line.split('\u0001')
+      const byPart = parts.map((p) => (/[A-Za-z]/.test(p) ? translateCell(p) : p))
+      if (byPart.some((p, i) => p !== parts[i])) return byPart.join('\u0001')
+      const unmarked = line.replace(/\u0001/g, '')
       const translated = translateCell(unmarked)
-      if (translated !== unmarked) return line.slice(0, line.indexOf('\u0001')) + '\u0001' + translated.slice(line.indexOf('\u0001'))
+      if (translated !== unmarked) return translated
     }
     // Rows can carry several labelled cells separated by the engine's column
     // gaps ("Base armour rating: 2       Encumbrance rating: 0"): translate

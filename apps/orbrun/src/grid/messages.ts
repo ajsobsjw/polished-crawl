@@ -16,7 +16,7 @@
  */
 import type { MessageLog } from '@orbrun/webtiles'
 import { fromFormatted, wrapRow, type Row } from './rows'
-import { getTranslationRevision } from '../i18n'
+import { getTranslationRevision, isZh, tMore } from '../i18n'
 import { gameMessageText } from '../i18n/messages'
 
 /** style.css `.prefix_glyph.turn_marker`: lightgray; `.command_marker`: darkgray */
@@ -74,6 +74,7 @@ export function paneRows(log: MessageLog, rows: number, width: number, offset = 
   const shown = newest.slice(start, start + rows).reverse()
   if (log.textCursor && typed === undefined && offset === 0 && shown.length) shown[shown.length - 1] = [...shown[shown.length - 1], CURSOR]
   while (shown.length < rows) shown.unshift([])
-  const more: Row = log.more ? [{ text: log.moreText || '--more--' }] : []
+  const rawMore = log.moreText || '--more--'
+  const more: Row = log.more ? [{ text: isZh() ? tMore(rawMore) : rawMore }] : []
   return { lines: shown, more, offset }
 }

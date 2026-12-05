@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, expect, it } from 'vitest'
+import { loadDescript } from '../src/i18n/describe'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import data from '../src/i18n/data/zh-descript.json'
@@ -17,6 +18,7 @@ import { touchShot } from '../src/bindings'
 import { controlText } from '../src/i18n/controls'
 
 const han = /\p{Script=Han}/u
+beforeAll(loadDescript)
 afterEach(() => setLang('en'))
 
 it.skipIf(!process.env.I18N_ENGINE_DIST)('audits ability descriptions from the installed stable and trunk engines', async () => {

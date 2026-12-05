@@ -44,6 +44,14 @@ const eelDescription = '一块奇异的海化石，装饰着鲍鱼壳和珍珠�
 // Some item entries are rendered by engine-side Lua and cannot be imported as
 // static prose. Translate the rendered variant, keeping the species conditions.
 function renderedItemProse(name: string, paragraph: string): string | null {
+  if (/^wellspring talisman(?:\s|$)/.test(name)) {
+    if (paragraph === "A small amphora from which pours a seemingly unending quantity of water. Transforms the wearer's flesh into elemental water, allowing them to move flexibly and reach to attack from a great distance, though without the precision needed to stab from range. From time to time, they can even cause the water around them to rise up and drown their enemies.") {
+      return '一只仿佛能涌出无尽水流的小型双耳瓶。它将佩戴者的血肉化为元素之水，使其能灵活移动并攻击远处的敌人，但精度不足以从远处发动偷袭。佩戴者有时还能掀起周围的水，淹没敌人。'
+    }
+    if (paragraph === "The malleability of this water preserves most other aspects of the wearer's physiology such as their blood and bones, and even allows them to retain the benefits of their physical mutations, but cold attacks can freeze it solid and fire may cause it to erupt with steam.") {
+      return '这种水的可塑性让佩戴者保有血液、骨骼等大部分生理特征，也能保留身体突变的益处。不过，寒冷攻击能将水冻成固体，火焰则可能使它喷出蒸汽。'
+    }
+  }
   // The generic scroll entry is keyed as `scroll` in the engine catalogue,
   // while the title is usually `scroll labelled <random words>` or
   // `parchment of <spell>`.  Match the rendered prose as well so the random
@@ -176,7 +184,7 @@ export function describeAbility(title: string, body: string): string | null {
     return colour ? colour[1] + zh + colour[3] : zh
   })
   if (variants.some(Boolean)) {
-    return variants.map((zh, i) => zh ?? paragraphs[i]).join('\n\n') + intro.slice(intro.trimEnd().length) + tail
+    return variants.map((zh, i) => zh ?? lookupProse(paragraphs[i]) ?? paragraphs[i]).join('\n\n') + intro.slice(intro.trimEnd().length) + tail
   }
   const translated = lookupProse(intro) ?? supplement ?? lookup ?? paragraphs.map(p => lookupProse(p) ?? p).join('\n\n')
   return translated + intro.slice(intro.trimEnd().length) + tail
@@ -260,11 +268,11 @@ const godSectionVariants: Record<string, [string, string][]> = {
   'Beogh wrath': [['Blasphemers against the word of Beogh', '']],
   'Sif Muna wrath': [["Those in Sif Muna's ill graces", '']],
   'Trog wrath': [["Trog's wrath is incandescent.", '']],
-  'Ashenzari powers': [['Ashenzari exhorts followers to chain themselves', '阿申扎里劝信徒像自己一样戴上枷锁，定期以洞见和知识回报分担神圣诅咒的人。将装备通过仪式绑定在身上可提升特定技能，但这些装备无法正常附魔，只能摧毁后才能卸下。绑定的装备越多，阿申扎里就会揭示越多周围地牢的信息，最终让信徒看见隐形事物、保持头脑清醒，并抵御地牢中的邪恶力量。']],
-  'Fedhas powers': [['Plants and fungi will not attack', '植物与真菌不会主动攻击费达斯的信徒。信徒可以缓慢穿过它们，也能让投射物和法术穿过而不伤害它们。费达斯能暂时培育多种植物盟友，其强度和持续时间随祈祷技能提高。信徒可以培育荆棘丛和喷射菌，后者会发射伤害并迷惑活物的爆炸孢子。虔诚的信徒可以让坚实地形长满友方植物，还能召唤强大的喷酸植物。']],
-  'Gozag powers': [['For Gozag, both flesh and spirit', '戈扎格认为血肉和灵魂都不及财富，因此怪物死后会化为金币，附近的怪物可能因此分心。信徒可以购买短效祝福，也可以出资邀请商人到地牢开店。富有的信徒还能贿赂某个地牢分支的居民，让他们不再攻击自己，甚至倒戈相助。']],
-  'the Shining One powers': [['Followers of the Shining One are surrounded', '光辉之神的信徒身披光环，能看清敌人。击杀邪恶生物会获得力量，虔诚越高，生命力就越能得到保护。信徒能以神圣护盾防御、释放净化烈焰重创亵渎生物，并召唤强大的神圣盟友。虔诚的信徒可以请求祝福一件武器。光辉之神还会不时强化和保护信徒的盟友，偶尔亲自出手挽救信徒的性命。']],
-  'Gozag wrath': [['The first of Gozag\'s punishments is commercial:', '戈扎格先从生意上惩罚背叛者：所有通过神力开设的商店永久关门，并扣除前信徒一半的金币作为解约费。神怒未消时，背叛者有时会被金币的光芒迷惑，遭遇的敌人也可能获赠祝福来对付他们。']],
+  'Ashenzari powers': [['Ashenzari exhorts followers to chain themselves', '艾申扎利劝信徒像自己一样戴上枷锁，定期以洞见和知识回报分担神圣诅咒的人。将装备通过仪式绑定在身上可提升特定技能，但这些装备无法正常附魔，只能摧毁后才能卸下。绑定的装备越多，艾申扎利就会揭示越多周围地牢的信息，最终让信徒看见隐形事物、保持头脑清醒，并抵御地牢中的邪恶力量。']],
+  'Fedhas powers': [['Plants and fungi will not attack', '植物与真菌不会主动攻击费德哈的信徒。信徒可以缓慢穿过它们，也能让投射物和法术穿过而不伤害它们。费德哈能暂时培育多种植物盟友，其强度和持续时间随祈祷技能提高。信徒可以培育荆棘丛和喷射菌，后者会发射伤害并迷惑活物的爆炸孢子。虔诚的信徒可以让坚实地形长满友方植物，还能召唤强大的喷酸植物。']],
+  'Gozag powers': [['For Gozag, both flesh and spirit', '哥萨戈认为血肉和灵魂都不及财富，因此怪物死后会化为金币，附近的怪物可能因此分心。信徒可以购买短效祝福，也可以出资邀请商人到地牢开店。富有的信徒还能贿赂某个地牢分支的居民，让他们不再攻击自己，甚至倒戈相助。']],
+  'the Shining One powers': [['Followers of the Shining One are surrounded', '光辉者的信徒身披光环，能看清敌人。击杀邪恶生物会获得力量，虔诚越高，生命力就越能得到保护。信徒能以神圣护盾防御、释放净化烈焰重创亵渎生物，并召唤强大的神圣盟友。虔诚的信徒可以请求祝福一件武器。光辉者还会不时强化和保护信徒的盟友，偶尔亲自出手挽救信徒的性命。']],
+  'Gozag wrath': [['The first of Gozag\'s punishments is commercial:', '哥萨戈先从生意上惩罚背叛者：所有通过神力开设的商店永久关门，并扣除前信徒一半的金币作为解约费。神怒未消时，背叛者有时会被金币的光芒迷惑，遭遇的敌人也可能获赠祝福来对付他们。']],
   'Xom powers': [
     ['To worship Xom is to live riskily.', '信仰佐姆意味着与危险为伴。心情好时，佐姆会赐下礼物；有时也会为了找乐子把信徒置于险境。能让佐姆觉得有趣当然更好，否则祂总能找到新的玩物。'],
     ["Mortals who attract Xom's interest", '以虔诚引起佐姆兴趣的凡人会获得强大的混沌祝福，以独特方式提升战斗能力，好让佐姆看得尽兴。但引起祂的注意也意味着危险：受宠的信徒可能获赠好处，也可能被突然置于致命险境。活下来当然好，活不下来，佐姆总能找到新的玩物。'],
@@ -355,7 +363,7 @@ export function zhDescribe(title: string, body: string, type?: string): string |
     if (prose && runtimeAt > 0) prose += '\n' + openingLines.slice(runtimeAt).join('\n')
   }
   if (type === 'describe-monster' && /(?:^|\n)\s*(?:<[^>]+>)*\s*(?:Max HP:|Attack\s+Max Damage|SPELLSET_PLACEHOLDER|You have about)/.test(paras[idx])) prose = null
-  const book = type === 'describe-item' && bookDescriptions.get(name)
+  const book = type === 'describe-item' && bookDescriptions.get(name.toLowerCase())
   if (book) prose = book + (bookDetails.find(([pattern]) => pattern.test(plainOf(paras[idx])))?.[1] ?? '')
   // Pages without a usable title (describe-god carries the name only in the
   // body) still match by their opening paragraph, which is the database text.
@@ -387,6 +395,7 @@ export function zhDescribe(title: string, body: string, type?: string): string |
       const scent = book && bookDetails.find(([pattern]) => pattern.test(plain))
       if (scent) {
         out[i] = scent[1] + (/(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(out[i])?.[0] ?? '')
+        changed = true
         continue
       }
       if (plain.length < 20) continue
@@ -402,9 +411,11 @@ export function zhDescribe(title: string, body: string, type?: string): string |
 }
 
 function localizeSpellQuotes(tail: string): string {
-  return tail.replace(/(\n_{5,}\s*)(<darkgrey>)([\s\S]*?)(<\/darkgrey>\s*)$/i,
-    (all, rule, open, quote, close) => {
+  return tail.replace(/(\n_{5,}\s*)(?:(<([a-z]+)>)([\s\S]*?)(<\/\3>|(?=<[a-z]+>)|\s*$)|([^<\n][\s\S]*?)(?=\n[ \t]*\n|\s*$))/i,
+    (all, rule, open, _tag, taggedQuote, close, plainQuote) => {
+      const quote = taggedQuote ?? plainQuote
       const translated = lookupProse(quote)
-      return translated ? rule + open + translated + close : all
+      if (!translated) return all
+      return open ? rule + open + translated + close : rule + translated
     })
 }

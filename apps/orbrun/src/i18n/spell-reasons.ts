@@ -84,19 +84,29 @@ const reasons = new Map(Object.entries({
 
 export function spellReason(text: string, name: (source: string) => string): string | null {
   const plain = text.replace(/\s+/g, ' ').trim()
-  const known = reasons.get(plain.toLowerCase())
+  const lower = plain.toLowerCase()
+  const known = reasons.get(lower)
+    ?? reasons.get(lower.replace(/\bcan't\b/g, 'cannot'))
+    ?? reasons.get(lower.replace(/\bcannot\b/g, "can't"))
+    ?? reasons.get(lower.replace(/\bare not\b/g, "aren't"))
+    ?? reasons.get(lower.replace(/\bdo not\b/g, "don't"))
+    ?? reasons.get(lower.replace(/\byou are\b/g, "you're"))
   if (known) return known
-  const god = /^(.+) won't allow you to cast this spell\.$/.exec(plain)
+  const god = /^(.+) (?:won't|will not) allow you to cast this spell\.$/.exec(plain)
   return god ? `${name(god[1])}不允许你施放此法术。` : null
 }
 
 export function spellRestriction(text: string, name: (source: string) => string): string | null {
   const plain = text.replace(/\s+/g, ' ').trim()
   const noEffect = /^This spell would have no effect right now because (.+)$/.exec(plain)
-  const blocked = /^You cannot (cast|memorise) this spell: (.+)$/.exec(plain)
-  const reason = spellReason(noEffect?.[1] ?? blocked?.[2] ?? plain, name)
+  const blocked = /^You (?:cannot|can't) (cast|memorise) (this spell|[^:\n]+): (.+)$/.exec(plain)
+  const reason = spellReason(noEffect?.[1] ?? blocked?.[3] ?? plain, name)
   if (!reason) return null
   if (noEffect) return `${reason.replace(/[。！]$/, '，')}施放它不会产生效果。`
-  if (blocked) return `无法${blocked[1] === 'cast' ? '施放' : '记忆'}此法术：${reason}`
+  if (blocked) {
+    const verb = blocked[1] === 'cast' ? '施放' : '记忆'
+    const target = blocked[2] === 'this spell' ? '此法术' : name(blocked[2])
+    return `无法${verb}${target}：${reason}`
+  }
   return reason
 }

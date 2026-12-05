@@ -8,7 +8,7 @@ import { SpellReorder } from './spell-reorder'
 import { ShortcutDrawerPosition, type DrawerBounds } from './touch-shortcut-drawer'
 import { touchShortcutIcon } from './touch-shortcut-icon'
 import { layoutSlider } from './touch-layout-sizing'
-import { actionName, getLang, isZh } from './i18n'
+import { actionName, getLang, isZh, LANG_CHANGED_EVENT } from './i18n'
 import { shellText as tr } from './i18n/shell'
 
 const STORAGE_KEY = 'orbrun.spell-layout.v1'
@@ -142,7 +142,30 @@ export class SpellLayout {
   private dockedHeightLimit?: number
   private editor?: ReturnType<typeof editSpellLayout> & { fromSettings: boolean }
 
-  constructor(private hooks: { tap: (spell: Spell) => void; edit: () => void; changed: () => void }) {}
+  private onLangChange = () => this.refreshLocale()
+
+  constructor(private hooks: { tap: (spell: Spell) => void; edit: () => void; changed: () => void }) {
+    window.addEventListener(LANG_CHANGED_EVENT, this.onLangChange)
+  }
+
+  private refreshLocale() {
+    const settingsLabel = tr('Spell layout settings')
+    this.launcher.title = settingsLabel
+    this.launcher.setAttribute('aria-label', settingsLabel)
+    const shortcutsLabel = tr('Spell shortcuts')
+    this.root.setAttribute('aria-label', shortcutsLabel)
+    this.drawerPanel.setAttribute('aria-label', shortcutsLabel)
+    const drawerLabel = tr('Spell drawer')
+    this.drawerToggle.title = drawerLabel
+    this.drawerToggle.setAttribute('aria-label', drawerLabel)
+    this.drawerToggle.setAttribute('aria-description', tr('Drag to move the spell drawer.'))
+  }
+
+  destroy() {
+    window.removeEventListener(LANG_CHANGED_EVENT, this.onLangChange)
+    this.cancelDrag()
+    this.closeEditor()
+  }
 
   get editing() { return !!this.editor?.dialog.open }
   get pressing() { return this.reorder.pending || this.drawerPosition.pressing }

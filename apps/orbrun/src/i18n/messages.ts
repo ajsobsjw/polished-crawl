@@ -1,6 +1,7 @@
 import { stripDcss } from '../game/dcss-colors'
 import { floorObject, isZh, t, tExact, tItem, translateAimLine, translateCombatActor, translateMonsterSpeech, translateStatusWord } from './index'
-import { promptText } from './prompts'
+import { promptText, travelDestinationText } from './prompts'
+import { travelChoices } from './branches'
 import { formattedLabel, visibleItemName } from './game-display'
 import { spellRestriction } from './spell-reasons'
 
@@ -15,8 +16,10 @@ function combatActor(raw: string): string | null {
 // One message may contain consecutive sentences with independent colours.
 // Edit only fully recognized sentences; leave an unknown actor's sentence
 // intact and keep the original markup and separators for the translated ones.
-function combatMessage(text: string, plain: string): string | null {
-  if (!/\b(?:constrict\w*|free of|probably (?:monsters )?nearby|grabs?)\b/i.test(plain)) return null
+function combatMessage(text: string, plain: string, includeMissOnly = false): string | null {
+  const hasCore = /\b(?:constrict\w*|free of|probably (?:monsters )?nearby|grabs?)\b/i.test(plain)
+  const hasMiss = /\bmiss(?:es)?\b/i.test(plain)
+  if (!hasCore && !(includeMissOnly && hasMiss)) return null
   const edits: MessageEdit[] = []
   const punct = (end: string) => end === '!' ? '！' : '。'
   const rules: [RegExp, ((source: string) => string | null)[]][] = [
@@ -34,11 +37,12 @@ function combatMessage(text: string, plain: string): string | null {
       [combatActor, () => '挣脱了', combatActor, end => '的束缚' + punct(end)]],
     [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( struggles? to escape constriction)([.!])/gdi,
       [combatActor, () => '试图挣脱束缚', punct]],
-    [/^([^.!?\n]+?)( is probably nearby)([.!])(?:( \(Press )\*t( to temporarily disregard this\.\)))?$/gd,
+    [/(?:^|(?<=[.!?]\s))\s*([^.!?\n]+?)( is probably nearby)([.!])(?:( \(Press )\*t( to temporarily disregard this\.\)))?/gd,
       [combatActor, () => '可能就在附近', punct, () => '（按 ', () => ' 暂时忽略此警告。）']],
-    [/^(There are probably monsters nearby)([.!])(?:( \(Press )\*t( to temporarily disregard this\.\)))?$/gd,
+    [/(?:^|(?<=[.!?]\s))\s*(There are probably monsters nearby)([.!])(?:( \(Press )\*t( to temporarily disregard this\.\)))?/gd,
       [() => '附近可能有怪物', punct, () => '（按 ', () => ' 暂时忽略此警告。）']],
   ]
+  const covered: [number, number][] = []
   for (const [pattern, translations] of rules) {
     for (const match of plain.matchAll(pattern)) {
       const sentence: MessageEdit[] = []
@@ -67,10 +71,31 @@ function combatMessage(text: string, plain: string): string | null {
         if (translated === null) resolved = false
         else add(range[0], source, translated)
       })
-      if (resolved) edits.push(...sentence)
+      if (resolved) {
+        edits.push(...sentence)
+        if (match.indices?.[0]) covered.push(match.indices[0])
+      }
     }
   }
   if (!edits.length) return null
+  // Also translate any remaining untouched plain-text sentences in the same message
+  // (e.g. "You hit the orc. There are probably monsters nearby.").
+  covered.sort((a, b) => a[0] - b[0])
+  let cursor = 0
+  for (const [start, end] of [...covered, [plain.length, plain.length] as [number, number]]) {
+    if (start > cursor) {
+      const gap = plain.slice(cursor, start)
+      const trimmed = gap.trim()
+      if (trimmed && /[A-Za-z]/.test(trimmed)) {
+        const zh = t(trimmed)
+        if (zh !== trimmed) {
+          const lead = gap.length - gap.trimStart().length
+          edits.push({ start: cursor + lead, end: cursor + lead + trimmed.length, zh })
+        }
+      }
+    }
+    cursor = Math.max(cursor, end)
+  }
   return applyMessageEdits(text, edits)
 }
 
@@ -146,6 +171,19 @@ export function displayMessageLine(text: string): string {
     if (exactStyled !== text.trim()) return exactStyled
   }
   const plain = stripDcss(text)
+  if (/^\s*\([A-Za-z0-9!]\)[ \t]+/.test(plain)) {
+    const edits: MessageEdit[] = []
+    let offset = 0
+    for (const row of plain.split('\n')) {
+      for (const choice of travelChoices(row)) {
+        const zh = travelDestinationText(choice[2])
+        const [start, end] = choice.indices![2]
+        if (zh !== choice[2]) edits.push({ start: offset + start, end: offset + end, zh })
+      }
+      offset += row.length + 1
+    }
+    if (edits.length) return applyMessageEdits(text, edits)
+  }
   const speechStyle = /^(\s*<((?:bg:)?[a-z]+)>)([^<>]*)(<\/\2>\s*)$/i.exec(text)
   const speech = translateMonsterSpeech((speechStyle?.[3] ?? text).trim())
   if (speech) return speechStyle ? `${speechStyle[1]}${speech}${speechStyle[4]}` : speech
@@ -158,7 +196,7 @@ export function displayMessageLine(text: string): string {
     const outer = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(text)
     return outer ? `${outer[1]}带状虫喷出一缕黏网。${outer[3]}` : '带状虫喷出一缕黏网。'
   }
-  if (!/<[^>]+>/.test(text) || /\?\s*(?:\([yYnN]\/[yYnN]\))?\s*$/.test(plain)) {
+  if (!/<[^>]+>/.test(text) || /^\s*(?:Where to\?|What level of )/.test(plain) || /\?\s*(?:\([yYnN]\/[yYnN]\))?\s*$/.test(plain)) {
     const question = plain.trim()
     const prompt = promptText(question)
     if (prompt !== question) {
@@ -298,10 +336,16 @@ export function displayMessageLine(text: string): string {
   // Each independently translated run stays in its source colour. If an
   // inline colour splits an unrecognized phrase, keep that line unchanged.
   if (complete) return result.join('')
+  const missCombat = combatMessage(text, plain, true)
+  if (missCombat !== null) return missCombat
   const whole = t(plain.trim())
   if (whole === plain.trim()) return text
-  const outer = /^(\s*<([a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(text)
-  if (outer) return `${outer[1]}${whole}${outer[3]}`
+  // Preserve multi-tag or bg: outer wrappers when there is no interior tag split,
+  // or paired outer tags such as <bg:blue>...</bg:blue> / <red>...</red>.
+  const outerSingle = /^(\s*(?:<(?:bg:)?[a-z]+>)+)([^<>]+)((?:<\/?(?:bg:)?[a-z]+>)*\s*)$/i.exec(text)
+  if (outerSingle) return `${outerSingle[1]}${whole}${outerSingle[3]}`
+  const outerPaired = /^(\s*<((?:bg:)?[a-z]+)>)[\s\S]*?(<\/\2>\s*)$/i.exec(text)
+  if (outerPaired) return `${outerPaired[1]}${whole}${outerPaired[3]}`
   return text
 }
 

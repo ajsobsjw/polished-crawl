@@ -297,7 +297,9 @@ describe('the character overview popup', () => {
     const translated = host.querySelector('.popup .body')!.textContent!
     expect(translated).toContain('地牢总览与楼层标注')
     expect(translated).toContain('分支：')
-    expect(translated).toMatch(/地牢.*\(6\/15\)\*.*[神庙殿]+.*\(1\/1\) D:5/)
+    expect(translated).toMatch(/地牢.*\(6\/15\)\*.*[神庙殿]+.*\(1\/1\) 地牢:5/)
+    expect(host.querySelectorAll('.overview-grid.branches > div')).toHaveLength(2)
+    expect(host.querySelectorAll('.overview-grid.altars > div')).toHaveLength(3)
     expect(translated).toContain('光辉者')
     expect(translated).toContain('按 G')
     expect(translated).toContain('按 _')

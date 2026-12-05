@@ -5,6 +5,8 @@ import { glyph, glyphName, type GlyphName } from './glyphs'
 import type { PadKind } from './gamepad'
 import type { PadEvent } from './gamepad'
 import { getLang, isZh, tLabel } from './i18n'
+import { controlText } from './i18n/controls'
+import { shellText as tr } from './i18n/shell'
 
 type Rect = { left: number; top: number; width: number; height: number }
 
@@ -40,7 +42,7 @@ export class Chat {
   private historyBox = h('div', { class: 'chat_history_container' })
   private history = h('span', { class: 'chat_history' })
   private input = h('input', { class: 'text chat_input', type: 'text', name: 'chat_input', autocomplete: 'off', enterkeyhint: 'send' })
-  private loginText = h('div', { class: 'chat_login_text', style: { display: 'none' } }, 'Log in to chat')
+  private loginText = h('div', { class: 'chat_login_text', style: { display: 'none' } }, tLabel('Log in to chat'))
   private hooks: ChatHooks
   private newMessages = 0
   /** the log drawn from, and the last line of it drawn */
@@ -70,7 +72,7 @@ export class Chat {
   /** the box's foot as placed, which the phone's keyboard lifts it off while the line is typed in (`lift`) */
   private placedBottom = 0
   private badgeText = h('span')
-  private badge = h('a', { class: 'chat_badge', href: 'javascript:', style: { display: 'none' }, 'aria-label': 'Chat', onclick: () => this.open() }, eye(), this.badgeText)
+  private badge = h('a', { class: 'chat_badge', href: 'javascript:', style: { display: 'none' }, 'aria-label': tLabel('Chat'), onclick: () => this.open() }, eye(), this.badgeText)
 
   constructor(host: HTMLElement, hooks: ChatHooks) {
     this.hooks = hooks
@@ -80,7 +82,7 @@ export class Chat {
     this.body.append(this.specList, h('br'), this.historyBox, this.input, this.loginText)
     const head = h('div', { class: 'chat_head' }, caption, hideBtn)
     this.root = h('div', { class: 'chat', style: { display: 'none' } }, head, this.body)
-    this.hiddenTab = h('div', { class: 'chat_hidden', style: { display: 'none' } }, h('a', { href: 'javascript:', 'aria-label': 'Show chat', onclick: () => this.toggleEntire() }, '+'))
+    this.hiddenTab = h('div', { class: 'chat_hidden', style: { display: 'none' } }, h('a', { href: 'javascript:', 'aria-label': tLabel('Show chat'), onclick: () => this.toggleEntire() }, '+'))
     host.append(this.root, this.hiddenTab, this.badge)
     this.input.addEventListener('keydown', (ev) => this.onKey(ev))
     // a phone's keyboard comes up over the screen's foot, where the box stands: it stands on the keyboard instead
@@ -173,6 +175,7 @@ export class Chat {
       this.lastLang = lang
       this.updateSpectatorCount()
       this.updateMessageCount()
+      if (this.body.style.display !== 'none') this.messageCount.textContent = tr(this.compact ? '(close)' : '(Esc: close)')
       this.loginText.textContent = tLabel('Log in to chat')
       this.badge.setAttribute('aria-label', tLabel('Chat'))
       this.hiddenTab.firstElementChild?.setAttribute('aria-label', tLabel('Show chat'))
@@ -271,7 +274,7 @@ export class Chat {
       this.root.classList.add('open')
       this.newMessages = 0
       this.updateMessageCount()
-      this.messageCount.textContent = this.compact ? '(close)' : '(Esc: close)'
+      this.messageCount.textContent = tr(this.compact ? '(close)' : '(Esc: close)')
       this.historyBox.scrollTop = this.historyBox.scrollHeight
     } else {
       this.body.style.display = 'none'
@@ -344,7 +347,10 @@ export class Chat {
     this.reading = true
     const kind = this.hooks.padKind?.() ?? 'generic'
     clear(this.readHints)
-    const hint = (button: GlyphName, label: string) => h('span', { class: 'osk-prompt', 'aria-label': `${glyphName(button, kind)} ${label}` }, glyph(button, kind), ' ' + label)
+    const hint = (button: GlyphName, label: string) => {
+      const text = controlText(label)
+      return h('span', { class: 'osk-prompt', 'aria-label': `${glyphName(button, kind)} ${text}` }, glyph(button, kind), ' ' + text)
+    }
     this.readHints.append(hint('DPAD', 'Scroll'), ' · ', hint('A', 'Write'))
     this.root.append(this.readHints)
   }

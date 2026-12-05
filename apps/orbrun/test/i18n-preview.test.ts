@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { loadDescript } from '../src/i18n/describe'
 import { cutRow, rowLength, wrapRow } from '../src/grid/rows'
 import { setLang, tItem, tMore, tTitle } from '../src/i18n'
 import { controlText } from '../src/i18n/controls'
@@ -12,9 +13,22 @@ import { promptText } from '../src/i18n/prompts'
 import { monsterGroupLabel, monsterInspectLabel } from '../src/i18n/monster-detail'
 import inventoryFixture from './fixtures/menus/menu-inventory-1.json'
 
+beforeAll(loadDescript)
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes branch menus, alternate lists and depth prompts without changing keys, colour or levels', async () => {
+    const row = '(N) <yellow>Spider Nest</yellow>    (O) Orcish Mines    (M) Slime Pits'
+    await setLang('zh')
+    expect(gameMessageText(row, 2)).toBe('(N) <yellow>蛛巢</yellow>    (O) 兽人矿坑    (M) 史莱姆坑')
+    expect(gameMessageText(row, 32)).toBe(row)
+    expect(menuLabel('N - <yellow>Spider Nest</yellow>', 'Where to? (? - help)', 'travel')).toBe('N - <yellow>蛛巢</yellow>')
+    expect(menuLabel('0 - Orc:2', 'Where to? (* - list branches, ? - help)', 'travel')).toBe('0 - 兽人矿坑:2')
+    expect(menuLabel('1 - TSO', 'Where to? (_ - list branches, ? - help)', 'travel')).toBe('1 - 光辉者')
+    expect(promptText('What level of the Spider Nest? (default 2, ? - help)')).toBe('要前往蛛巢的哪一层？（默认：2；?：帮助）')
+    await setLang('en')
+    expect(gameMessageText(row, 2)).toBe(row)
+  })
   it('refreshes cached dynamic control labels across live language switches', async () => {
     const source = '<white>Attack jackal</white> [Tab]'
     expect(controlText(source)).toBe(source)
@@ -467,7 +481,7 @@ describe('Chinese preview', () => {
       'a - [身上] b - 一双+0靴子（已穿戴）',
       'b - [兽巢:2] 一双飞行的+1靴子',
       'c - [兽巢:2] 一双靴子（另有 1 件重复物品）',
-      'd - [D:4] 一双横冲直撞的+0靴子（138 金币）',
+      'd - [地牢:4] 一双横冲直撞的+0靴子（138 金币）',
     ])
     expect(menuLabel('<green>b - [Lair:2] a +1 pair of boots of flying</green>', '4 matches : travel', 'travel'))
       .toBe('<green>b - [兽巢:2] 一双飞行的+1靴子</green>')

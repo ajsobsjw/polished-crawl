@@ -6,7 +6,7 @@ import { abilityDetailLine } from './ability-prose'
 import { isMutationMenu, localizeMutationDetail, translateMutationRow } from './mutations'
 import { godDisplayName, godKey, grantedPower } from './gods'
 import { monsterAttackTable, monsterDetailLine, monsterTitle } from './monster-detail'
-import { promptText } from './prompts'
+import { promptText, travelDestinationText } from './prompts'
 import { shellText } from './shell'
 
 const inventorySections = new Map([
@@ -55,6 +55,7 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   if (kind === 'travel') {
     const row = /^(\s*\S\s+-\s+)(.*)$/.exec(plain)
     if (!row) return text
+    if (/^\s*Where to\?/.test(stripDcss(title))) return formattedLabel(text, travelDestinationText, row[2].trim())
     let rest = row[2]
     const location = /^(\[[^\]]+\]\s*)/.exec(rest)?.[1] ?? ''
     rest = rest.slice(location.length)
@@ -182,20 +183,56 @@ export function formattedLabel(text: string, convert = tTitle, plain = stripDcss
   const zh = convert(plain)
   if (zh === plain) return text
   let replaced = false
-  return text.split(/(<\/?(?:bg:)?[a-z]+>)/i).map((run, i) => {
+  const singleRun = text.split(/(<\/?(?:bg:)?[a-z]+>)/i).map((run, i) => {
     if (i % 2 || replaced || !run.includes(plain)) return run
     replaced = true
     return run.replace(plain, () => zh)
   }).join('')
+  if (replaced) return singleRun
+  // A phrase can cross runs. Keep all tag transitions in their original order,
+  // even when a translated phrase no longer has text in every source run.
+  const stripped = stripDcss(text)
+  const start = stripped.indexOf(plain)
+  if (start < 0) return text
+  const end = start + plain.length
+  let plainPos = 0
+  let inserted = false
+  let out = ''
+  const tokens = text.split(/(<\/?(?:bg:)?[a-z]+>)/i)
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]
+    if (i % 2 === 1) {
+      out += tok
+      continue
+    }
+    const tokStart = plainPos
+    const tokEnd = plainPos + tok.length
+    plainPos = tokEnd
+    if (tokEnd <= start || tokStart >= end) {
+      out += tok
+    } else {
+      if (tokStart < start) out += tok.slice(0, start - tokStart)
+      if (!inserted) {
+        out += zh
+        inserted = true
+      }
+      if (tokEnd > end) out += tok.slice(end - tokStart)
+    }
+  }
+  return inserted ? out : text
 }
 
 export function newgameTitle(text: string): string {
   const plain = stripDcss(text).trim()
   const welcome = /^(Welcome(?:, .+)?\.) (Please select your (?:species|background)\.)$/.exec(plain)
   if (!welcome) return formattedLabel(text)
-  const combined = formattedLabel(text)
-  if (combined !== text) return combined
-  return formattedLabel(formattedLabel(text, tTitle, welcome[1]), tTitle, welcome[2])
+  // The greeting and instruction may have independent colours.
+  if (text.includes('<')) {
+    const greeting = formattedLabel(text, tTitle, welcome[1])
+    const instruction = formattedLabel(greeting, tTitle, welcome[2])
+    if (greeting !== text && instruction !== greeting) return instruction
+  }
+  return formattedLabel(text)
 }
 
 const choiceLabels = new Map([
@@ -262,9 +299,80 @@ const godPowers = new Map([
   ["You can memorise some of Vehumet's spells.", '你可以记忆维胡梅特赐予的部分法术。'],
 ])
 
+const GOD_FAVOUR_TITLES: Record<string, string> = {
+  'A champion of': '的勇士',
+  'A chosen champion of': '钦定的勇士',
+  'A prized avatar of': '器重的化身',
+  'A favoured servant of': '宠爱的仆从',
+  'A devoted follower of': '虔诚的信徒',
+  'A loyal follower of': '忠实的信徒',
+  'A worthy follower of': '合格的信徒',
+  'A worthy disciple of': '合格的门徒',
+  'A believer in': '的信奉者',
+  'An initiate of': '的初信者',
+  'A heretic of': '的异端',
+  'A sinner of': '的罪人',
+  'A traitor to': '的叛徒',
+  'An apostate of': '的背教者',
+}
+
+const GOD_MOOD_PHRASES: Record<string, string> = {
+  'is exalted by your worship': '因你的崇拜而备受尊崇。',
+  'is most pleased with you': '对你极为满意。',
+  'is very pleased with you': '对你非常满意。',
+  'is pleased with you': '对你感到满意。',
+  'is aware of your devotion': '察觉到了你的虔诚。',
+  'is noncommittal': '对你不置可否。',
+  'is neutral towards you': '对你持中立态度。',
+  'is displeased with you': '对你感到不满。',
+  'is angry with you': '对你感到愤怒。',
+  'is furious with you': '对你暴怒不已。',
+  'is enraged with you': '对你大发雷霆。',
+  'has abandoned you': '已经抛弃了你。',
+  'accepts your worship': '接受你的崇拜。',
+  'welcomes you': '欢迎你的加入。',
+  'is waiting for your penance': '正在等待你完成赎罪。',
+  'demands your penance': '要求你进行赎罪。',
+  'does not care about piety': '不在乎虔诚。',
+}
+
+const XOM_MOOD_LINES: Record<string, string> = {
+  'Xom is very amused with you.': '佐姆觉得你非常有趣。',
+  'Xom is very amused.': '佐姆觉得你非常有趣。',
+  'Xom is amused with you.': '佐姆觉得你很有趣。',
+  'Xom is amused.': '佐姆觉得你很有趣。',
+  'Xom is mildly amused with you.': '佐姆觉得你有点意思。',
+  'Xom is mildly amused.': '佐姆觉得你有点意思。',
+  'Xom is very bored with you.': '佐姆对你感到非常无聊。',
+  'Xom is very bored.': '佐姆对你感到非常无聊。',
+  'Xom is bored with you.': '佐姆对你感到无聊。',
+  'Xom is bored.': '佐姆对你感到无聊。',
+  'Xom is mildly bored with you.': '佐姆对你略感无聊。',
+  'Xom is mildly bored.': '佐姆对你略感无聊。',
+  'Xom is bored of you.': '佐姆已经看腻你了。',
+  'Xom is totally bored with you.': '佐姆对你彻底失去兴趣了。',
+  'Xom is very interested in you.': '佐姆对你非常感兴趣。',
+  'Xom is interested in you.': '佐姆对你很感兴趣。',
+  'Xom is mildly interested in you.': '佐姆对你略感兴趣。',
+  'Xom is currently ignoring you.': '佐姆目前正无视你。',
+  'Xom thinks this is hilarious!': '佐姆觉得这简直太好笑了！',
+  'You are a very special toy of Xom.': '你是佐姆格外珍视的玩具。',
+  'You are a special toy of Xom.': '你是佐姆最爱的玩具。',
+  'You are a toy of Xom.': '你是佐姆的玩具。',
+  'You are a plaything of Xom.': '你是佐姆的玩物。',
+  'You are a boring toy of Xom.': '你是佐姆眼中无聊的玩具。',
+  'You are a tedious plaything of Xom.': '你是佐姆眼中乏味的玩物。',
+}
+
+function resolveGodName(raw: string): string | null {
+  const key = godKey(raw)
+  const zh = t(key)
+  return zh !== key ? zh : null
+}
+
 export function godLine(text: string): string {
   return formattedLabel(text, plain => {
-    const exact = grantedPower(plain, t) ?? godPowers.get(plain)
+    const exact = grantedPower(plain, t) ?? godPowers.get(plain) ?? XOM_MOOD_LINES[plain]
     if (exact) return exact
     const attribute = /^Cheibriados supports your attributes\. \(\+(\d+)\)$/.exec(plain)
     if (attribute) return `${t('Cheibriados')}强化你的属性。（+${attribute[1]}）`
@@ -281,12 +389,16 @@ export function godLine(text: string): string {
     if (regen) return `你的生命和法力回复速度${regen[1] === 'very greatly' ? '显著' : regen[1] ? '大幅' : ''}加快。`
     const aura = /^You radiate a(?:( large| small))? righteous aura, and foes within it are easier to hit\.$/.exec(plain)
     if (aura) return `你散发着${aura[1] === ' large' ? '大范围的' : aura[1] ? '小范围的' : ''}正义光环，光环内的敌人更容易被击中。`
-    const favour = /^(A prized avatar of|A favoured servant of) (.+)\.$/.exec(plain)
-    if (favour && t(favour[2]) !== favour[2]) return `你是${t(favour[2])}${favour[1] === 'A prized avatar of' ? '器重的化身' : '宠爱的仆从'}。`
-    const neutral = /^(.+?) is neutral towards you\.$/.exec(plain)
-    if (neutral && t(godKey(neutral[1])) !== godKey(neutral[1])) return `${t(godKey(neutral[1]))}对你持中立态度。`
-    const mood = /^(.+) (is pleased with you|is aware of your devotion|is noncommittal)\.$/.exec(plain)
-    if (mood && t(mood[1]) !== mood[1]) return t(mood[1]) + ({ 'is pleased with you': '对你感到满意。', 'is aware of your devotion': '察觉到了你的虔诚。', 'is noncommittal': '对你不置可否。' } as Record<string, string>)[mood[2]]
+    const favour = /^(A chosen champion of|A champion of|A prized avatar of|A favoured servant of|A devoted follower of|A loyal follower of|A worthy follower of|A worthy disciple of|A believer in|An initiate of|A heretic of|A sinner of|A traitor to|An apostate of) (.+)\.$/.exec(plain)
+    if (favour) {
+      const god = resolveGodName(favour[2])
+      if (god) return `你是${god}${GOD_FAVOUR_TITLES[favour[1]]}。`
+    }
+    const mood = /^(.+?) (is exalted by your worship|is most pleased with you|is very pleased with you|is pleased with you|is aware of your devotion|is noncommittal|is neutral towards you|is displeased with you|is angry with you|is furious with you|is enraged with you|has abandoned you|accepts your worship|welcomes you|is waiting for your penance|demands your penance|does not care about piety)\.$/.exec(plain)
+    if (mood) {
+      const god = resolveGodName(mood[1])
+      if (god) return `${god}${GOD_MOOD_PHRASES[mood[2]]}`
+    }
     return t(plain)
   })
 }

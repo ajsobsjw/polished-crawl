@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
+import { loadDescript } from '../src/i18n/describe'
 import { initialState, reduce, MouseMode, type ClientMessage, type GameState } from '@orbrun/webtiles'
 import { Overlays, monsterTiles } from '../src/overlays'
 import { setLang } from '../src/i18n'
@@ -50,6 +51,7 @@ const gd = {
 beforeEach(() => {
   document.body.innerHTML = ''
 })
+beforeAll(loadDescript)
 afterEach(() => setLang('en'))
 
 describe('describe popup', () => {

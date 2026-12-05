@@ -110,7 +110,7 @@ export class Osk {
       const label = controlText(p.label)
       line.append(h('span', { class: 'osk-prompt' + (moved ? ' fresh' : ''), 'aria-label': `${glyphName(button, kind)} ${label}` }, glyph(button, kind), ' ' + label), ' · ')
     }
-    line.append(h('span', { class: 'keyboard-hint' }, 'Enter / Esc'))
+    line.append(h('span', { class: 'keyboard-hint' }, controlText('Enter / Esc')))
     return line
   }
 

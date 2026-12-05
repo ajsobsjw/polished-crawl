@@ -136,7 +136,7 @@ export function compileDict(entries: Dict): Matcher {
       labelPrefix.push({
         key,
         tmpl,
-        re: new RegExp(`^${flexEscape(key)}([^\\n!?]{1,48})$`),
+        re: new RegExp(`^${flexEscape(key)}((?:(?![.!?]\\s+[A-Z])[^\\n]){1,120})$`),
         anchor,
         score: anchor.length,
         slots: 1,

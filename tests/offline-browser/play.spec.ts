@@ -59,6 +59,7 @@ async function finishCreation(page: Page) {
 }
 
 async function saveAndExit(page: Page, url: string) {
+  await expect(page.locator('.loading')).toBeHidden()
   await page.keyboard.press('Shift+S')
   const prompt = page.locator('.overlay-stack > .prompt-card')
   await expect(prompt.getByText('Save game and exit?', { exact: true })).toBeVisible()
@@ -87,7 +88,7 @@ test('install, save, edit the local rc and resume without a connection', async (
   await context.route(/^https:\/\//, route => route.abort())
   await context.addInitScript(() => {
     // This spec uses English accessible names; the demo defaults to Chinese.
-    localStorage.setItem('polished-crawl:language', 'en')
+    if (!localStorage.getItem('polished-crawl:language')) localStorage.setItem('polished-crawl:language', 'en')
     window.observedPlayer = {}
     window.receivedMap = false
     window.offlineEvents = []
@@ -131,6 +132,13 @@ test('install, save, edit the local rc and resume without a connection', async (
   await expect(page.getByRole('button', { name: 'Play Offline' })).toBeVisible()
   expect(engineRequests).toEqual([])
   await page.getByRole('button', { name: 'Play Offline' }).click()
+  if (process.env.OFFLINE_TEST_NARROW === '1') {
+    const replay = page.locator('.menu-backdrop canvas')
+    await expect(replay).toBeHidden()
+    await expect(replay).toHaveJSProperty('width', 0)
+    await expect(page.locator('.menu-replay-status')).toBeHidden()
+    await expect(page.locator('.menu-replay-status [role=status]')).toBeEmpty()
+  }
   // Fixed generation through the RC editor and Crawl’s normal setting.
   await page.getByRole('button', { name: 'Edit rc', exact: true }).click()
   const rc = page.getByRole('textbox', { name: 'rc file' })
@@ -158,6 +166,12 @@ test('install, save, edit the local rc and resume without a connection', async (
     'offline_clicked', 'offline_install_clicked', 'offline_install_succeeded', 'offline_play_clicked', 'offline_game_started',
   ])
   if (testInfo.project.name === 'chromium') {
+    if (process.env.OFFLINE_TEST_NARROW === '1') {
+      const canvas = page.locator('canvas.view')
+      await expect(canvas).toBeVisible()
+      const ratio = () => canvas.evaluate(el => (el as HTMLCanvasElement).width / el.getBoundingClientRect().width)
+      await expect.poll(ratio).toBeGreaterThan(1.9)
+    }
     const competing = await context.newPage()
     await competing.setViewportSize({ width: 390, height: 844 })
     await competing.goto(page.url())
@@ -214,6 +228,13 @@ test('install, save, edit the local rc and resume without a connection', async (
   await expect(offline).toContainText(/Continue DCSS (?:trunk|\d+\.\d+) · XL1 [A-Za-z]{4}/)
   await offline.click()
   await expect(reopened.getByText(new RegExp(channel + ' · Ready offline'))).toBeVisible()
+  if (process.env.OFFLINE_TEST_NARROW === '1') {
+    await reopened.evaluate(() => {
+      const key = 'orbrun.settings'
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), offlineLowMemory: true }))
+    })
+    await reopened.reload()
+  }
   await reopened.locator('[data-focus^="play:offline-"]').first().click()
   await expect.poll(() => positionSnapshot(reopened)).toEqual(saved)
   await reopened.keyboard.press('.')
@@ -221,6 +242,15 @@ test('install, save, edit the local rc and resume without a connection', async (
   const dungeon = await reopened.locator('canvas.view').elementHandle()
   await reopened.keyboard.press('Shift+X')
   await expect.poll(() => dungeon!.evaluate(canvas => canvas.isConnected)).toBe(false)
+  if (process.env.OFFLINE_TEST_NARROW === '1') {
+    const map = reopened.locator('canvas.view')
+    await expect(map).toBeVisible()
+    await expect.poll(() => map.evaluate(el => (el as HTMLCanvasElement).width / el.getBoundingClientRect().width)).toBeLessThan(1.51)
+    await expect.poll(() => map.evaluate(canvas => {
+      const view = canvas as HTMLCanvasElement
+      return view.width * view.height
+    })).toBeLessThanOrEqual(1_003_000)
+  }
   await reopened.keyboard.press('Escape')
   await saveAndExit(reopened, origin.url)
   if (testInfo.project.name === 'chromium') {
@@ -231,9 +261,11 @@ test('install, save, edit the local rc and resume without a connection', async (
     await expect(reopened.getByText('Waiting for the dungeon…')).toBeVisible()
     await reopened.clock.fastForward(30_000)
     await expect(reopened.getByText('Offline startup is taking longer than expected.')).toBeVisible()
-    await reopened.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await expect(reopened).toHaveURL(origin.url + '/offline')
+    await reopened.clock.fastForward(90_000)
     await reopened.clock.fastForward(3000)
+    await expect(reopened.getByText('The offline engine did not finish starting. Try continuing again.')).toBeVisible()
+    await reopened.locator('[data-focus="exit:close"]').click()
+    await expect(reopened).toHaveURL(origin.url + '/offline')
     await reopened.evaluate(() => { window.stallOfflineWorker = false })
     await continueGame.click()
     await expect.poll(() => reopened.evaluate(() => window.observedPlayer.turn!)).toBeGreaterThan(saved.turn!)
@@ -241,6 +273,34 @@ test('install, save, edit the local rc and resume without a connection', async (
   }
   await reopened.getByRole('button', { name: /^Edit rc for / }).click()
   await expect(reopened.getByRole('textbox', { name: 'rc file' })).toHaveValue(updatedRc)
+  if (testInfo.project.name === 'chromium' && process.env.OFFLINE_TEST_NARROW === '1') {
+    // Resume the same Trunk save with the Chinese dictionary and HUD enabled.
+    // This runs against the installed engine and a disconnected origin.
+    const before = await positionSnapshot(reopened)
+    await reopened.evaluate(() => localStorage.setItem('polished-crawl:language', 'zh'))
+    await reopened.goto(origin.url)
+    await expect(reopened.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await reopened.getByRole('button', { name: /离线游玩/ }).click()
+    const report = reopened.locator('.offline-report')
+    const toggle = report.locator('summary')
+    await expect(toggle).toHaveText('最近离线启动记录')
+    await expect(report.locator('pre')).toBeHidden()
+    await toggle.click()
+    await expect(report.locator('pre')).toBeVisible()
+    await expect(report.locator('pre')).toContainText('开始离线游戏')
+    await toggle.press('Enter')
+    await expect(report.locator('pre')).toBeHidden()
+    await expect(reopened.locator('[data-focus^="play:offline-"]').first()).toContainText('1 级')
+    await reopened.locator('[data-focus^="play:offline-"]').first().click()
+    await expect(reopened.locator('canvas.view')).toBeVisible()
+    await expect(reopened.locator('.loading')).toBeHidden()
+    await expect.poll(() => positionSnapshot(reopened)).toEqual(before)
+    // Stay on the rendered dungeon without input, as in the crash report.
+    await reopened.waitForTimeout(15_000)
+    await expect.poll(() => positionSnapshot(reopened)).toEqual(before)
+    await reopened.keyboard.press('.')
+    await expect.poll(() => reopened.evaluate(() => window.observedPlayer.turn!)).toBeGreaterThan(before.turn!)
+  }
   const wasm = engineRequests.find(url => url.endsWith('/crawl.wasm'))
   expect(wasm).toBeDefined()
   if (testInfo.project.name === 'firefox-asyncify') expect(wasm).toContain('/asyncify/')

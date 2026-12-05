@@ -34,11 +34,12 @@ import { MOBILE_GAP, PORTRAIT_MONSTER_CELL, PORTRAIT_MONSTER_LIST_HEIGHT, type M
 import type { Spell } from './spell-bar'
 import { SpellLayout, type SpellBarView } from './spell-layout'
 import { paneRows } from './grid/messages'
-import { getLang, isZh, t, tLabel } from './i18n'
+import { getLang, isZh, LANG_CHANGED_EVENT, t, tItem, tLabel } from './i18n'
 import { controlText } from './i18n/controls'
 import { formattedLabel } from './i18n/game-display'
 import { monsterGroupLabel, monsterInspectLabel } from './i18n/monster-detail'
 import { shellText } from './i18n/shell'
+import { rowLength } from './grid/rows'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
 import { paintRow } from './grid/paint'
 import { PORTRAIT_ROWS, statsRows, type BarMemory } from './grid/stats'
@@ -239,7 +240,11 @@ export class Hud {
   private portraitPre: unknown[] | undefined
   /** consumables action panel (action_panel.js): inventory items with action_panel_order >= 0, in the strip along the top between the stats pane and the minimap (grid/panel.ts) */
   private actionPanel = h('div', { class: 'action-panel' })
-  private minimapButton = h('button', { class: 'minimap-button', type: 'button', 'aria-label': 'Dungeon minimap, open level map', title: 'Open level map (X). Hold the right mouse button to look around.' })
+  private minimapButton = h('button', {
+    class: 'minimap-button', type: 'button',
+    'aria-label': isZh() ? '地牢小地图，打开楼层地图' : 'Dungeon minimap, open level map',
+    title: isZh() ? '打开楼层地图（X）。按住鼠标右键可查看周围。' : 'Open level map (X). Hold the right mouse button to look around.',
+  })
   private minimapWindow = h('span', { class: 'minimap-window' })
   private inspectPointer: number | null = null
   private minimapCanvas = h('canvas', { class: 'minimap' })
@@ -562,19 +567,40 @@ export class Hud {
       const disabled = !editable && !(shortcut && ctx.mode === 'targeting' && shortcutAvailableWhileTargeting(shortcut, ctx.examining))
       if (disabled && !button.disabled) this.releaseTouchButton(button, true)
       button.disabled = disabled
-      const slot = 'Shortcut ' + (index + 1)
+      const slot = isZh() ? `快捷栏 ${index + 1}` : 'Shortcut ' + (index + 1)
       preview(button, id, SLOT_CELLS[0], null)
       button.classList.add('drawer-shortcut')
-      button.setAttribute('aria-label', slot + ': ' + SHORTCUTS.get(id)!.label)
+      button.setAttribute('aria-label', slot + (isZh() ? '：' : ': ') + controlText(SHORTCUTS.get(id)!.label))
       if (editable) button.setAttribute('aria-description', shellText('Hold or press Shift+Enter to change or remove the action.'))
       else button.removeAttribute('aria-description')
     })
     if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
   }
 
+  private onLangChange = () => this.refreshLocale()
+
+  private refreshLocale() {
+    this.minimapButton.setAttribute('aria-label', isZh() ? '地牢小地图，打开楼层地图' : 'Dungeon minimap, open level map')
+    this.minimapButton.title = isZh() ? '打开楼层地图（X）。按住鼠标右键可查看周围。' : 'Open level map (X). Hold the right mouse button to look around.'
+    const shortcutsTitle = shellText('Shortcuts')
+    this.drawerToggle.title = shortcutsTitle
+    this.drawerToggle.setAttribute('aria-label', shortcutsTitle)
+    this.drawerToggle.setAttribute('aria-description', shellText('Drag to move the shortcut drawer.'))
+    this.drawerAdd.setAttribute('aria-label', shellText('Add shortcut'))
+    const addLabel = this.drawerAdd.querySelector('.label')
+    if (addLabel) addLabel.textContent = shellText('Add')
+    this.drawerPanel.setAttribute('aria-label', shellText('Canvas shortcuts'))
+    const editTitle = controlText('Edit touch layout')
+    this.editLayout.title = editTitle
+    this.editLayout.setAttribute('aria-label', editTitle)
+    const placeholder = this.actionPanel.querySelector<HTMLButtonElement>('.placeholder')
+    if (placeholder) placeholder.title = isZh() ? '显示动作面板' : 'Show the action panel'
+  }
+
   constructor(host: HTMLElement, hooks: HudHooks, private fullscreenButton?: HTMLButtonElement) {
     this.hooks = hooks
     this.root = h('div', { class: 'hud' })
+    window.addEventListener(LANG_CHANGED_EVENT, this.onLangChange)
     this.editLayout.addEventListener('click', () => this.openLayoutEditor())
     this.drawerAdd.addEventListener('click', () => this.openDrawerShortcut(this.drawerShortcuts.length))
     this.root.append(this.stats, this.sidebar, this.statuses, this.actionPanel, this.messages, this.menubar, this.actionbar, this.touchbar, this.spellbar, this.shortcutDrawer, this.spellLayout.drawer)
@@ -886,8 +912,10 @@ export class Hud {
 
   /** Stop the timers still pending, so nothing of a screen that is gone fires into the next. */
   destroy() {
+    window.removeEventListener(LANG_CHANGED_EVENT, this.onLangChange)
     this.cancelTouchPresses()
     this.closeLayoutEditor()
+    this.spellLayout.destroy()
     window.removeEventListener('blur', this.endMapInspection)
     this.endMapInspection()
     this.minimap.destroy()
@@ -1148,8 +1176,12 @@ export class Hud {
     if (disabled) return
     if (minimized) {
       // action_panel.js hide_panel: only the placeholder button that brings it back
-      if (!this.actionPanel.querySelector('.placeholder')) {
-        this.actionPanel.append(h('button', { class: 'placeholder', title: 'Show the action panel', onclick: () => this.hooks.onPanelShow() }, '+'))
+      const title = isZh() ? '显示动作面板' : 'Show the action panel'
+      const placeholder = this.actionPanel.querySelector<HTMLButtonElement>('.placeholder')
+      if (!placeholder) {
+        this.actionPanel.append(h('button', { class: 'placeholder', title, onclick: () => this.hooks.onPanelShow() }, '+'))
+      } else if (placeholder.title !== title) {
+        placeholder.title = title
       }
       return
     }
@@ -1352,15 +1384,17 @@ export class Hud {
    * names the left one in `action_verb`).
    */
   private panelTip(i: number): string {
-    if (i === 0) return 'Left click: minimize<br>Right click: open settings'
-    if (i === 1) return 'Left click: show main menu'
+    if (i === 0) return isZh() ? '左键：最小化<br>右键：打开设置' : 'Left click: minimize<br>Right click: open settings'
+    if (i === 1) return isZh() ? '左键：显示主菜单' : 'Left click: show main menu'
     const item = this.panelItems[i - NUM_RESERVED_BUTTONS]
     if (!item) return ''
-    const verb = typeof item.action_verb === 'string' ? item.action_verb.toLowerCase() : ''
+    const rawVerb = typeof item.action_verb === 'string' ? item.action_verb.toLowerCase() : ''
+    const verb = isZh() && rawVerb ? (ACTION_VERB_ZH[rawVerb] ?? tLabel(rawVerb)) : rawVerb
+    const name = isZh() ? tItem(item.name || '') : (item.name || '')
     return (
-      escapeHtml(item.letter + ' - ' + (item.name || '')) +
-      (verb ? '<br>Left click: ' + escapeHtml(verb) : '') +
-      '<br>Right click: describe'
+      escapeHtml(item.letter + ' - ' + name) +
+      (verb ? (isZh() ? '<br>左键：' : '<br>Left click: ') + escapeHtml(verb) : '') +
+      (isZh() ? '<br>右键：查看详情' : '<br>Right click: describe')
     )
   }
 
@@ -2174,7 +2208,7 @@ export class Hud {
       const icon = touchArt(gd, 'CMD_DISPLAY_COMMANDS', undefined)
       const ring = h('div', { class: 'touch-ring' })
       const caption = h('div', { class: map ? 'touch-caption' : 'touch-caption over-stats' }, icon,
-        h('span', null, map ? 'Tap for the level map' : 'Tap for innate abilities'))
+        h('span', null, map ? (isZh() ? '点击打开楼层地图' : 'Tap for the level map') : (isZh() ? '点击查看固有能力' : 'Tap for innate abilities')))
       this.root.append(ring, caption)
       tip = this.touchTips[lesson] = { ring, caption, key }
     }
@@ -2339,18 +2373,49 @@ const TOUCH_ART = 26
 const TOUCH_CAPTION_PX = 18
 /** where that inside starts in the art's 32px cell: the art's offset 2 and the frame's 1 */
 const TOUCH_ART_INSET = 3
+const ACTION_VERB_ZH: Record<string, string> = {
+  quaff: '饮用', read: '阅读', evoke: '启动', throw: '投掷', wield: '装备', wear: '穿戴',
+  'put on': '佩戴', remove: '卸下', 'take off': '脱下', drop: '丢弃', use: '使用',
+  zap: '发射', invoke: '祈唤', cast: '施放', fire: '射击', equip: '装备', unequip: '卸下',
+}
+
 /**
- * the longest caption kept to one line under its picture, shrunk to fit (Leave dungeon, Wait [Rest]); a longer one
- * with a space in it takes two lines (hud.ts fillTouchButton)
+ * Display width of a touch caption in Latin `ch` units: wide CJK glyphs take
+ * ~1.7× a Latin character in the proportional UI font, rounded up.
+ */
+function touchTextCols(text: string): number {
+  let narrow = 0
+  let wide = 0
+  for (const ch of text) {
+    if (rowLength([{ text: ch }]) === 2) wide++
+    else narrow++
+  }
+  return narrow + Math.ceil(wide * 1.7)
+}
+
+/** the longest caption kept to one line under its picture, shrunk to fit (Leave dungeon, Wait [Rest]); a longer one
+ * with a space in it (or a long CJK label) takes two lines (hud.ts fillTouchButton)
  */
 const TOUCH_CAPTION_CHARS = 13
 
-/** the longer line of `text` broken at the space that splits it most evenly, as `text-wrap: balance` breaks it */
+/** the longer line of `text` broken at the space (or CJK midpoint) that splits it most evenly, as `text-wrap: balance` breaks it */
 function longerHalf(text: string, at = ' '): number {
-  let best = text.length
+  let best = touchTextCols(text)
   // a line broken at a space loses the space; one broken after a `|` keeps it
   const kept = at === ' ' ? 0 : 1
-  for (let i = text.indexOf(at); i >= 0; i = text.indexOf(at, i + 1)) best = Math.min(best, Math.max(i + kept, text.length - i - 1))
+  let found = false
+  for (let i = text.indexOf(at); i >= 0; i = text.indexOf(at, i + 1)) {
+    found = true
+    best = Math.min(best, Math.max(touchTextCols(text.slice(0, i + kept)), touchTextCols(text.slice(i + 1))))
+  }
+  if (!found && at === ' ') {
+    const chars = Array.from(text)
+    if (chars.some(ch => rowLength([{ text: ch }]) === 2)) {
+      for (let i = 1; i < chars.length; i++) {
+        best = Math.min(best, Math.max(touchTextCols(chars.slice(0, i).join('')), touchTextCols(chars.slice(i).join(''))))
+      }
+    }
+  }
   return best
 }
 
@@ -2404,9 +2469,11 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   const hold = isZh() && l.hold ? localizeTouchPart(l.hold) : l.hold
   const words = hold && !split ? caption + ' [' + hold + ']' : caption
   const text = formattedStringToText(words)
+  const textCols = touchTextCols(text)
+  const hasCjk = textCols !== text.length
   // Contextual labels may use the icon's space for a second line. Shortcuts
   // and travel actions keep their sprite.
-  const long = !pickupArt && l.featureTile === undefined && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && text.length > TOUCH_CAPTION_CHARS && (text.includes(' ') || (!!l.choices && text.includes('|')))
+  const long = !pickupArt && l.featureTile === undefined && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && textCols > TOUCH_CAPTION_CHARS && (text.includes(' ') || hasCjk || (!!l.choices && text.includes('|')))
   const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
   const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
@@ -2439,14 +2506,17 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
       holdIcon.classList.add('hold-icon')
       holdIcon.setAttribute('aria-hidden', 'true')
     }
-    parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(holdText.length) } }, holdText, holdIcon))
+    parts.push(h('span', { class: 'hold-label', style: { '--hold-chars': String(touchTextCols(holdText)) } }, holdText, holdIcon))
   } else if (l.selectedChoice) btn.setAttribute('aria-description', (isZh() ? '已选：' : 'Selected: ') + controlText(l.selectedChoice))
   else btn.removeAttribute('aria-description')
   btn.replaceChildren(...parts.filter((n): n is Element => n !== null))
   // sized by its length to keep to its one line, or by its longer line of two (styles.css .tb.has-icon .label, .tb.long .label)
-  btn.style.setProperty('--chars', String(long ? longerHalf(text, l.choices ? '|' : ' ') : text.length))
+  btn.style.setProperty('--chars', String(long ? longerHalf(text, l.choices ? '|' : ' ') : textCols))
   if (!split) {
-    const longestWord = text.split(/[\s|/]+/).reduce((longest, word) => Math.max(longest, word.length), 1)
+    const longestWord = text.split(/[\s|/]+/).reduce((longest, word) => {
+      const cols = touchTextCols(word)
+      return Math.max(longest, cols > word.length ? Math.min(cols, longerHalf(word)) : cols)
+    }, 1)
     btn.style.setProperty('--word-chars', String(longestWord))
   }
 }
@@ -2475,7 +2545,7 @@ function fillIdleTouchButton(el: HTMLElement, cell: TouchCell, idle: TouchIcon &
   el.removeAttribute('aria-description')
   const caption = controlText(idle.label)
   replace(el, icon, arrow !== undefined ? null : label(caption))
-  el.style.setProperty('--chars', String(caption.length))
+  el.style.setProperty('--chars', String(touchTextCols(caption)))
 }
 
 /**

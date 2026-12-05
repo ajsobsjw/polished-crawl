@@ -47,9 +47,153 @@ const copy = new Map(Object.entries({
   'Repair Stable': '修复稳定版', 'Repair Trunk': '修复开发版', 'Ready offline': '离线已就绪',
   'Installation needs repair': '需要修复安装', 'Checking availability…': '正在检查版本…',
   'Log in to play': '登录后游玩', 'Connecting…': '正在连接…', 'Reconnecting…': '正在重连…', Disconnected: '已断开连接',
-  'Loading…': '正在加载…', 'Loading games…': '正在加载游戏…', 'no connection': '无网络连接',
+  'Loading…': '正在加载…', 'Loading games…': '正在加载游戏…', 'no connection': '无网络连接', 'No connection': '无网络连接',
+  'Preparing…': '正在准备…', Installed: '已安装', Stable: '稳定版', Trunk: '开发版',
+  'Versions & modes': '版本与模式', 'Crash log': '崩溃日志', 'Morgue file': '角色记录',
+  'Offline storage unavailable': '离线存储不可用', 'Offline storage is unavailable.': '离线存储不可用。',
+  'Open this site in a browser with service workers, IndexedDB and Web Locks enabled.': '请在启用了 Service Worker、IndexedDB 和 Web Locks 的浏览器中打开本站点。',
+  'Choose a server.': '选择一个服务器。', 'Passwords do not match.': '两次输入的密码不一致。',
+  Latest: '最新', New: '新', Equipment: '装备',
+  'Install Polished Crawl': '安装 Polished Crawl',
+  'Repeat next command': '重复下一个指令',
+  'List monsters, items and features in view': '列出视野内的怪物、物品与地形',
+  'back to the Start menu': '返回主菜单',
+  'Tap for innate abilities': '轻触查看天赋能力',
+  'known items on the current floor': '查看本层已知物品',
+  'search across explored levels': '在已探索楼层中搜索',
+  'Find items': '查找物品', 'Recent searches': '最近搜索', 'Pick up items': '拾取物品',
+  'Loading game data…': '正在加载游戏数据…', 'Waiting for the dungeon…': '正在等待进入地牢…',
+  'Offline startup is taking longer than expected.': '离线启动耗时比平时更长。',
+  'The offline engine did not finish starting. Try continuing again.': '离线引擎启动超时，请重新继续游戏。',
+  'Starting the game on this device…': '正在此设备上启动游戏…',
+  'Waiting for the game server…': '正在等待游戏服务器…',
+  'Connecting to the game server…': '正在连接游戏服务器…',
+  'Entering the dungeon…': '正在进入地牢…',
+  'Waiting for the previous session to close…': '正在等待上一个会话关闭…',
+  'Returning to Play…': '正在返回开始游戏…',
+  'Keep previous session': '保留旧会话', 'Force close': '强制关闭',
+  'Loading dungeon replay…': '正在加载地牢回放…',
+  'Replay download timed out': '回放下载超时',
+  'Replay could not load': '无法加载回放',
+  'Volcano Temple': '火山神庙', 'Volcano Lake': '火山熔岩湖', 'Storm on the Shoals': '浅滩风暴',
+  'Silk and Cinders': '蛛丝与余烬', 'Fire Under the Ice': '冰下烈焰',
+  'The Dead March in Orc': '兽人矿坑的亡者行军', 'Crossfire in the Snake Pit': '蛇窟交火',
+  'Mirrors of the Tomb': '古墓之镜', 'Ignition in the Slime Pits': '史莱姆深坑之焰',
+  'Dragons at the Zot Gate': '佐特之门前的巨龙', 'Unseen in the Bailey': '堡垒暗影',
+  'Clockwork in the Salt': '盐漠发条', 'Firestorm on Cocytus': '科赛特斯火焰风暴',
+  'Butterflies in Pandemonium': '万魔殿之蝶', 'The Ossuary Door': '藏骨堂之门',
+  'Ice on the Sewer Walls': '下水道冰墙', 'Venom in the Elven Halls': '精灵大厅剧毒',
+  'Crystal Spears in Dis': '狄斯城水晶长矛', 'Duel in Tartarus': '塔耳塔洛斯决斗',
+  'Polar Vortex in Gehenna': '欣嫩谷极地漩涡', 'Plasma in the Wizlab': '巫师实验室等离子',
+  'Bolts in the Depths': '深渊箭雨', 'Geryon’s Horn': '革律翁之角',
+  'The Gauntlet Transporter': '试炼场传送器', 'Rock Fish Ambush': '岩鱼伏击',
+  'Yaks in the Lair': '兽穴牦牛群', 'Wolves and Gastronok': '狼群与加斯特罗诺克',
+  'Djinni descent': '火灵深入地牢', 'Djinni on Dungeon:3': '地牢第 3 层的火灵',
+  'Octopode in the Vaults': '宝库中的八爪怪', 'Vaults skirmish': '宝库遭遇战',
+  'Stand against Jeremiah': '迎战耶利米', 'Ghoul in the Swamp': '沼泽食尸鬼',
+  'Blademaster in the Elven Halls': '精灵大厅剑圣', 'Tengu Air Elementalist': '天狗气元素使',
+  'Xom’s Gunslinger: Lair to Necropolis': '佐姆枪手：从兽穴到亡灵之城',
+  'New York, USA': '美国 纽约', 'New York': '纽约',
+  'Arizona, USA': '美国 亚利桑那', Arizona: '亚利桑那',
+  'Ohio, USA': '美国 俄亥俄', Ohio: '俄亥俄',
+  'Oregon, USA': '美国 俄勒冈', Oregon: '俄勒冈',
+  'São Paulo, Brazil': '巴西 圣保罗', 'São Paulo': '圣保罗',
+  'Paris, France': '法国 巴黎', Paris: '巴黎',
+  'Amsterdam, Netherlands': '荷兰 阿姆斯特丹', Amsterdam: '阿姆斯特丹',
+  'Gyeonggi, Korea': '韩国 京畿道', Gyeonggi: '京畿道',
+  'Sydney, Australia': '澳大利亚 悉尼', Sydney: '悉尼',
+  'Frankfurt, Germany': '德国 法兰克福', Frankfurt: '法兰克福',
+  'Tokyo, Japan': '日本 东京', Tokyo: '东京',
+  'London, UK': '英国 伦敦', London: '伦敦',
+  'Toronto, Canada': '加拿大 多伦多', Toronto: '多伦多',
+  Singapore: '新加坡',
+  'Left stick': '左摇杆', 'D-pad': '方向键', 'Right stick': '右摇杆',
+  'Move one step in a compass direction': '朝八个方向移动一步',
+  'Pan the level map; scroll documents': '平移楼层地图；滚动文档',
+  'X opens actions as tabs (Spells, Abilities, Evocables, Quiver); LB / RB turn them. Select opens the level map, where LB / RB find stairs, Y travels to a branch, L3 offers Items on this level or Search items, and R3 opens the overview, where X travels to a branch, Y to an altar and LT to a shop; Y opens the pack; LB / RB turn its pages (Gear, Potions, Scrolls), and Y there swaps weapons. Start opens the Polished Crawl menu, with your character (and Shout) on one tab and the game options on the other; LB / RB or left / right switches its tabs. Commands already on gamepad buttons are omitted. Up / down chooses a command; Page Up / Down pages. A / Start selects, B backs out, Select closes the menu outright. Browsing sends no game commands.': 'X 打开动作分页（法术、能力、可发动道具、预备动作），LB / RB 切换分页。Select 打开楼层地图，在地图中 LB / RB 查找楼梯，Y 前往分支，L3 查看本层物品或搜索物品，R3 打开地牢总览（其中 X 前往分支，Y 前往祭坛，LT 前往商店）。Y 打开背包，LB / RB 切换分页（装备、药水、卷轴），按 Y 切换武器。Start 打开游戏菜单，一页为角色与呼喊，另一页为游戏选项，LB / RB 或左右键切换分页。已绑定到手柄按键的指令不重复列出。上下键选择指令，Page Up / Down 翻页，A / Start 确认，B 返回，Select 直接关闭菜单。浏览菜单不会发送游戏指令。',
+  '(close)': '（关闭）', '(Esc: close)': '（Esc：关闭）', Scroll: '滚动', Write: '输入',
+  'Check cancelled': '检测已取消',
+  'Connection closed before the check finished': '检测完成前连接已断开',
+  'Server did not answer within 5 seconds': '服务器在 5 秒内未响应',
+  'The check failed. Please try again.': '检测失败，请重试。',
+  'Enter a host or an address.': '请输入主机名或网址。',
+  'A server is reached over http or https.': '服务器地址必须使用 http 或 https 协议。',
+  'Use HTTPS for a listed public server.': '公共服务器列表中的服务器请使用 HTTPS。',
+  'Choose a server from the public server list.': '请从公共服务器列表中选择一个服务器。',
+  'not a URL the proxy carries': '代理不支持该网址',
+  'it is not on this device': '此设备上没有该文件',
+  'Down the stairs to your game.': '走下楼梯，继续你的游戏。',
+  'Down the stairs to your game, still open on the server.': '走下楼梯，继续服务器上仍在运行的游戏。',
+  'Edit the shared rc file for Stable and Trunk on this device.': '编辑此设备上稳定版与开发版共用的 RC 配置文件。',
+  'This account is being held for administrator approval. Until approved, community features and some game modes may be restricted, and games will not be visible to other players.': '此账号正等待管理员审核。在获批之前，社区功能和部分游戏模式可能受限，你的游戏也不会对其他玩家可见。',
+  'Connection lost. Your game is saved: Continue picks it up.': '连接已断开。你的游戏已保存：选择“继续”即可接着游玩。',
+  'Offline access is unavailable. Try continuing again or reconnect to refresh the app.': '离线访问暂不可用。请重新尝试继续游戏，或联网后刷新应用。',
+  'Kept on this device.': '保存在此设备上。',
+  'Read the character dump here.': '在此阅读角色记录。',
+  'Read the crash log here.': '在此阅读崩溃日志。',
+  'Read the morgue file here.': '在此阅读角色记录。',
+  'Back.': '返回。',
+  'Opens in a new tab. Your game stays here.': '在新标签页中打开，当前游戏不会中断。',
+  'Up and down scroll it; so does the right stick.': '按上下键或推右摇杆即可滚动阅读。',
+  'Up and down scroll it.': '按上下键即可滚动阅读。',
+  'Still reading it: a moment, then copy it.': '仍在读取中，请稍候再复制。',
+  'Copied: paste it anywhere.': '已复制，可粘贴到任意位置。',
+  'This browser would not copy it. Open it in a new tab, and copy it there.': '当前浏览器不允许复制。请在新标签页中打开后再复制。',
+  'Nobody is playing right now.': '当前无人正在游玩。',
+  'Back to the controls.': '返回操作设置。',
+  'Back to Play.': '返回开始游戏。',
+  'Log in to see them': '登录后查看', 'No games offered': '暂无可用游戏', 'Loading versions…': '正在加载版本…',
+  '(best first)': '（按最高分）', '(newest first)': '（按最新）',
+  'The best scores first: the high scores. Press for the newest first.': '按最高分排序。点击切换为按最新排序。',
+  'The newest games first. Press for the best scores first: the high scores.': '按最新游戏排序。点击切换为按最高分排序。',
+  'Reading…': '正在读取…', 'reading…': '正在读取…', 'saving…': '正在保存…', 'not read': '未读取',
+  'no changes': '无更改', 'unsaved changes': '有未保存的更改',
+  'Reading your rc file…': '正在读取你的 RC 配置文件…',
+  'Shared with WebTiles for this account and version on this server. Other servers keep separate rc files.': '与此服务器上该账号及版本的 WebTiles 共享。其他服务器各自保存独立的 RC 配置文件。',
+  'A to type, Y when done. Use the right stick to scroll.': '按 A 输入，按 Y 完成，使用右摇杆滚动。',
+  'Tap the text to edit. Tap Save to keep your changes.': '轻触文本进行编辑，轻触“保存”以保留更改。',
+  'Enter to edit, Esc when done, Ctrl+S to save.': '按 Enter 编辑，按 Esc 退出编辑，按 Ctrl+S 保存。',
+  'Keep it on this device. It counts from the next game you start or continue.': '保存在此设备上。将从下次开始或继续的游戏起生效。',
+  'Every option crawl reads, in its own guide. Opens in a new tab.': '查看 Crawl 支持的全部配置项指南（在新标签页中打开）。',
+  'Shared by Stable and Trunk on this device': '此设备上稳定版与开发版共用',
+  'Saved. It counts from the next game you start or continue.': '已保存。将从下次开始或继续的游戏起生效。',
+  'This device could not save your rc file. Your draft is still here.': '此设备无法保存你的 RC 配置文件。你的草稿仍保留在此处。',
+  'Your changes are not saved. Back again leaves without them; Save keeps them.': '更改尚未保存。再次返回将放弃更改；点击“保存”以保留更改。',
+  'This browser would not close the window. Leave full screen with F11, or close it the way you opened it — on a Deck, the Steam button, then Exit.': '当前浏览器不允许关闭窗口。请按 F11 退出全屏，或按打开方式关闭窗口（在 Steam Deck 上按 Steam 键后选择退出）。',
+  'You have been disconnected.': '你已断开连接。',
+  'Unfortunately your game crashed.': '很遗憾，你的游戏崩溃了。',
+  'Unfortunately your game terminated due to an error.': '很遗憾，你的游戏因错误而终止。',
+  'You died': '你阵亡了', 'You won': '你胜利了', 'No character made': '未创建角色',
+  'Could not start your offline game': '无法启动离线游戏',
+  'Your game was quit': '已退出游戏', 'Your game was abandoned': '已放弃角色',
+  'Your game was saved': '游戏已保存', 'Your game crashed': '你的游戏崩溃了',
+  'Your game stopped with an error': '你的游戏因错误停止', 'Your game ended': '游戏已结束',
+  'this device': '此设备',
+  '(remove)': '（移除）', 'added on this device': '在此设备上添加',
+  'Back to the servers.': '返回服务器列表。',
+  'Its host, or the address of its page: crawl.example.org, or http://crawl.example.org:8080.': '输入主机名或页面地址，例如 crawl.example.org 或 http://crawl.example.org:8080。',
+  'Its host, or the address of its page: crawl.example.org, or http://crawl.example.org:8080. Press X to type.': '输入主机名或页面地址，例如 crawl.example.org 或 http://crawl.example.org:8080。按 X 输入。',
+  'to the server list': '添加到服务器列表',
+  'Add it to the list, to log in or watch there.': '添加到服务器列表，以便在该服务器登录或观战。',
+  'Connection lost. Reconnecting…': '连接已断开，正在重连…',
+  'Back without logging in.': '不登录并返回。', 'Back to the login.': '返回登录页面。',
+  'It is sent to the server once; only a login token is kept on this device.': '密码仅发送至服务器一次；本设备只保存登录令牌。',
+  'It is sent to the server once; only a login token is kept on this device. Press X to type.': '密码仅发送至服务器一次；本设备只保存登录令牌。按 X 输入。',
+  'A new account on this server.': '在此服务器上注册新账号。',
+  'Choose a password. It is sent to the server once; only a login token is kept on this device.': '设置密码。密码仅发送至服务器一次；本设备只保存登录令牌。',
+  'Choose a password. It is sent to the server once; only a login token is kept on this device. Press X to type.': '设置密码。密码仅发送至服务器一次；本设备只保存登录令牌。按 X 输入。',
+  'Enter it again.': '请再次输入密码。', 'Enter it again. Press X to type.': '请再次输入密码。按 X 输入。',
+  'Optional; the server uses it to reset a lost password.': '可选；服务器将用它来重置遗忘的密码。',
+  'Optional; the server uses it to reset a lost password. Press X to type.': '可选；服务器将用它来重置遗忘的密码。按 X 输入。',
+  'repeat password': '再次输入密码', 'email (optional)': '邮箱（可选）',
+  Score: '分数', Char: '角色', XL: '等级', Place: '位置', 'How it ended': '结局', Turns: '回合', Version: '版本', Date: '日期',
+  Player: '玩家', Watching: '观战', Game: '版本', God: '信仰', Turn: '回合', Time: '耗时', Idle: '挂机', Milestone: '里程碑',
+  seed: '种子', sprint: '冲刺', tutorial: '教程', 'zot defence': '佐特防御',
+  '(seed)': '（种子）', '(sprint)': '（冲刺）', '(tutorial)': '（教程）', '(zot defence)': '（佐特防御）',
+  '(continue seed)': '（继续种子）', '(continue sprint)': '（继续冲刺）', '(continue tutorial)': '（继续教程）', '(continue zot defence)': '（继续佐特防御）',
   '(edit rc)': '（编辑配置）', 'Edit rc': '编辑配置', 'rc file': 'RC 配置文件', '(copy)': '（复制）',
   '(copied)': '（已复制）', '(try again)': '（重试）', '(revert)': '（恢复原值）', '(options guide)': '（配置指南）',
+  'New line': '换行', ' · wizard mode': ' · 巫师模式', '[playing]': '[游玩中]', '[slot full]': '[槽位已满]',
   Back: '返回', Close: '关闭', Yes: '是', No: '否', Save: '保存', 'Back, without saving?': '不保存并返回？',
   Offline: '离线', Servers: '服务器', Versions: '游戏版本', Morgues: '角色记录', 'High scores': '最高分',
   Switch: '切换', Remove: '移除', Delete: '删除', 'Delete all?': '删除全部？', Add: '添加', Address: '地址',
@@ -101,6 +245,9 @@ const copy = new Map(Object.entries({
   'Dynamic lighting': '动态光照', Lighting: '光照',
   'Show colored light and sparks from torches, lava, spells and other sources. Can reduce performance on low-end devices.': '显示火把、熔岩、法术等产生的彩色光照和火花。低配置设备开启后可能会变慢。',
   'Light intensity': '光照强度', 'Light animation': '光照动画',
+  'Recent offline startup log': '最近离线启动记录',
+  'Mobile offline low-memory mode': '手机离线省内存模式',
+  'Reduce canvas resolution, dynamic lighting, and idle animation during mobile offline play to lower memory use.': '手机离线游玩时降低画布分辨率并关闭动态光照和待机动画，以减少内存占用。关闭后恢复正常画质和光影。',
   'Adjust the brightness of glows and sparks. 100% is the default.': '调整光晕和火花的亮度。默认值为 100%。',
   'Turn off flicker and decorative sparks for steady glows.': '关闭闪烁和装饰性火花，只保留稳定的光晕。',
   'Controls ordinary death debris and splatter. Fire, lightning, and spirit effects keep their default appearance.': '调整普通死亡时的碎屑和飞溅效果。火焰、闪电和灵体特效不受影响。',
@@ -332,6 +479,9 @@ export function audioStatusText(source: string): string {
   return shellText(source)
 }
 
+const placeIn = (where: string) => (where === 'this device' ? '此设备上' : ` ${where} 上`)
+const placeFrom = (where: string) => (where === 'this device' ? '此设备' : ` ${where} `)
+
 export function shellText(source: string): string {
   if (!isZh()) return source
   const direct = copy.get(source)
@@ -364,6 +514,160 @@ export function shellText(source: string): string {
   if (ms) return `${ms[1]} 毫秒`
   const seconds = /^(\d+(?:\.\d+)?) s$/.exec(source)
   if (seconds) return `${seconds[1]} 秒`
+  const loadData = /^Loading game data… (\d+\/\d+)$/.exec(source)
+  if (loadData) return `正在加载游戏数据… ${loadData[1]}`
+  const loadErr = /^Could not load game data: (.*)$/.exec(source)
+  if (loadErr) return `无法加载游戏数据：${loadErr[1]}`
+  const forceClose = /^The server couldn’t close your previous (.+) session\. Force it to close\?$/.exec(source)
+  if (forceClose) return `服务器未能关闭你之前的${forceClose[1] === 'game' ? '游戏' : ` ${forceClose[1]} `}会话。要强制关闭吗？`
+  const stale = /^Your previous (.+) session is still open\. The server will try to close it in (\d+) seconds\.$/.exec(source)
+  if (stale) return `你之前的${stale[1] === 'game' ? '游戏' : ` ${stale[1]} `}会话仍在运行。服务器将在 ${stale[2]} 秒后尝试关闭它。`
+  const scene = /^Current scene: (.+)$/.exec(source)
+  if (scene) return `当前场景：${shellText(scene[1])}`
+  const deg = /^(-?\d+(?:\.\d+)?) degrees$/.exec(source)
+  if (deg) return `${deg[1]} 度`
+  const levelUp = /^Level up\. You are now level (\d+)\.$/.exec(source)
+  if (levelUp) return `升级！你现在是第 ${levelUp[1]} 级。`
+  const connecting = /^Connecting to (.+?)(…|\.)$/.exec(source)
+  if (connecting) return `正在连接 ${connecting[1]}${connecting[2] === '…' ? '…' : '。'}`
+  const noConn = /^No connection to (.+)\.$/.exec(source)
+  if (noConn) return `无法连接到 ${noConn[1]}。`
+  const closed = /^Connection closed: (.*)$/.exec(source)
+  if (closed) return `连接已关闭：${closed[1]}`
+  const signingBack = /^Signing you back in as (.+)…$/.exec(source)
+  if (signingBack) return `正在以 ${signingBack[1]} 身份重新登录…`
+  const unknownEngine = /^The original engine for your (.+) character is unknown\. Its save is preserved on this device\.$/.exec(source)
+  if (unknownEngine) return `无法识别你 ${unknownEngine[1]} 角色原本使用的引擎。存档已保留在此设备上。`
+  const offlineNotice = /^(Stable|Trunk) · (Ready offline|Installed|Installation needs repair) · (.+)$/.exec(source)
+  if (offlineNotice) return `${shellText(offlineNotice[1])} · ${shellText(offlineNotice[2])} · ${offlineNotice[3]}`
+  const newOffline = /^A new character in (.+), on this device\.$/.exec(source)
+  if (newOffline) return `在此设备上开始一局新的 ${newOffline[1]}。`
+  const newOnline = /^A new game of (.+) on (.+)\.$/.exec(source)
+  if (newOnline) return `在 ${newOnline[2]} 上开始一局新的 ${newOnline[1]}。`
+  const stairs = /^Down the stairs to your game(, still open on the server)?\. (.+) lies below\.$/.exec(source)
+  if (stairs) return `${stairs[1] ? '走下楼梯，继续服务器上仍在运行的游戏。' : '走下楼梯，继续你的游戏。'}下方是 ${stairs[2]}。`
+  const editRcHost = /^Edit your (.+) rc file on ([^—]+?)(?: — (.+) reads? it too)?\. Shared with WebTiles on this server\.$/.exec(source)
+  if (editRcHost) {
+    const shared = editRcHost[3] ? `（${editRcHost[3].replace(/, | and /g, '、')} 也共用此配置）` : ''
+    return `编辑你在 ${editRcHost[2]} 上的 ${editRcHost[1]} RC 配置文件${shared}。与此服务器上的 WebTiles 共享。`
+  }
+  const yourRc = /^Your rc file for (.+): the options crawl starts with(?: — (.+) reads? it too)?\.$/.exec(source)
+  if (yourRc) {
+    const shared = yourRc[2] ? `（${yourRc[2].replace(/, | and /g, '、')} 也共用此配置）` : ''
+    return `${yourRc[1]} 的 RC 配置文件：Crawl 启动时读取的选项${shared}。`
+  }
+  const continueSave = /^Continue (.+?): (.+)\.$/.exec(source)
+  if (continueSave) return `继续 ${continueSave[1]}：${continueSave[2]}。`
+  const verLogin = /^(.+) shows its versions once you are logged in\.$/.exec(source)
+  if (verLogin) return `登录后即可查看 ${verLogin[1]} 提供的版本。`
+  const verNone = /^(.+) offers no games\.$/.exec(source)
+  if (verNone) return `${verNone[1]} 未提供任何游戏。`
+  const verSending = /^(.+) is sending its versions\.$/.exec(source)
+  if (verSending) return `${verSending[1]} 正在发送版本列表。`
+  const watchTitle = /^Watch · (.+)$/.exec(source)
+  if (watchTitle) return `观战 · ${watchTitle[1]}`
+  const morguesTitle = /^Morgues · (.+)$/.exec(source)
+  if (morguesTitle) return `角色记录 · ${morguesTitle[1]}`
+  const watchLede = /^(.+) · (connecting…|loading…|\d+ playing)$/.exec(source)
+  if (watchLede) return `${watchLede[1]} · ${shellText(watchLede[2])}`
+  const held = /^(\d+) new · press Y to bring them in$/.exec(source)
+  if (held) return `新增 ${held[1]} 局 · 按 Y 刷新列表`
+  const morguesLookLede = /^(.+) · looking on (.+)…$/.exec(source)
+  if (morguesLookLede) return `${morguesLookLede[1]} · 正在${placeIn(morguesLookLede[2])}查找…`
+  const morguesCount = /^(.+) · (\d+) games?$/.exec(source)
+  if (morguesCount) return `${morguesCount[1]} · ${morguesCount[2]} 局游戏`
+  const morguesLooking = /^Looking for (.+)'s morgues on (.+)…$/.exec(source)
+  if (morguesLooking) return `正在${placeIn(morguesLooking[2])}查找 ${morguesLooking[1]} 的角色记录…`
+  const readingOf = /^Reading (\d+) of (\d+)…$/.exec(source)
+  if (readingOf) return `正在读取 ${readingOf[1]} / ${readingOf[2]}…`
+  const noDeviceGames = /^(.+) has not finished a game on this device yet\.$/.exec(source)
+  if (noDeviceGames) return `${noDeviceGames[1]} 尚未在此设备上完成任何游戏。`
+  const noServerMorgues = /^(.+) has no morgues for (.+) yet\.$/.exec(source)
+  if (noServerMorgues) return `${noServerMorgues[1]} 上尚无 ${noServerMorgues[2]} 的角色记录。`
+  const unlistedMorgues = /^(.+) does not list (.+)'s morgues where Polished Crawl can read them\.$/.exec(source)
+  if (unlistedMorgues) return `${unlistedMorgues[1]} 未在 Polished Crawl 可读取的位置列出 ${unlistedMorgues[2]} 的角色记录。`
+  const failedMorgues = /^Could not read the morgues from (.+)\.$/.exec(source)
+  if (failedMorgues) return `无法从${placeFrom(failedMorgues[1])}读取角色记录。`
+  const moreMorgues = /^The newest (\d+); (\d+) older games? (?:is|are) on (.+)\.$/.exec(source)
+  if (moreMorgues) return `显示最新 ${moreMorgues[1]} 局；${moreMorgues[3]} 上还有 ${moreMorgues[2]} 局更早的记录。`
+  const noSuchMorgue = /^(.+) has no such morgue$/.exec(source)
+  if (noSuchMorgue) return `${noSuchMorgue[1]} 上没有该角色记录`
+  const keepsDoc = /^(.+) keeps it; it reads here\.$/.exec(source)
+  if (keepsDoc) return `由 ${keepsDoc[1]} 保存，可在此阅读。`
+  const copyDoc = /^Copy the (.+) as crawl wrote it, to paste anywhere\.$/.exec(source)
+  if (copyDoc) return `复制原始${shellText(copyDoc[1])}内容，以便粘贴到任意位置。`
+  const readFail = /^Could not read it here \((.+)\)\.$/.exec(source)
+  if (readFail) return `无法在此读取（${shellText(readFail[1])}）。`
+  const readRcFrom = /^Reading your rc file from (.+)…$/.exec(source)
+  if (readRcFrom) return `正在从 ${readRcFrom[1]} 读取你的 RC 配置文件…`
+  const loginRc = /^Log in to (.+) to read your rc file\.$/.exec(source)
+  if (loginRc) return `请登录 ${loginRc[1]} 以读取你的 RC 配置文件。`
+  const saveRcOn = /^Save it on (.+)\. It counts from the next game you start or continue\.$/.exec(source)
+  if (saveRcOn) return `保存到 ${saveRcOn[1]}。将从下次开始或继续的游戏起生效。`
+  const askAgain = /^Ask (.+) for the file again\.$/.exec(source)
+  if (askAgain) return `重新向${placeFrom(askAgain[1])}请求该文件。`
+  const revertRc = /^Put back the file as (.+) has it, and lose what was not saved\.$/.exec(source)
+  if (revertRc) return `恢复为${placeIn(revertRc[1])}保存的版本，并丢弃未保存的更改。`
+  const rcNoAns = /^No answer from (.+): your rc file could not be read\.$/.exec(source)
+  if (rcNoAns) return `${rcNoAns[1] === 'this device' ? '此设备' : rcNoAns[1]} 无响应：无法读取你的 RC 配置文件。`
+  const rcSame = /^Nothing to save: this is the file as (.+) has it\.$/.exec(source)
+  if (rcSame) return `无需保存：内容与${placeIn(rcSame[1])}的版本一致。`
+  const rcSavedOn = /^Saved on (.+)\. It counts from the next game you start or continue\.$/.exec(source)
+  if (rcSavedOn) return `已保存到 ${rcSavedOn[1]}。将从下次开始或继续的游戏起生效。`
+  const rcSaveNoAns = /^No answer from (.+)\. Your text is still here: try Save again\.$/.exec(source)
+  if (rcSaveNoAns) return `${rcSaveNoAns[1]} 无响应。你的内容仍保留在此处，请重试保存。`
+  const rcNotKept = /^(.+) did not keep it\. Your text is still here: try Save again\.$/.exec(source)
+  if (rcNotKept) return `${rcNotKept[1]} 未能保存更改。你的内容仍保留在此处，请重试保存。`
+  const takeOff = /^Take (.+) off the list\.$/.exec(source)
+  if (takeOff) return `从列表中移除 ${takeOff[1]}。`
+  const watchOn = /^Watch who is playing on (.+)\.$/.exec(source)
+  if (watchOn) return `查看正在 ${watchOn[1]} 上游玩的玩家。`
+  const yourName = /^Your name on (.+?)\.( Press X to type\.)?$/.exec(source)
+  if (yourName) return `你在 ${yourName[1]} 上的用户名。${yourName[2] ? '按 X 输入。' : ''}`
+  const loginTo = /^Log in to (.+)\.$/.exec(source)
+  if (loginTo) return `登录到 ${loginTo[1]}。`
+  const regName = /^What your name will be on (.+?)\.( Press X to type\.)?$/.exec(source)
+  if (regName) return `你在 ${regName[1]} 上要使用的用户名。${regName[2] ? '按 X 输入。' : ''}`
+  const regOn = /^Register on (.+)\.$/.exec(source)
+  if (regOn) return `在 ${regOn[1]} 上注册。`
+  const newAcc = /^A new account on (.+)$/.exec(source)
+  if (newAcc) return `在 ${newAcc[1]} 上创建新账号`
+  const notAddr = /^(.+) is not an address\.$/.exec(source)
+  if (notAddr) return `${notAddr[1]} 不是有效的服务器地址。`
+  const contMode = /^\(continue (.+)\)$/.exec(source)
+  if (contMode) return `（继续${shellText(contMode[1])}）`
+  const endedUnexp = /^Unfortunately your game ended unexpectedly\.(?: \((.+)\))?$/.exec(source)
+  if (endedUnexp) return `很遗憾，你的游戏意外终止。${endedUnexp[1] ? `（${endedUnexp[1]}）` : ''}`
+  const watchedCancel = /^(.+) quit before creating a character\.$/.exec(source)
+  if (watchedCancel) return `${watchedCancel[1]} 在创建角色前退出了游戏。`
+  const watchedSaved = /^(.+) stopped playing \(saved\)\.$/.exec(source)
+  if (watchedSaved) return `${watchedSaved[1]} 已停止游玩（游戏已保存）。`
+  const watchedCrash = /^(.+?)'s? game crashed\.$/.exec(source)
+  if (watchedCrash) return `${watchedCrash[1]} 的游戏崩溃了。`
+  const watchedErr = /^(.+?)'s? game was terminated due to an error\.$/.exec(source)
+  if (watchedErr) return `${watchedErr[1]} 的游戏因错误而终止。`
+  const watchedDisc = /^(.+) has been disconnected\.$/.exec(source)
+  if (watchedDisc) return `${watchedDisc[1]} 已断开连接。`
+  const watchedUnexp = /^(.+?)'s? game ended unexpectedly\.(?: \((.+)\))?$/.exec(source)
+  if (watchedUnexp) return `${watchedUnexp[1]} 的游戏意外终止。${watchedUnexp[2] ? `（${watchedUnexp[2]}）` : ''}`
+  const watchedDied = /^(.+) died$/.exec(source)
+  if (watchedDied) return `${watchedDied[1]} 阵亡了`
+  const watchedWon = /^(.+) won$/.exec(source)
+  if (watchedWon) return `${watchedWon[1]} 胜利了`
+  const watchedWasDisc = /^(.+) was disconnected$/.exec(source)
+  if (watchedWasDisc) return `${watchedWasDisc[1]} 已断开连接`
+  const watchedTitle = /^(.+)’s game (was quit|was abandoned|was saved|crashed|stopped with an error|ended)$/.exec(source)
+  if (watchedTitle) {
+    const suffix: Record<string, string> = {
+      'was quit': '的游戏已退出',
+      'was abandoned': '的角色已被放弃',
+      'was saved': '的游戏已保存',
+      crashed: '的游戏崩溃了',
+      'stopped with an error': '的游戏因错误停止',
+      ended: '的游戏已结束',
+    }
+    return `${watchedTitle[1]} ${suffix[watchedTitle[2]]}`
+  }
   return copy.get(source.charAt(0).toUpperCase() + source.slice(1)) ?? source
 }
 
@@ -378,10 +682,12 @@ export function settingControlLabel(action: 'previous' | 'next' | 'reset' | 'val
 /** Translate the app's action prefix, not the server's variant name. */
 export function gameChoice(source: string): string {
   if (!isZh()) return source
-  return source.replace(/^(Play|Continue) (.+)$/, (_, action: string, name: string) => {
-    const version = name === 'DCSS trunk' ? 'DCSS 开发版' : name
-    return `${action === 'Play' ? '游玩' : '继续'} ${version}`
-  })
+  return source.split('\n').map(line =>
+    line.replace(/^(Play|Continue) (.+)$/, (_, action: string, name: string) => {
+      const version = name.replace(/\bDCSS trunk\b/, 'DCSS 开发版')
+      return `${action === 'Play' ? '游玩' : '继续'} ${version}`
+    }),
+  ).join('\n')
 }
 
 export function offlineState(channel: 'Stable' | 'Trunk', ready: boolean, version: string): string {

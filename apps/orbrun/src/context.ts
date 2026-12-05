@@ -4,6 +4,7 @@ import type { FocusInfo } from './focus'
 import { quiverLine } from './grid/stats'
 import { neighbour, packStrip } from './pack-tabs'
 import { actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
+import { travelChoices } from './i18n/branches'
 
 export type Mode =
   | 'command'
@@ -490,6 +491,17 @@ function listedPrompt(lines: { text: string; channel?: number }[]): ParsedPrompt
   }
   const listed = (line: string): boolean => {
     const t = formattedStringToText(line)
+    if (/^Where to\?/.test(text.trimStart())) {
+      // Unlike inline prompts such as "(a) Trog, (b) Okawaru", travel
+      // columns contain complete multi-word labels, padded before the next key.
+      if (!/^\s*\([A-Za-z0-9!]\)\s/.test(t)) return false
+      let any = false
+      for (const choice of travelChoices(t)) {
+        add(choice[1], choice[2], logColourAt(line, choice.indices![2][0]))
+        any = true
+      }
+      return any
+    }
     let m: RegExpExecArray | null
     let any = false
     LISTED_RE.lastIndex = 0
@@ -501,7 +513,11 @@ function listedPrompt(lines: { text: string; channel?: number }[]): ParsedPrompt
   }
   // a menu in the message pane: its rows are the prompt-channel lines just before the prompt, in their order
   let first = at
-  while (first > 0 && lines[first - 1].channel === CH_PROMPT && listsChoices(formattedStringToText(lines[first - 1].text))) first--
+  while (first > 0 && lines[first - 1].channel === CH_PROMPT) {
+    const row = formattedStringToText(lines[first - 1].text)
+    if (/^Where to\?/.test(text.trimStart()) ? !/^\s*\([A-Za-z0-9!]\)\s/.test(row) : !listsChoices(row)) break
+    first--
+  }
   for (let i = first; i < at; i++) listed(lines[i].text)
   for (let i = rows; i <= at; i++) {
     const m = ROW_RE.exec(formattedStringToText(lines[i].text))!
