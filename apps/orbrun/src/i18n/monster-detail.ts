@@ -1,9 +1,28 @@
+import { shapeName } from './chaos-shape'
 import { stripDcss } from '../game/dcss-colors'
+import type { Billboard } from '@orbrun/scene'
 import { isZh, t, tExact, tItem, tTitle } from './index'
 import { lookupMonsterStatus, lookupProse } from './describe'
 import { translateMonsterPanelStatus } from './status'
 import { matchTitle } from './titles'
 import { MONSTER_QUOTE_VARIANTS } from './monster-prose-zh'
+import { MONSTER_NAMES } from './names-zh'
+
+const commonMonsterNames: Record<string, string> = {
+  'nameless horror': '无名恐怖',
+  'unseen horror': '无形恐怖',
+  'lurking horror': '潜伏恐怖',
+  'thrashing horror': '鞭笞恐怖',
+  'eldritch horror': '诡异恐怖',
+  'slime creature': '史莱姆生物',
+  'titanic slime creature': '巨型史莱姆生物',
+  'merged slime creature': '融合史莱姆',
+  'azure jelly': '天蓝果冻怪',
+  'star jelly': '星之果冻',
+  jelly: '果冻怪',
+  'royal jelly': '果冻王',
+  'rockslime': '岩石史莱姆',
+}
 
 const epithets: Record<string, string> = {
   'Agnes the Wanderer': '漫游者', 'Aizul the Neglectful Guardian': '失职的守护者',
@@ -50,19 +69,33 @@ const extraNames: Record<string, string> = {
   'Crazy Yiuf': '丘夫',
 }
 export function knownMonsterTitle(title: string): string | null {
-  if (!isZh() || !Object.hasOwn(epithets, title)) return null
+  if (!isZh()) return null
+  const form = shapeName(title)
+  if (form) return form
+  if (!Object.hasOwn(epithets, title)) return null
   const name = title.split(/,| the | Earthshaker$| of the /)[0]
   return `${epithets[title]}${extraNames[name] ?? t(name)}`
 }
 
 export function monsterTitle(title: string): string {
   if (!isZh()) return title
+  const form = shapeName(title)
+  if (form) return form
   const draugr = /^(?:An? )?(.+) draugr\.?$/i.exec(title)
   if (draugr) {
     const species = tExact(draugr[1])
     if (species !== draugr[1]) return `${species}尸鬼`
   }
   const bare = title.replace(/^(?:an?|the)\s+/i, '').replace(/\.$/, '')
+  const common = commonMonsterNames[bare.toLowerCase()] ?? MONSTER_NAMES[bare.toLowerCase()]
+  if (common) return common
+  const slime = /^(?:small|large|titanic|very large|enormous) slime creature$/i.exec(bare)
+  if (slime) {
+    const size: Record<string, string> = {
+      small: '小型', large: '大型', titanic: '巨型', 'very large': '超大型', enormous: '庞大',
+    }
+    return `${size[slime[0].replace(/ slime creature$/i, '').toLowerCase()] ?? ''}史莱姆生物`
+  }
   if (/^laughing skull$/i.test(bare)) return '笑颅骨'
   const ugly = /^(red|white|green|brown|purple|cyan) ((?:very )?ugly thing)$/i.exec(bare)
   if (ugly) {
@@ -78,7 +111,12 @@ export function monsterTitle(title: string): string {
 }
 
 export function monsterGroupLabel(name: string, plural: string | undefined, count: number): string {
-  const localized = knownMonsterTitle(name) ?? tExact(name)
+  if (!isZh()) return count === 1 ? name : `${count} ${plural || name}`
+  const undead = /^(.+) (zombie|skeleton|simulacrum|spectre)$/.exec(name)
+  const base = undead ? tExact(undead[1]) : ''
+  const suffix = { zombie: '僵尸', skeleton: '骷髅', simulacrum: '冰像', spectre: '幽魂' }
+  const derived = undead && base !== undead[1] ? base + suffix[undead[2] as keyof typeof suffix] : null
+  const localized = knownMonsterTitle(name) ?? derived ?? tExact(name)
   if (count === 1) return localized
   if (localized !== name) return `${localized}×${count}`
   return `${count} ${plural || name}`
@@ -88,6 +126,62 @@ export function monsterInspectLabel(name: string, index: number, count: number):
   const position = count > 1 ? ` (${index + 1} of ${count})` : ''
   if (!isZh()) return `Inspect ${name}${position}`
   return `查看${monsterGroupLabel(name, undefined, 1)}${count > 1 ? `（${index + 1}/${count}）` : ''}`
+}
+
+export function monsterPickerLabel(group: string): string {
+  return isZh() ? `选择要查看的怪物：${group}` : `Choose a monster to inspect: ${group}`
+}
+
+const wounds: Record<NonNullable<Billboard['damage']>, [string, string]> = {
+  uninjured: ['Uninjured', '未受伤'],
+  lightly_damaged: ['Lightly wounded', '轻伤'],
+  moderately_damaged: ['Moderately wounded', '中度受伤'],
+  heavily_damaged: ['Heavily wounded', '重伤'],
+  severely_damaged: ['Severely wounded', '伤势严重'],
+  almost_dead: ['Almost dead', '濒死'],
+}
+
+const attitudes: Record<NonNullable<Billboard['attitude']>, [string, string]> = {
+  hostile: ['Hostile', '敌对'], neutral: ['Neutral', '中立'],
+  good_neutral: ['Peaceful', '和平'], friendly: ['Friendly', '友好'],
+}
+
+// Translate the common condition badges using the same terms as the describe pane.
+// Ignore non-condition badges (attitude, demon tier, ground items, etc.).
+const badgeStatuses: Record<string, string> = {
+  TRAP_NET: 'caught', TRAP_WEB: 'webbed', SUMMONED: 'summoned', MINION: 'minion',
+  POISON: 'poisoned', MORE_POISON: 'very poisoned', MAX_POISON: 'extremely poisoned',
+  STICKY_FLAME: 'burning', INNER_FLAME: 'inner flame', CONSTRICTED: 'constricted',
+  BERSERK: 'berserk', FRENZIED: 'frenzied', SLOWED: 'slow', HASTED: 'fast', MIGHT: 'strong',
+  PETRIFYING: 'petrifying', PETRIFIED: 'petrified', PARALYSED: 'paralysed', BLIND: 'blind',
+  FLEEING: 'fleeing', UNAWARE: 'unaware', CONFUSED: 'confused', STAB_BRAND: 'asleep',
+  CORRODED: 'corroded', DAZED: 'dazed', ANTIMAGIC: 'magic disrupted', WEAKENED: 'weak',
+  TELEPORTING: 'teleporting', REGENERATION: 'regenerating', WEAK_WILLED: 'weak-willed',
+  PAIN_MIRROR: 'reflects damage', RECALL: 'chanting recall', DRAIN: 'drained', IDEALISED: 'idealised',
+  BOUND_SOUL: 'soul bound', INFESTED: 'infested', SWIFT: 'swift', VILE_CLUTCH: 'clutched',
+  SLOWLY_DYING: 'dying', FIRE_CHAMP: 'flame-wreathed', ANGUISH: 'anguished', CONC_VENOM: 'curare',
+  PARTIALLY_CHARGED: 'charging', FULLY_CHARGED: 'charged', DEFLECT_MISSILES: 'deflects missiles',
+  STILL_WINDS: 'stilling wind', WATERLOGGED: 'flooded', RESISTANCE: 'resistant', GLOW_LIGHT: 'contam',
+  GLOW_HEAVY: 'heavy contam', PAIN_BOND: 'pain bonded', BULLSEYE: 'bullseye target', VITRIFIED: 'vitrified',
+  CURSE_OF_AGONY: 'agonized', RETREAT: 'retreating', VENGEANCE_TARGET: 'target of vengeance',
+  TOUCH_OF_BEOGH: 'divinely empowered', RIMEBLIGHT: 'rimeblight', SHADOWLESS: 'shadowless', BIND: 'bound',
+  SIGN_OF_RUIN: 'sign of ruin', DOUBLED_VIGOUR: 'doubled vigour', KINETIC_GRAPNEL: 'grapneled',
+  TEMPERED: 'tempered', LACED_WITH_CHAOS: 'chaos-laced', VEXED: 'vexed', MAGNETISED: 'magnetised',
+  FIGMENT: 'figment', PARADOX: 'paradox', WARDING: 'warded', DIMMED: 'dim', STRONG_WILLED: 'strong-willed',
+  NOBODY_MEMORY_1: '1 memory left', NOBODY_MEMORY_2: '2 memories left', NOBODY_MEMORY_3: '3 memories left',
+}
+
+export function monsterPickerDetails(monster: Billboard, iconName: (tile: number) => string | undefined): string {
+  const lang = isZh() ? 1 : 0
+  const details = new Set([wounds[monster.damage ?? 'uninjured'][lang], attitudes[monster.attitude ?? 'hostile'][lang]])
+  for (const icon of monster.statusIcons ?? []) {
+    if (icon.square) continue
+    const name = iconName(icon.tile)
+    const status = name && Object.hasOwn(badgeStatuses, name) ? badgeStatuses[name] : undefined
+    if (status) details.add(translateMonsterPanelStatus(status))
+  }
+  if (details.size === 2) details.add(isZh() ? '无状态效果' : 'No status effects')
+  return [...details].join(' · ')
 }
 
 /** A species quote may directly follow the monster's own quote. */
@@ -302,7 +396,7 @@ const statValues: Record<string, string> = {
   Trivial: '微不足道', Easy: '简单', Low: '低', High: '高', 'Very Low': '极低', 'Very High': '极高',
   Dangerous: '危险', Nasty: '棘手', 'Extremely Dangerous': '极度危险', Lethal: '致命',
   Natural: '自然', Human: '人类', Normal: '普通', Average: '一般',
-  Minor: '轻微', Undead: '亡灵', Mindless: '无心智', None: '无',
+  Minor: '轻微', Undead: '亡灵', Mindless: '无心智', None: '无', none: '无',
 }
 const statKey = Object.keys(statLabels).join('|')
 const statStart = new RegExp(`^(?:${statKey}):`)

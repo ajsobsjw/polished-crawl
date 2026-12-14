@@ -18,6 +18,19 @@ import { checkConnection } from '../src/connection-check'
 afterEach(() => setLang('en'))
 
 describe('shell & UI Simplified Chinese localization', () => {
+  it('localizes the text-size setting and its three presets', async () => {
+    const copy = {
+      'Text size': '文字大小',
+      'Standard (100%)': '标准（100%）',
+      'Medium text (108%)': '稍大（108%）',
+      'Large text (115%)': '大号（115%）',
+      'Adjust text in the combat log, descriptions and menus.': '调整战斗日志、详情窗口和菜单的文字大小。',
+    }
+    for (const source of Object.keys(copy)) expect(shellText(source)).toBe(source)
+    await setLang('zh')
+    for (const [source, localized] of Object.entries(copy)) expect(shellText(source)).toBe(localized)
+  })
+
   it('translates all replay clip titles in zh and keeps them unchanged in en', async () => {
     expect(replays.clips.length).toBeGreaterThan(0)
     for (const clip of replays.clips) {

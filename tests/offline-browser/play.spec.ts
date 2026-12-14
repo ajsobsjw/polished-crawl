@@ -83,6 +83,52 @@ function positionSnapshot(page: Page) {
   })
 }
 
+test('Chinese mobile offline startup paints the first dungeon and HUD at 150% UI scale', async ({ page, context, origin }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium' || process.env.OFFLINE_TEST_NARROW !== '1', 'Requires narrow touch Chromium')
+  await context.routeWebSocket(/^wss:/, ws => ws.send(JSON.stringify({ msg: 'lobby_complete' })))
+  await context.route(/^https:\/\//, route => route.abort())
+  await context.addInitScript(() => {
+    localStorage.setItem('orbrun.settings', JSON.stringify({ uiScale: 1.5, textSize: 'large' }))
+  })
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.stack ?? error.message))
+  const diagnostic = () => page.evaluate(() => localStorage.getItem('orbrun:offline-diagnostic:v1'))
+  await page.goto(origin.url + '/offline')
+  const install = page.locator('[data-focus="install:stable"]')
+  await expect(install).toContainText('MiB', { timeout: 20000 })
+  await install.tap()
+  const game = page.locator('[data-focus^="play:offline-"]').first()
+  await expect(game).toBeVisible({ timeout: 60000 })
+  origin.disconnect()
+  await game.tap()
+  await expect(page.locator('.popup.type-newgame-choice').first()).toBeVisible({ timeout: 20000 })
+  const stats = page.locator('.hud .stats')
+  await expect(async () => {
+    if (!(await stats.isVisible())) await page.keyboard.press('a')
+    await expect(stats).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 20000 })
+  await expect.poll(diagnostic).toMatch(/贴图就绪[\s\S]*首张地图绘制返回/)
+  expect(await diagnostic()).toContain('引擎等待输入')
+  const canvas = page.locator('canvas.view')
+  await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => {
+    const ctx = node.getContext('2d')
+    if (!ctx || !node.width || !node.height) return 0
+    const pixels = ctx.getImageData(0, 0, node.width, node.height).data
+    // Background alone cannot produce this many distinct nonblack colours.
+    const colours = new Set<number>()
+    for (let i = 0; i < pixels.length && colours.size < 32; i += 4) {
+      const colour = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]
+      if (colour && pixels[i + 3]) colours.add(colour)
+    }
+    return colours.size
+  })).toBe(32)
+  await expect(page.locator('.hud .messages')).toBeVisible()
+  await expect(page.locator('.hud .minimap-button')).toBeVisible()
+  // The list can have no rows if there are no visible monsters at spawn.
+  await expect(page.locator('.hud .monsters')).not.toHaveAttribute('hidden')
+  expect(errors).toEqual([])
+})
+
 test('install, save, edit the local rc and resume without a connection', async ({ context, page, origin }, testInfo) => {
   await context.routeWebSocket(/^wss:/, ws => ws.send(JSON.stringify({ msg: 'lobby_complete' })))
   await context.route(/^https:\/\//, route => route.abort())
@@ -155,6 +201,13 @@ test('install, save, edit the local rc and resume without a connection', async (
   await page.screenshot({ path: testInfo.outputPath('offline-ready.png') })
   const game = page.locator('[data-focus^="play:offline-"]').first()
   const editInstalledRc = page.getByRole('button', { name: /^Edit rc for / })
+  const exportSave = page.locator(`[data-focus="export-save:${channel.toLowerCase()}"]`)
+  const quota = page.locator('.save-transfer-quota')
+  if (testInfo.project.name === 'chromium') {
+    await exportSave.click()
+    await expect(page.getByText('Export unavailable: no saved character exists for this game version.')).toBeVisible()
+    await expect(quota).toContainText('3 / 3 remaining')
+  }
   await editInstalledRc.click()
   await expect(rc).toHaveValue('game_seed = 1')
   await page.screenshot({ path: testInfo.outputPath('offline-rc.png') })
@@ -197,6 +250,20 @@ test('install, save, edit the local rc and resume without a connection', async (
   expect(saved.turn).toBeGreaterThan(0)
   expect(new Set(saved.area).size).toBeGreaterThan(1)
   await saveAndExit(page, origin.url)
+  if (testInfo.project.name === 'chromium') {
+    const [download] = await Promise.all([page.waitForEvent('download'), exportSave.click()])
+    expect(download.suggestedFilename()).toMatch(/\.orbrun-save\.json$/)
+    await expect(quota).toContainText('2 / 3 remaining')
+    const importSave = page.locator('[data-focus="import-save"]')
+    page.once('dialog', dialog => dialog.accept())
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), importSave.click()])
+    await chooser.setFiles(await download.path())
+    await expect(quota).toContainText('1 / 3 remaining')
+    await Promise.all([page.waitForEvent('download'), exportSave.click()])
+    await expect(quota).toHaveClass(/locked/)
+    await expect(exportSave).toBeDisabled()
+    await expect(importSave).toBeDisabled()
+  }
   await editInstalledRc.click()
   await expect(rc).toHaveValue('game_seed = 1')
   if (testInfo.project.name === 'chromium') {

@@ -9,7 +9,7 @@ import { FrontEnd, type Intent } from './menu'
 import type { GameScreen, InputDevice } from './game'
 import { GamepadInput, isPadActivity } from './gamepad'
 import { enterOffline, leaveOffline, onlineAccountChanged, findServer, gamedataBaseFor, gameTitle, getChosenAccount, getLast, getToken, parseRoute, sameAccount, offlineRuns, setGames, setLast, setLoginServer, setMorgueDir, screenTitle, setRoute, type Account, type MenuRoute, type Route, type ServerInfo } from './servers'
-import { getSettings } from './settings'
+import { applyTextPreferences, getSettings } from './settings'
 import { gamedataUrls } from '@orbrun/gamedata'
 import { morgueDirOf } from './whereis'
 import { settingsPanel } from './settings-panel'
@@ -79,7 +79,7 @@ let lastBeat = Date.now()
 /** when the page was last hidden */
 let hiddenAt = 0
 await initI18n()
-document.documentElement.style.setProperty('--ui-scale', String(getSettings().uiScale))
+applyTextPreferences(getSettings())
 window.addEventListener('orbrun-settings', () => updateTitle(session))
 /**
  * What a character's tab title ends in, so a game in progress reads as "orbrun the Chiller | Vine Stalker - Polished Crawl".

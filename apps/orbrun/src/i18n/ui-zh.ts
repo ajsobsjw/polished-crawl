@@ -175,6 +175,7 @@ export const UI_ZH: Record<string, string> = {
   'Descend stairs': '下楼',
   'Open door': '开门',
   'Close door': '关门',
+  'Open / close doors': '开门 / 关门',
   'Pick up item': '拾取物品',
   'Drop last picked up': '丢下刚拾取的物品',
   'Quaff potion': '喝药水',

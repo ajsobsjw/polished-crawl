@@ -70,16 +70,16 @@ describe('classification', () => {
    * door to say what they are. A gate is no portal.
    */
   it('reads the pieces of a gate as doors, on a spell\'s path too', () => {
-    for (const [name, state] of [
+    for (const [name, state, broken] of [
       ['DNGN_GATE_OPEN_LEFT', 'open'],
       ['DNGN_VGATE_OPEN_MIDDLE_CRYPT', 'open'],
-      ['DNGN_GATE_BROKEN_CLEAR_RIGHT', 'open'],
-      ['DNGN_BROKEN_DOOR', 'open'],
+      ['DNGN_GATE_BROKEN_CLEAR_RIGHT', 'open', true],
+      ['DNGN_BROKEN_DOOR', 'open', true],
       ['DNGN_GATE_CLOSED_MIDDLE', 'closed'],
       ['DNGN_VGATE_RUNED_UP', 'runed'],
       ['DNGN_GATE_SEALED_CLEAR_LEFT', 'sealed'],
     ] as const) {
-      expect(classifyFeature(name, '*', 5)).toEqual({ type: 'door', state })
+      expect(classifyFeature(name, '*', 5)).toEqual(broken ? { type: 'door', state, broken } : { type: 'door', state })
       expect(classifyFeature(name, state === 'open' ? "'" : '+', 5)?.type).toBe('door')
     }
   })

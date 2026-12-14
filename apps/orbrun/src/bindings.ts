@@ -1205,7 +1205,7 @@ function touchFace(l: BindingLabel, ctx: Context, panel: boolean): Omit<TouchLab
   const out = { ...face, label: word, ...touchIcon(l.action, ctx, panel) }
   if (!panel && ctx.mode === 'levelmap' && l.button === 'L3') return { ...out, hold: 'Items on this level', holdShortcut: 'level-items' }
   if (!panel && ctx.mode === 'command' && l.action.kind === 'contextual') {
-    if (picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
+    if (!hasInteractionChoice(ctx) && picksUpUnderfoot(ctx)) return { ...out, hold: 'Examine' }
     const u = ctx.under
     if (u.kind === 'feature' && TRAVEL_FEATURES.includes(u.feature.type)) return { ...out, featureTile: u.tile }
   }
@@ -1795,10 +1795,12 @@ export function picksUpUnderfoot(ctx: Context): boolean {
   return u.kind === 'item' || u.kind === 'feature' && !!u.items && !INTERACTION_FEATURES.includes(u.feature.type)
 }
 
-/** Whether A must ask which of two underfoot interactions the player intends. */
+/** Offer nearby doors alongside pickup and usable terrain instead of hiding them. */
 export function hasInteractionChoice(ctx: Context): boolean {
   const u = ctx.under
-  return u.kind === 'feature' && !!u.items && INTERACTION_FEATURES.includes(u.feature.type)
+  const feature = u.kind === 'feature' && !!featureInteractionKey(u.feature)
+  const pickup = u.kind === 'item' || u.kind === 'feature' && !!u.items
+  return feature && pickup || !!ctx.doors?.length && (feature || pickup)
 }
 
 /** A contextual A with nothing to act on: the tap does nothing. */
@@ -1821,7 +1823,7 @@ function featureLabel(target: Extract<Context['under'], { kind: 'feature' }> | u
 }
 
 /**
- * The A button: what is underfoot first, then the door ahead. Only actions
+ * The A button: what is underfoot first, then nearby doors. Only actions
  * with a target: never a bare step (the stick) or an attack (RT). Items ahead
  * are not offered: crawl picks up from the cell you stand on, and the player
  * learns to step onto a pile (the prompt appears underfoot).
@@ -1836,7 +1838,6 @@ function featureLabel(target: Extract<Context['under'], { kind: 'feature' }> | u
  * renders both as formatted strings (hud.ts `chip`).
  */
 export function contextualLabel(ctx: Context, alt = false): string {
-  const a = ctx.ahead
   const u = ctx.under
   // underfoot the server named the pile ("You see here a +0 halberd."), so the prompt is that name, in the log's own words and colours
   if (alt) return u.kind === 'feature' && u.items ? u.items : NO_ACTION
@@ -1846,10 +1847,17 @@ export function contextualLabel(ctx: Context, alt = false): string {
   }
   if (u.kind === 'item') return u.label
   if (u.kind === 'feature' && u.items) return u.items
-  if (a.kind === 'door-closed') return 'Open door'
-  if (a.kind === 'feature' && a.feature.type === 'door' && a.feature.state === 'open') return 'Close door'
+  if (ctx.doors?.length) {
+    const action = ctx.doors[0].action
+    if (ctx.doors.every(door => door.action === action)) return doorActionLabel(action)
+    return 'Open / close doors'
+  }
   // items ahead get no prompt: crawl picks up from the cell you stand on, and the player learns to step onto them
   return NO_ACTION
+}
+
+export function doorActionLabel(action: 'open' | 'close'): string {
+  return action === 'open' ? 'Open door' : 'Close door'
 }
 
 /**

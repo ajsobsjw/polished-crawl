@@ -150,6 +150,26 @@ export function promptOptionText(text: string, question: string): string {
   return place === text ? promptText(text) : place
 }
 
+const inputQuestions = new Map([
+  ['What do you want to search for?', '要搜索什么？'], ['Search for:', '搜索：'], ['Enter search string:', '输入搜索内容：'],
+  ['Enter a new inscription:', '输入新的物品题记：'], ['Inscribe with what?', '要写下什么题记？'], ['Inscription:', '题记：'],
+  ['Enter a note:', '输入笔记：'], ['Enter a new annotation for this level:', '为本层添加新标注：'],
+  ['Enter a level annotation:', '输入本层标注：'], ['Enter a number:', '输入数字：'], ['How many?', '数量是多少？'],
+  ['Enter a seed:', '输入地图种子：'], ['Enter seed:', '输入地图种子：'], ['Enter your name:', '输入角色名：'],
+  ['What name do you want to use?', '要使用什么名字？'], ['Do you want to play this combination?', '确定使用这个角色组合吗？'],
+  ['Which direction?', '请选择方向。'], ['What are your orders?', '要下达什么命令？'], ['What do you want to say?', '想说些什么？'],
+  ['Really abandon this character?', '确定放弃这个角色吗？'], ['Are you sure you want to quit?', '确定要退出吗？'],
+  ['Really leave the Dungeon?', '确定要离开地牢吗？'], ['Really walk into a travel-excluded area?', '确定要走进标为禁区的区域吗？'],
+  ['Really attack your ally?', '确定要攻击盟友吗？'], ['Really attack yourself?', '确定要攻击自己吗？'],
+  ['Really target yourself?', '确定要瞄准自己吗？'], ['Continue anyway?', '仍要继续吗？'],
+  ['What would you like to do?', '要执行什么操作？'], ['What do you want to do?', '要执行什么操作？'],
+  ['Which spell do you want to forget?', '要遗忘哪个法术？'], ['Which spell do you want to memorise?', '要记忆哪个法术？'],
+  ['What do you want to wield?', '要持握什么？'], ['What do you want to wear?', '要穿戴什么？'],
+  ['What do you want to take off?', '要脱下什么？'], ['What do you want to put on?', '要戴上什么？'],
+  ['What do you want to remove?', '要摘下什么？'], ['What do you want to drop?', '要丢下什么？'],
+  ['What do you want to pick up?', '要拾取什么？'], ['What do you want to quiver?', '要预备什么？'],
+])
+
 export function promptText(text: string): string {
   if (!isZh()) return text
   const travelPrompt = /^Where to\?\s*\((Tab(?:\/Enter)?) - (.+?)(, \? - help)?\)\s*$/.exec(text.trim())
@@ -159,16 +179,28 @@ export function promptText(text: string): string {
   // Log questions can have trailing padding; menu titles can be hard-wrapped.
   // Preserve the original text for untranslated prompts and the multiline shop footer below.
   const plain = text.trim().replace(/\s+/g, ' ')
-  const exact = labels.get(plain)
+  const exact = labels.get(plain) ?? inputQuestions.get(plain)
   if (exact) return exact
-  // A shop asks yes/no in its menu footer. The parser passes that whole
+  const quantity = /^How many (?:do you want )?to (drop|pick up|buy|sell|throw)\? (\((?:max(?:imum)?[: ]+)?[0-9]+\))$/i.exec(plain)
+  if (quantity) {
+    const verbs = new Map([['drop', '丢下'], ['pick up', '拾取'], ['buy', '购买'], ['sell', '出售'], ['throw', '投掷']])
+    return '要' + verbs.get(quantity[1].toLowerCase()) + '多少？' + quantity[2].replace(/max(?:imum)?[: ]+/i, '最多 ')
+  }
+  const skillGoal = /^Enter a (base )?skill target for (.+?):?$/.exec(plain)
+  if (skillGoal) return '请输入' + t(skillGoal[2]) + '的' + (skillGoal[1] ? '基础' : '') + '技能目标：'
+  // A shop/acquirement/gizmo asks yes/no in its menu footer. The parser passes that whole
   // footer here, including the balance and the underlying menu key guide.
-  if (/^Purchase items(?: in shopping list)? for \d+ gold\?[^\n]*\n/.test(text)) {
+  if (/^(?:Purchase items(?: in shopping list)? for \d+ gold|Acquire .+|Assemble .+|Really .+)\?[^\n]*\n/.test(text)) {
     const [question, ...help] = text.split('\n')
-    return [promptText(question), ...help.map(line => tMore(line.trim().replace(/ {2,}(?=\[)/g, '　')))].join('\n')
+    return [promptText(question), ...help.map(line => line ? tMore(line.trim().replace(/ {2,}(?=\[)/g, '　')) : '')].join('\n')
   }
   const suffix = /^(.*?)(\s+\([yYnN]\/[yYnN]\))$/s.exec(text.trimEnd())
   if (suffix) return promptText(suffix[1].trimEnd()) + suffix[2]
+  const acquire = /^Acquire (.+)\?$/.exec(plain)
+  if (acquire) {
+    const gold = /^(\d+) gold pieces?$/.exec(acquire[1])
+    return `确定要获取${gold ? ` ${gold[1]} 枚金币` : `「${tItem(acquire[1])}」`}吗？`
+  }
   const reason = spellReason(text, t)
   if (reason) return reason
   const nearby = /^Really (read|quaff) with monsters nearby while wearing (.+)\?$/.exec(plain)

@@ -480,7 +480,7 @@ describe('direct command controls', () => {
     expect(contextualLabel(ctx({ ahead: ogre }))).toBe(NO_ACTION)
     expect(contextualLabel(ctx({ ahead: { kind: 'wall', label: 'wall' } }))).toBe(NO_ACTION)
     expect(contextualLabel(ctx({ ahead: stairsDown }))).toBe(NO_ACTION)
-    expect(contextualLabel(ctx({ ahead: { kind: 'door-closed', label: 'door' } }))).toBe('Open door')
+    expect(contextualLabel(ctx({ doors: [{ dir: 0, action: 'open' }] }))).toBe('Open door')
   })
   it('items are picked up by A underfoot only; ahead A does nothing', () => {
     // crawl picks up from the cell you stand on: the player steps onto the pile and the prompt appears underfoot

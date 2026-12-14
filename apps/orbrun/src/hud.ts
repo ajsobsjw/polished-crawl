@@ -37,7 +37,8 @@ import { paneRows } from './grid/messages'
 import { getLang, isZh, LANG_CHANGED_EVENT, t, tItem, tLabel } from './i18n'
 import { controlText } from './i18n/controls'
 import { formattedLabel } from './i18n/game-display'
-import { monsterGroupLabel, monsterInspectLabel } from './i18n/monster-detail'
+import { monsterGroupLabel, monsterInspectLabel, monsterPickerLabel } from './i18n/monster-detail'
+import { MonsterPicker } from './monster-picker'
 import { shellText } from './i18n/shell'
 import { rowLength } from './grid/rows'
 import { panelCellAt, panelCellIndex, panelGrid, panelScale, panelSpan, PANEL_CELL, PANEL_FRAME, type PanelBox, type PanelGrid } from './grid/panel'
@@ -94,8 +95,6 @@ type TouchPress = {
 const MONSTER_LIST_MAX_ROWS = 5
 const MONSTER_LIST_CELL = 32
 const MINIMAP_LIST_GAP = 12
-/** monster_list.js: at most this many sprites in one grouped row. */
-const MONSTER_LIST_MAX_SPRITES = 6
 /**
  * action_panel.js reserves two cells before the first item: the X that folds
  * the panel away (a right click on it opens the panel's settings; Polished Crawl
@@ -177,13 +176,12 @@ const MENU_RIGHT: readonly Button[] = ['START', 'Y', 'X']
 const MENU_BUTTONS: readonly Button[] = [...MENU_LEFT, ...MENU_RIGHT]
 
 /**
- * One row of the WebTiles monster list (`monster_list.js`): a strip of sprites
- * drawn with the cell renderer, the glyph-mode health box, the name.
+ * One row of the monster list: a cell-renderer portrait, a glyph-mode health box and the name.
  */
 interface MonsterRow {
   node: HTMLElement
   canvas: HTMLCanvasElement
-  portraitActions: HTMLElement
+  button: HTMLButtonElement
   r2d: Render2d
   health: HTMLElement
   name: HTMLElement
@@ -289,6 +287,7 @@ export class Hud {
   /** the WebTiles `#monster_list` */
   private monsters = h('div', { class: 'monsters' })
   private monsterRows: MonsterRow[] = []
+  readonly monsterPicker = new MonsterPicker()
   private monsterTargets = new WeakMap<HTMLElement, Billboard>()
   private monsterHover: { anchor: HTMLElement; target: Billboard; x: number; y: number } | null = null
   private monsterTooltip = h('div', { class: 'tooltip monster-tooltip', role: 'tooltip', hidden: true })
@@ -385,6 +384,8 @@ export class Hud {
   private statusEl = h('div', { class: 'status-line', style: { display: 'none' } })
   private hooks: HudHooks
   private lastMsgKey = ''
+  private messageRows = 0
+  private messageCols = 0
   private lastPlayerRev = -1
   /** A stats row is painted again only when its key changes. */
   private statsKeys: string[] = []
@@ -423,6 +424,7 @@ export class Hud {
     gd: Gamedata | null
   }, returnFocus?: () => HTMLElement | undefined) {
     if (this.editingLayout) return
+    this.monsterPicker.close()
     this.cancelTouchPresses()
     this.hooks.onEditLayout()
     const editor = editTouchLayout(this.root.parentElement!, this.shortcuts, (...args) =>
@@ -603,7 +605,10 @@ export class Hud {
     if (this.shortcutEditor?.dialog.open) this.shortcutEditor.refreshQuiveredArt()
   }
 
-  private onLangChange = () => this.refreshLocale()
+  private onLangChange = () => {
+    this.monsterPicker.close()
+    this.refreshLocale()
+  }
 
   private refreshLocale() {
     this.minimapButton.setAttribute('aria-label', isZh() ? '地牢小地图，打开楼层地图' : 'Dungeon minimap, open level map')
@@ -633,7 +638,7 @@ export class Hud {
     this.monsters.addEventListener('pointermove', (ev) => this.showMonsterHover(ev))
     this.statuses.append(this.statusCanvas)
     this.statusR2d.mount(this.statusCanvas)
-    gameRoot.append(this.root, this.statusEl, this.panelTooltip, this.statusTooltip, this.monsterTooltip)
+    gameRoot.append(this.root, this.statusEl, this.panelTooltip, this.statusTooltip, this.monsterTooltip, this.monsterPicker.root)
     this.minimap.mount(this.minimapCanvas)
     this.portrait.mount(this.portraitCanvas)
     this.panelTrack.append(this.panelCanvas)
@@ -703,9 +708,10 @@ export class Hud {
    */
   layout(host: GridHost, cells: GameLayout, free: CellRect, hidden: {
     stats: boolean; sidebar: boolean; messages: boolean; levelMap?: boolean; portrait?: boolean; monsters?: boolean; actionPanel?: boolean; desktopMenu?: boolean
-  }, characterPanelScale = 1, mobile: MobileDungeon | null = null, panelPreview?: TouchPanelPreview) {
+  }, characterPanelScale = 1, mobile: MobileDungeon | null = null, panelPreview?: TouchPanelPreview, textScale = 1) {
     this.dismissStatusTooltip()
     this.cancelMonsterHover()
+    this.monsterPicker.close()
     this.host = host
     this.mobile = mobile
     this.panelPreview = panelPreview
@@ -733,10 +739,15 @@ export class Hud {
     this.stats.style.setProperty('--ch', this.statsRowPx + 'px')
     this.stats.style.fontSize = mobile ? mobile.statsFont + 'px' : ''
     this.messages.style.setProperty('--message-gutter', mobile?.portrait ? mobile.messageGutter + 'px' : '')
-    this.messages.style.fontSize = mobile ? mobile.messageFont + 'px' : ''
-    this.messages.style.setProperty('--ch', mobile ? mobile.messageRow + 'px' : '')
+    const baseLogSize = !mobile && isZh() ? host.messageMetrics(1).fs : 0
+    const logScale = baseLogSize > 0 ? Math.max(1, 14 / baseLogSize) * textScale : textScale
+    const messageMetrics = !mobile && logScale !== 1 ? host.messageMetrics(logScale) : null
+    this.messages.style.fontSize = mobile ? mobile.messageFont + 'px' : messageMetrics ? messageMetrics.fs + 'px' : ''
+    this.messages.style.setProperty('--ch', mobile ? mobile.messageRow + 'px' : messageMetrics ? messageMetrics.ch + 'px' : '')
+    this.messageRows = mobile?.lines ?? (messageMetrics ? Math.floor(cells.messages.h * host.grid.ch / messageMetrics.ch) : cells.messages.h)
+    this.messageCols = mobile?.messageCols ?? (messageMetrics ? Math.floor(cells.messages.w * host.grid.cw / messageMetrics.cw) : cells.messages.w)
     const touchPortrait = mobile?.portrait ?? false
-    this.monsters.style.fontSize = mobile ? (touchPortrait ? Math.max(10, mobile.text.fs * 0.9) : mobile.text.fs) + 'px' : ''
+    this.monsters.style.fontSize = mobile ? (isZh() ? mobile.statsFont / characterPanelScale : touchPortrait ? Math.max(10, mobile.text.fs * 0.9) : mobile.text.fs) + 'px' : ''
     this.stats.style.setProperty('--character-panel-scale', String(characterPanelScale))
     // the pane grows with its rows (the status lights wrap); the cells give it its width and where it starts
     this.root.classList.toggle('stacked-desktop', !!cells.stackedDesktop)
@@ -945,6 +956,7 @@ export class Hud {
     clearTimeout(this.statusTimer)
     clearTimeout(this.panelTooltipTimer)
     this.cancelMonsterHover()
+    this.monsterPicker.close()
   }
 
   /** Read back through the log in the pane's own rows: the Info layer's stick, a spectator's d-pad. */
@@ -1440,19 +1452,14 @@ export class Hud {
 
   private showMonsterHover(ev: PointerEvent) {
     const element = ev.target
-    if (ev.pointerType === 'touch' || ev.buttons || !(element instanceof HTMLElement)) return
-    const row = element.closest<HTMLElement>('.group')
-    const first = row && this.monsterTargets.get(row)
-    if (!row || !first) return
-    const hoverInRow = this.monsterHover && row.contains(this.monsterHover.anchor) ? this.monsterHover : null
-    // Keep the selected monster while crossing the gap. Entering a row
-    // through its padding selects the same monster as its name does.
-    const anchor = element !== row && this.monsterTargets.has(element) ? element : hoverInRow?.anchor ?? row
-    const target = this.monsterTargets.get(anchor) ?? first
-    if (hoverInRow && sameMonster(hoverInRow.target, target)) {
-      hoverInRow.anchor = anchor
-      hoverInRow.x = ev.clientX
-      hoverInRow.y = ev.clientY
+    if (this.monsterPicker.open || ev.pointerType === 'touch' || ev.buttons || !(element instanceof HTMLElement)) return
+    const anchor = element.closest<HTMLElement>('.group')
+    const target = anchor && this.monsterTargets.get(anchor)
+    if (!anchor || !target) return
+    const current = this.monsterHover
+    if (current?.anchor === anchor && sameMonster(current.target, target)) {
+      current.x = ev.clientX
+      current.y = ev.clientY
       this.placeMonsterTooltip(ev.clientX, ev.clientY)
       return
     }
@@ -1523,12 +1530,11 @@ export class Hud {
    * The WebTiles monster list, as monster_list.js `update` draws it: the
    * visible monsters sorted and grouped (`monsterGroups`), at most five rows,
    * the "something invisible" description first when the server sent one,
-   * each row a strip of up to six sprites drawn with the cell renderer (so
-   * every badge the map cell carries is on the thumbnail too), the glyph-mode
-   * health box, then the name (or "3 jackals") in its attitude and threat
-   * colours; an ellipsis on the last row when rows were cut.
+   * one representative portrait per row and a picker for repeated monsters,
+   * with an ellipsis on the final row when there are more groups.
    */
   private renderMonsters(scene: Scene, state: GameState, gd: Gamedata | null, canInspect: boolean) {
+    if (this.monsters.hidden || !canInspect) this.monsterPicker.close()
     if (this.monsters.hidden) return
     if (!canInspect) this.cancelMonsterHover()
     const compact = this.mobile?.portrait ?? false
@@ -1561,6 +1567,8 @@ export class Hud {
     ])
     if (key === this.monstersKey) return
     this.monstersKey = key
+    this.monsterPicker.close()
+    const mapRevision = state.rev.map
     let rows = Math.min(groups.length, MONSTER_LIST_MAX_ROWS)
     if (invis) rows++
     let i = 0
@@ -1570,26 +1578,28 @@ export class Hud {
       if (!row) {
         // monster_list.js: <span class='group'><canvas class='picture'><span class='health'><span class='name'>
         const canvas = h('canvas', { class: 'picture' })
-        const controls = h('div', { class: 'portrait-actions', hidden: true })
+        const button = h('button', { class: 'monster-inspect', type: 'button', hidden: true })
         const health = h('span', { class: 'health' })
         const name = h('span', { class: 'name' })
-        const node = h('div', { class: 'group' }, h('div', { class: 'monster-portraits' }, canvas, controls), health, name)
+        const node = h('div', { class: 'group' }, canvas, health, name, button)
         node.addEventListener('pointerleave', () => {
           if (this.monsterHover && node.contains(this.monsterHover.anchor)) this.cancelMonsterHover()
         })
         const r2d = new Render2d({ mode: 'tiles', cellSize: w })
         r2d.mount(canvas)
-        row = { node, canvas, portraitActions: controls, r2d, health, name, ellipsis: null }
+        row = { node, canvas, button, r2d, health, name, ellipsis: null }
         this.monsterRows.push(row)
         this.monsters.append(node)
       }
       row.name.className = 'name'
       this.monsterTargets.delete(row.node)
-      this.monsterTargets.delete(row.name)
+      row.button.hidden = true
+      row.button.onclick = null
+      row.button.removeAttribute('aria-expanded')
       row.health.style.display = 'none'
       if (invis && i === 0) {
         // monster_list.js: the unseen-invisible tile and the description in magenta
-        this.sizeRow(row, w, 1)
+        this.sizeRow(row, w)
         row.r2d.clear()
         if (gd) {
           row.r2d.setTiles(gd)
@@ -1598,44 +1608,35 @@ export class Hud {
         }
         row.name.innerHTML = formattedStringToHtml('<magenta>' + formattedLabel(invis, t) + '</magenta>')
         row.name.classList.add('invisible-desc')
-        row.portraitActions.hidden = true
         row.ellipsis?.remove()
         row.ellipsis = null
         continue
       }
-      const shown = Math.min(group.length, MONSTER_LIST_MAX_SPRITES)
-      this.sizeRow(row, w, shown)
+      const first = group[0]
+      const mon = first.ref as Monster
+      const label = monsterGroupLabel(mon.name, mon.plural, group.length)
+      this.sizeRow(row, w)
       row.r2d.setOptions({ cellSize: w, mode, filterScaling: o.tile_filter_scaling === true, glyphFont: rcFont(o.glyph_mode_font), minibarStyle, minibarPosition })
       if (gd) row.r2d.setTiles(gd)
       row.r2d.setScene(scene)
       row.r2d.clear()
-      row.portraitActions.hidden = !canInspect
-      for (let j = 0; j < shown; j++) {
-        const { x, y, ref } = group[j]
-        row.r2d.renderCell(x, y, j * w, 0, w)
-        if (!canInspect) continue
-        const monster = ref as Monster
-        let button = row.portraitActions.children[j] as HTMLButtonElement | undefined
-        if (!button) {
-          button = h('button', { class: 'monster-inspect', type: 'button' })
-          row.portraitActions.append(button)
-        }
-        const label = monsterInspectLabel(monster.name, j, group.length)
-        button.setAttribute('aria-label', label)
-        this.monsterTargets.set(button, group[j])
-        button.onclick = () => {
-          this.cancelMonsterHover()
-          this.hooks.onInspectMonster(x, y, monster)
-        }
-      }
-      while (row.portraitActions.children.length > shown) row.portraitActions.lastElementChild!.remove()
-      const first = group[0]
-      const mon = first.ref as Monster
+      row.r2d.renderCell(first.x, first.y, 0, 0, w)
       if (canInspect) {
+        const button = row.button
+        const multiple = group.length > 1
+        const inspect = (item: Billboard) => this.hooks.onInspectMonster(item.x, item.y, item.ref as Monster)
+        button.hidden = false
+        button.setAttribute('aria-label', multiple ? monsterPickerLabel(label) : monsterInspectLabel(mon.name, 0, 1))
+        if (multiple) button.setAttribute('aria-expanded', 'false')
         this.monsterTargets.set(row.node, first)
-        this.monsterTargets.set(row.name, first)
+        button.onclick = () => {
+          if (state.rev.map !== mapRevision) return
+          this.cancelMonsterHover()
+          if (multiple) this.monsterPicker.toggle(button, label, group, tile => gd?.icons.name(tile), inspect, this.host?.insets)
+          else inspect(first)
+        }
       }
-      row.name.textContent = monsterGroupLabel(mon.name, mon.plural, group.length)
+      row.name.textContent = label
       if (group.length === 1 && mode === 'glyphs') {
         // monster_list.js: in glyph mode a coloured box beside the glyph shows the wounds
         row.health.className = (first.damage || 'uninjured') + ' health'
@@ -1661,14 +1662,10 @@ export class Hud {
     if (hover && (!hover.anchor.isConnected || !sameMonster(hover.target, this.monsterTargets.get(hover.anchor)))) this.cancelMonsterHover()
   }
 
-  private sizeRow(row: MonsterRow, w: number, sprites: number) {
+  private sizeRow(row: MonsterRow, w: number) {
     const dpr = window.devicePixelRatio || 1
-    const width = w * Math.max(1, sprites)
-    if (row.canvas.width !== Math.floor(width * dpr) || row.canvas.height !== Math.floor(w * dpr)) {
-      row.r2d.resize(width, w, dpr)
-      row.canvas.style.width = width + 'px'
-      row.canvas.style.height = w + 'px'
-    }
+    if (row.canvas.width !== Math.floor(w * dpr) || row.canvas.height !== Math.floor(w * dpr)) row.r2d.resize(w, w, dpr)
+    row.canvas.style.width = row.canvas.style.height = w + 'px'
   }
 
   private renderMinimap(scene: Scene, state: GameState) {
@@ -1743,11 +1740,10 @@ export class Hud {
    * cannot dismiss it, so its pane takes no click.
    */
   private renderMessages(state: GameState, spectating: boolean, typed?: string) {
-    if (!this.cells) return
-    const area = this.cells.messages
     const mobile = this.mobile
-    const rows = mobile ? mobile.lines - Number(state.messages.more) : area.h - 1
-    const pane = paneRows(state.messages, rows, mobile?.messageCols ?? area.w, this.logOffset, typed)
+    const reserveMore = state.messages.more || (!mobile && this.messageRows > 1)
+    const rows = Math.max(0, this.messageRows - Number(reserveMore))
+    const pane = paneRows(state.messages, rows, this.messageCols, this.logOffset, typed)
     this.logOffset = pane.offset
     const lines = mobile && !mobile.portrait ? pane.lines.filter(row => row.length) : pane.lines
     replace(this.messages, ...lines.map(r => paintRow(r)), paintRow(pane.more, 'line more'))
@@ -1948,6 +1944,10 @@ export class Hud {
     const wasSplit = this.touchbar.classList.contains('split')
     const changedRunDirections = this.touchRunDirections !== deck
     this.touchRunDirections = deck
+    const battlemage = deck && this.shortcuts.arrangement === 'pair' &&
+      slots.slice(0, 6).join(',') === 'gear,CMD_WAIT,CMD_LOOK_AROUND,interact,CMD_EXPLORE,CMD_AUTOFIGHT'
+    this.touchbar.classList.toggle('battle-mage', battlemage)
+    this.spellbar.classList.toggle('battle-mage', battlemage)
     this.touchbar.classList.toggle('command-deck', deck || !!fireHome)
     this.touchbar.classList.toggle('split', !!split)
     this.touchbar.classList.toggle('context-controls', !split)
@@ -1989,6 +1989,8 @@ export class Hud {
         column = col <= 3 ? col + actionColumns + 1 : col - 4
       }
       el.style.gridArea = `${row} / ${column} / span ${rows} / span ${cols}`
+      // A map or targeting button may reuse the previous shortcut's node.
+      if (!deck && el.hasAttribute('data-command')) delete el.dataset.command
       el.classList.toggle('movement', hasCompass && col <= 3)
       el.classList.toggle('primary-slot', rows > 1)
       last = el
@@ -2009,7 +2011,7 @@ export class Hud {
         positions.forEach(({ index, row, col, size }) => {
           const cell = SLOT_CELLS[index]
           byCell.set(cell, shortcutLabel(slots[index], cell, byCell, this.shortcuts.holds?.[index]))
-          place([cell], row, 4 + col, size, size)
+          place([cell], row, 4 + col, size, size).dataset.command = slots[index]
         })
       } else if (fire) {
         // Grow around the configured Fire shortcut so its original tile stays under the finger.
@@ -2098,7 +2100,7 @@ export class Hud {
     const press = this.touchPointers.get(btn)
     if (!press) return
     this.touchPointers.delete(btn)
-    btn.classList.remove('down', 'hold-pending')
+    btn.classList.remove('down', 'hold-pending', 'hold-complete')
     if (btn.hasPointerCapture(press.pointer)) btn.releasePointerCapture(press.pointer)
     if (!press.hold) {
       this.pressTouch(btn.dataset.b!, false, cancelled)
@@ -2126,15 +2128,30 @@ export class Hud {
     const timer = setTimeout(() => {
       if (!press.hold) return
       press.hold.fired = true
+      btn.classList.add('hold-complete')
       run()
     }, HOLD_MS)
     press.hold = { tap, run, deadline, timer, fired: false }
   }
 
   private listenForTouchRelease(btn: HTMLElement) {
+    // Keep the original direction through thumb jitter. Cancel a deliberate
+    // slide before the timer can turn a missed tap into a run.
+    const slidOff = (ev: PointerEvent) => {
+      const press = this.touchPointers.get(btn)
+      if (ev.pointerType !== 'touch' || !press || press.pointer !== ev.pointerId || !press.hold || press.hold.fired) return false
+      const r = btn.getBoundingClientRect()
+      if (!r.width || !r.height) return false
+      const tolerance = 7
+      return ev.clientX < r.left - tolerance || ev.clientX > r.right + tolerance ||
+        ev.clientY < r.top - tolerance || ev.clientY > r.bottom + tolerance
+    }
+    btn.addEventListener('pointermove', ev => {
+      if (slidOff(ev)) this.releaseTouchButton(btn, true)
+    })
     const up = (ev: PointerEvent) => {
       if (this.touchPointers.get(btn)?.pointer !== ev.pointerId) return
-      this.releaseTouchButton(btn, ev.type !== 'pointerup')
+      this.releaseTouchButton(btn, ev.type !== 'pointerup' || slidOff(ev))
     }
     btn.addEventListener('pointerup', up)
     btn.addEventListener('pointercancel', up)
@@ -2504,7 +2521,7 @@ function fillTouchButton(btn: HTMLElement, covers: readonly TouchCell[], l: Touc
   // and travel actions keep their sprite.
   const long = !pickupArt && l.featureTile === undefined && !l.shortcutIcon && arrow === undefined && l.keycap === undefined && textCols > TOUCH_CAPTION_CHARS && (text.includes(' ') || hasCjk || (!!l.choices && text.includes('|')))
   const icon = arrow !== undefined ? touchArrow(arrow) : l.keycap !== undefined ? keycap() : long ? null : touchPicture(gd, l, l.item)
-  const pressed = ['down', 'hold-pending'].filter(name => btn.classList.contains(name)).join(' ')
+  const pressed = ['down', 'hold-pending', 'hold-complete'].filter(name => btn.classList.contains(name)).join(' ')
   btn.className = 'tb ' + covers.map((c) => 'at-' + c).join(' ') + (l.hold ? ' has-hold' : '') + (icon ? ' has-icon' : '') + (long ? ' long' : '') + (l.keycap !== undefined ? ' has-keycap' : '') + (isSwitchButton(l.button) ? ' switch' : '') + (l.lit ? ' lit' : '') + (l.fresh ? ' fresh' : '') + (l.refused ? ' refused' : '') + ' ' + pressed
   btn.classList.toggle('has-choices', !!l.selectedChoice)
   btn.setAttribute('aria-label', formattedStringToText(caption))

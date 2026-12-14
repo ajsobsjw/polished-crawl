@@ -56,8 +56,7 @@ function renderedItemProse(name: string, paragraph: string): string | null {
   // while the title is usually `scroll labelled <random words>` or
   // `parchment of <spell>`.  Match the rendered prose as well so the random
   // label remains untouched but the explanation is localized.
-  if (/^(?:scroll(?: labelled .+)?|parchment(?: of .+)?)$/i.test(name) &&
-    /^A disposable arcane formula inscribed on parchment by a professional scribe or sorcerer\. Anyone can evoke the power of the arcane formula by reading it out loud, but the nature of that power is not a priori apparent\.$/.test(paragraph)) {
+  if (/^A disposable arcane formula inscribed on parchment by a professional scribe or sorcerer\. Anyone can evoke the power of the arcane formula by reading it out loud, but the nature of that power is not a priori apparent\.$/.test(paragraph)) {
     return '一张由专业抄写员或巫师在羊皮纸上书写的一次性奥术咒文。任何人都可以大声读出它，以唤起其中的奥术力量，但这股力量的性质并不会预先显现。'
   }
   const smallThrower = 'Unfortunately, it is too long and awkward for you to use.'
@@ -165,13 +164,19 @@ export function abilityName(text: string): string | null {
 }
 
 export function describeAbility(title: string, body: string): string | null {
+  if (getLang() !== 'zh') return null
+  const rawName = title.trim().replace(/ ability$/i, '')
+  const name = rawName.startsWith('Eisegesis: ') ? 'Chaos Eisegesis' : rawName
+  if (name === 'Chaos Eisegesis') {
+    return body.replace(/Harnesses raw chaos \(and tempts fate\) to cast the following spell without risk\s+of failure:/,
+      '借用原始混沌之力施放下列法术，施法不会失败，但会积累魔法污染：')
+  }
   if (!dict) return null
-  const name = title.trim().replace(/ ability$/i, '')
   const key = `${name} ability`
   const lookup = findProse(key, ['ability'])
   const supplement = Object.hasOwn(abilityProse, name) ? abilityProse[name] : null
   const cost = /(?:^|\n)[ \t]*(?:<[^>]+>)*This ability costs:/.test(body)
-  if (!lookup && !supplement && !abilityName(key) && !cost && !/^Recast /.test(name) && name !== 'Chaos Eisegesis') return null
+  if (!lookup && !supplement && !abilityName(key) && !cost && !/^Recast /.test(name)) return null
   const start = /(?:\n[ \t]*)*(?=(?:<[^>]+>)*(?:This ability costs:|SPELLSET_PLACEHOLDER))/.exec(body)?.index ?? body.length
   const intro = body.slice(0, start)
   const tail = body.slice(start)
@@ -245,7 +250,13 @@ export function translateGodSection(name: string, section: 'description' | 'powe
   const god = godKey(name)
   const key = god + (section === 'description' ? '' : ` ${section}`)
   const prose = findProse(key, ['gods'])
-  if (section === 'description') return prose ?? text
+  if (section === 'description') {
+    if (god === 'Xom') {
+      const variant = godSectionVariants[key]?.find(([start]) => plainOf(text).startsWith(start))
+      if (variant) return variant[1]
+    }
+    return prose ?? text
+  }
   // The detailed panes can include live rules alongside database prose.
   // Match the database paragraph(s) in place, keeping any additional text.
   const paragraphs = text.split(/(\n[ \t]*\n)/)
@@ -263,6 +274,8 @@ export function translateGodSection(name: string, section: 'description' | 'powe
 // Pinned engine paragraphs whose wording differs from the bundled prose pairs.
 // An empty override reuses the catalogue translation for punctuation-only changes.
 const godSectionVariants: Record<string, [string, string][]> = {
+  'Xom': [['Xom is a wild and unpredictable god of chaos, who seeks not worshippers but playthings with which to toy. Many choose to follow Xom in the hope of receiving fabulous rewards and mighty powers, but Xom is nothing if not capricious -', '佐姆是狂放不羁、难以捉摸的混沌之神。祂找的不是信徒，而是能拿来取乐的玩物。许多人追随祂，指望得到丰厚的赏赐与强大的力量。可佐姆最是反复无常：才把信徒救出险境，转眼就可能把他们推回去。']],
+  'Xom wrath': [["Unfaithful ex-followers will find themselves suffering through Xom's bad moods", '背弃佐姆的人只要还没被祂忘掉，就得忍受祂的坏脾气。可佐姆依旧反复无常：背信者也会得赏，正如忠心的信徒也会挨罚。']],
   'Vehumet powers': [['Worshippers of Vehumet will quickly be able', '']],
   'Ashenzari wrath': [['Those who abandon Ashenzari will immediately', '']],
   'Beogh wrath': [['Blasphemers against the word of Beogh', '']],
@@ -275,7 +288,7 @@ const godSectionVariants: Record<string, [string, string][]> = {
   'Gozag wrath': [['The first of Gozag\'s punishments is commercial:', '哥萨戈先从生意上惩罚背叛者：所有通过神力开设的商店永久关门，并扣除前信徒一半的金币作为解约费。神怒未消时，背叛者有时会被金币的光芒迷惑，遭遇的敌人也可能获赠祝福来对付他们。']],
   'Xom powers': [
     ['To worship Xom is to live riskily.', '信仰佐姆意味着与危险为伴。心情好时，佐姆会赐下礼物；有时也会为了找乐子把信徒置于险境。能让佐姆觉得有趣当然更好，否则祂总能找到新的玩物。'],
-    ["Mortals who attract Xom's interest", '以虔诚引起佐姆兴趣的凡人会获得强大的混沌祝福，以独特方式提升战斗能力，好让佐姆看得尽兴。但引起祂的注意也意味着危险：受宠的信徒可能获赠好处，也可能被突然置于致命险境。活下来当然好，活不下来，佐姆总能找到新的玩物。'],
+    ["Mortals who attract Xom's interest", '引起佐姆兴趣的信徒会获得强大的混沌祝福，以独特方式提升战斗能力，好让佐姆看得尽兴。但受宠也有代价：祂既可能送来好处，也可能为找乐子把原本安全的地方变成险境。活下来当然好，活不下来，祂总能找到新的玩物。\n\n新版机制：神名前的星标反映当前局势的紧张程度，星标越多，佐姆越可能出手，但不保证是好事。佐姆不再因无聊而发作；多数有长远影响的干预会随探索触发。混沌祝福会随经验积累定期轮换。\n\n横扫：近战可同时打到多个目标，并附带额外武器特效。混沌释经：可施放随机赐予的法术，不会施法失败，但会积累魔法污染。守卫：忠心的守卫倒下后可以复活。踏法：冲锋时会留下活体法术。\n\n傀儡剧团：击杀的敌人可化作助战傀儡。战斗多面体：近战为它充能，充满后施法可释放能量。百变血肉：受重伤时迸出一团会变形的血肉。伪装：化作不起眼的物件，趁敌人没察觉时偷袭。'],
   ],
 }
 

@@ -11,7 +11,7 @@
 //   the +2 ring of protection -> +2防护之戒
 
 import type { Matcher } from './translate'
-import { featureName } from './names-zh'
+import { featureName, ITEM_NAMES } from './names-zh'
 import { bookName } from './book-names'
 import { egoHeading, WEAPON_EGO_LABELS } from './egos'
 
@@ -28,6 +28,18 @@ const SCROLL_NAMES: Record<string, string> = {
   'brand weapon': '武器附魔', 'enchant weapon': '强化武器', 'enchant armour': '强化护甲',
   acquirement: '获得', butterflies: '蝴蝶', silence: '沉默', 'holy word': '神圣之语',
   vulnerability: '脆弱', 'freezing cloud': '冰冻云', 'cancelling current teleport': '传送',
+}
+
+const FALLBACK_ITEM_NAMES: Record<string, string> = {
+  orb: '宝珠', orbs: '宝珠',
+  bauble: '饰物', baubles: '饰物',
+  gizmo: '装置', gizmos: '装置',
+  talisman: '护符', talismans: '护符',
+  gem: '宝石', gems: '宝石', rune: '符文', runes: '符文',
+  staff: '法杖', staves: '法杖', wand: '魔杖', wands: '魔杖',
+  weapon: '武器', weapons: '武器', armour: '护甲', armor: '护甲',
+  scroll: '卷轴', scrolls: '卷轴', potion: '药水', potions: '药水',
+  ring: '戒指', rings: '戒指', amulet: '护身符', amulets: '护身符',
 }
 
 const ADJECTIVES: Record<string, string> = {
@@ -221,6 +233,7 @@ const PROP_LABELS: Record<string, string> = {
   Alch: '炼金', Summ: '召唤', Necro: '死灵', Hex: '诅咒',
   Ice: '冰系', Fire: '火系', Air: '气系', Earth: '土系', Poison: '毒系',
   'one-handed': '单手', 'two-handed': '双手',
+  slick: '光滑', slippery: '滑溜',
   draining: '汲取', 'holy wrath': '神圣之怒', flaming: '烈焰',
   freezing: '冰冻', electrocution: '电击', venom: '淬毒',
   distortion: '扭曲', chaos: '混沌', vamp: '吸血', vampirism: '吸血',
@@ -319,7 +332,7 @@ function phrase(m: Matcher, words: string[]): string | null {
     const w = words[i]
     const lower = w.toLowerCase()
     const adj = ADJECTIVES[lower]
-    const direct = m.exact.get(w)
+    const direct = m.exact.get(w) ?? ITEM_NAMES[lower] ?? FALLBACK_ITEM_NAMES[lower]
     // Case-folding is only safe for words the engine already prints in lower
     // case ("kobolds"). Otherwise a capitalized UI word ("Collapsed") would
     // match an unrelated engine entry ("collapsed" = fell over).
@@ -503,7 +516,7 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     ?? m.exact.get(cap)
     ?? m.exact.get(title)
     // Single-word proper nouns often exist only in lower case ("fireball").
-    ?? (bare.includes(' ') ? undefined : m.exact.get(bare.toLowerCase())))
+    ?? (bare.includes(' ') && !/^(?:orb|wand|ring|amulet) of /i.test(bare) ? undefined : m.exact.get(bare.toLowerCase())))
   if (direct) return prefix + hotkey + direct
   const book = bookName(bare, name => m.exact.get(name))
   if (book) return prefix + hotkey + book
@@ -565,7 +578,7 @@ export function translateItem(m: Matcher, raw: string, opts?: { loose?: boolean 
     : undefined
   if (subtype) parts.paren = ''
   const canonical = !quoted && !scroll && / of /i.test(base)
-    ? m.exact.get(base) ?? (/^(?:ring|amulet|wand) of /i.test(base) ? m.exact.get(base.toLowerCase()) : undefined)
+    ? m.exact.get(base) ?? (/^(?:ring|amulet|wand|orb) of /i.test(base) ? m.exact.get(base.toLowerCase()) : undefined)
     : typedName ? m.exact.get(`${typedName[1]} of ${typedName[2]}`.toLowerCase()) : subtype
   const ofIdx = canonical ? -1 : base.toLowerCase().indexOf(' of ')
   if (ofIdx > 0) {

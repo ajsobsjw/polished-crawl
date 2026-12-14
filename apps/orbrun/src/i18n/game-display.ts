@@ -1,3 +1,5 @@
+import { shapeName, shapeParagraph } from './chaos-shape'
+import { localizeDetailPassages } from './detail-passages'
 import { stripDcss } from '../game/dcss-colors'
 import { actionName, isZh, t, tItem, tTitle, translatePlaceValue } from './index'
 import { translateBody } from './body'
@@ -37,7 +39,7 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   if (isMutationMenu(title)) return translateMutationRow(text)
   if (tag === 'actions') return quiverRow(text)
   const kind = tag ?? ''
-  if (!/^(inventory|pickup|pick_up|use_item|drop|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil|travel)$/.test(kind)) return text
+  if (!/^(inventory|pickup|pick_up|use_item|drop|acquirement|shop|shopping_list|spell|spells|mem|memorise|ability|abilities|abil|travel)$/.test(kind)) return text
   const plain = stripDcss(text)
   const jump = /^\s*(.+?)(\s+)(\(go to first with\b\s*(.*?)\)?)[ \t]*$/.exec(plain)
   const section = jump && inventorySections.get(jump[1])
@@ -106,6 +108,12 @@ export function menuLabel(text: string, title: string, tag: string | undefined):
   // metadata stay in place when we cannot safely map an entire styled row.
   const row = /^\s*(?:\S\s+[-+#$]\s+)?(\S.*?)\s*$/.exec(plain)
   if (!row) return text
+  if (kind === 'acquirement') {
+    return formattedLabel(text, name => {
+      const shown = visibleItemName(name)
+      return shown !== name && /^(?:an? |the )?\+0 /.test(name) && !shown.includes('+0') ? `+0 ${shown}` : shown
+    }, row[1])
+  }
   const convert = /^(spell|spells|mem|memorise|ability|abilities|abil)$/.test(kind) ? t : visibleItemName
   if (convert === visibleItemName) {
     // The item name, charges and quiver flag can have independent colours.
@@ -265,12 +273,25 @@ export function visibleItemName(text: string): string {
   return isZh() ? itemNames.get(text) ?? tItem(text) : text
 }
 
+// WebTiles can omit the final newline and append live modifiers after a full stop.
+export function powerRows(list: string) {
+  const rows: { inactive: boolean; label: string; cost: string }[] = []
+  for (const source of list.split(/\r?\n/)) {
+    const line = stripDcss(source).trim()
+    if (!line || /^[A-Za-z]$/.test(line) || /^Granted powers\s*:/i.test(line) || /^[-_]+$/.test(line)) continue
+    const parts = /^(.*?[.!?])\s+(\([^()]+\))$/.exec(line)
+    const cost = parts && !/^\([+-]\d/.test(parts[2]) ? parts[2] : ''
+    rows.push({ inactive: /^\s*<darkgrey>/.test(source), label: cost && parts ? parts[1] : line, cost })
+  }
+  return rows
+}
+
 export function godCost(raw: string): string {
   if (!isZh()) return raw
   const m = /^\((.*)\)$/.exec(raw)
   if (!m) return raw
-  const costs = m[1].split(', ').map(part => {
-    const match = /^(\d+ )?([A-Za-z]+)(-*)$/.exec(part)
+  const costs = m[1].split(/\s*,\s*/).map(part => {
+    const match = /^(\d+(?:[–-]\d+)?%?\s*)?([A-Za-z]+)([-+]*)$/.exec(part.trim())
     const resource = match && Object.keys(godResources).find(key => key.toLowerCase() === match[2].toLowerCase())
     return match && resource ? `${match[1] ?? ''}${godResources[resource]}${match[3]}` : null
   })
@@ -278,6 +299,9 @@ export function godCost(raw: string): string {
 }
 
 const godPowers = new Map([
+  ['You have no special abilities.', '你目前没有特殊能力。'], ['None.', '无。'], ['None', '无'],
+  ['You are not religious.', '你尚未信奉任何神明。'], ['You are not in good standing with your god.', '你已失去神明的眷顾。'],
+  ['You can pray at an altar to join a religion.', '你可以在祭坛前祈祷，选择信奉一位神明。'],
   ['Your life essence is reduced. (-10% HP)', '你的生命精华减少。（生命值 -10%）'],
   ['You can recall your ancestor.', '你可以召回你的先祖。'],
   ['You can stack five cards from your decks.', '你可以从牌组中排列五张牌。'],
@@ -434,9 +458,48 @@ export function godProse(name: string, section: 'description' | 'powers' | 'wrat
   }).join('')
 }
 
+// Some WebTiles details arrive without a usable catalogue title. Match
+// only complete lines and preserve the surrounding markup and live values.
+const detailFallbacks = new Map([
+  ["A sphere of crystal, carried in place of a shield. Magic scintillates within its interior.","一颗用来代替盾牌的水晶球，内部闪烁着魔法的光芒。"],
+  ["A sword with a long, slashing blade.","一把剑身修长、适于劈砍的剑。"],
+  ["A suit made from layers of tanned animal hide. It provides basic protection with almost no hindrance to spellcasting or stealthy movement.","由多层鞣制兽皮缝成的护甲。它能提供基本的防护，几乎不妨碍施法或潜行。"],
+  ["An enchanted blade which loves nothing more than to sing to its owner, whether they want it to or not.","这把魔剑最喜欢做的事就是唱歌给主人听，不管主人愿不愿意。"],
+  ["A full suit of solid metal plate: cuirass, pauldrons, vambraces, waist plate and greaves. It provides excellent protection.","一整套坚固的金属板甲，包括胸甲、肩甲、臂甲、腰甲和胫甲，防护性能极佳。"],
+  ["A short, impatient and unfriendly humanoid. Goblins first appeared only a few years ago, but are now remarkably numerous. Sadly, no number of raucous goblin parties will put them in a welcoming mood toward adventurers.","一种矮小、急躁且不友善的类人生物。地精几年前才首次出现，如今却已多得惊人。遗憾的是，无论参加多少场喧闹的聚会，地精都不会对冒险者热情起来。"],
+  ["An experienced, armoured and well-armed orc soldier, able to command a small mob of its fellows.","一名经验丰富、披坚执锐的兽人士兵，能指挥一小群同伴。"],
+  ["A large, ugly, and fat creature, distantly related to goblins. It is tremendously strong, and likes fighting alongside its orc friends.","一种体形庞大、肥胖丑陋的生物，是地精的远亲。它力大无穷，喜欢和兽人朋友并肩作战。"],
+  ["An orc who has gained proficiency in the occult arts, using them for martial purposes.","一名精通秘术、懂得将其用于战斗的兽人。"],
+  ["Fires a small bolt of magical energy which never misses.","发射一枚由魔法能量凝成的小型飞弹，必定命中。"],
+])
+
+function detailLines(body: string): string {
+  return localizeDetailPassages(body).split('\n').map(line => {
+    const plain = stripDcss(line).trim()
+    const known = detailFallbacks.get(plain)
+    if (known && line.includes(plain)) return line.replace(plain, known)
+    return line.replace(/Mesmerism radius: (\d+) \(max (\d+)\)/g, '迷惑半径：$1（最大 $2）')
+      .replace(/Bite speed: (\d+(?:\.\d+)?) aut/g, '撕咬耗时：$1 aut')
+      .replace(/Trigger chance:\s*(\d+(?:\.\d+)?%)/g, '触发概率：$1')
+      .replace('Sonic Wave: ', '音波：')
+      .replace(/Category: \[(<[^>]+>)?Anatomy(<[^>]+>)?\]/g, '类别：[$1身体构造$2]')
+      .replace(/Your ([^<>]+?) slightly slows your attacks with this weapon\./, (_, item) => '你装备的' + visibleItemName(item) + '会略微降低使用这件武器时的攻击速度。')
+  }).join('\n')
+}
+
 export function describeDisplay(type: string, title: string, body: string) {
   if (!isZh()) return { title, body }
   const plain = stripDcss(title)
+  // The engine uses one shared lore entry but changes the title with charge.
+  const form = shapeName(plain.trim())
+  if (form || body.includes('A scintillating and ever-changing prism')) {
+    body = body.split(/(\n[ \t]*\n)/).map(part => {
+      const match = /^((?:<[^>]+>)*)([^<>]+?)((?:<[^>]+>)*)$/.exec(part)
+      const zh = match && shapeParagraph(match[2])
+      return match && zh ? match[1] + zh + match[3] : part
+    }).join('')
+    if (form && type !== 'describe-monster') return { title: formattedLabel(title, () => form), body: translateBody(body, false) }
+  }
   if (type === 'describe-generic') {
     const mutation = localizeMutationDetail(plain, body)
     if (mutation) return { ...mutation, title: formattedLabel(title, () => mutation.title, plain) }
@@ -449,9 +512,9 @@ export function describeDisplay(type: string, title: string, body: string) {
     }
   }
   if (type === 'describe-monster') {
-    const prose = zhDescribe(plain, body, type) ?? body
+    const prose = detailLines(zhDescribe(plain, body, type) ?? body)
     return { title: formattedLabel(title, monsterTitle), body: prose.split('SPELLSET_PLACEHOLDER')
-      .map(part => translateBody(monsterAttackTable(part), false, monsterDetailLine)).join('SPELLSET_PLACEHOLDER') }
+      .map(part => translateBody(monsterAttackTable(part), false, monsterDetailLine).replace(/((?:意志|护甲|闪避|意志力|闪躲)[：:]\s*(?:<[^>]+>\s*)*)none\b/g, '$1无')).join('SPELLSET_PLACEHOLDER') }
   }
   if (type === 'describe-god') return { title: formattedLabel(title, value => godDisplayName(value, t), plain), body }
   // Describe titles include the printed selection key (`o - ...`), unlike
@@ -466,5 +529,5 @@ export function describeDisplay(type: string, title: string, body: string) {
     ? title.replace(itemText, zh)
     : formattedLabel(title, () => zh, plain)
   return { title: displayTitle,
-    body: translateBody(zhDescribe(plain, body, type) ?? body, type === 'describe-spell') }
+    body: detailLines(translateBody(zhDescribe(plain, body, type) ?? body, type === 'describe-spell')) }
 }

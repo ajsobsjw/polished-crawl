@@ -8,7 +8,7 @@ const switches = new Map([
   ['Help', '帮助'], ['set a skill target', '设定技能目标'], ['set skill target', '设定技能目标'], ['clear selected target', '清除选中目标'], ['clear all targets', '清除所有目标'],
   ['Skill descriptions', '技能说明'], ['skill descriptions', '技能说明'], ['Return to skill selection', '返回技能选择'],
   ['auto', '自动'], ['manual', '手动'], ['mode', '模式'], ['useful', '实用'], ['all', '全'], ['skills', '技能'],
-  ['training', '训练'], ['cost', '消耗'], ['targets', '目标'], ['progress', '进度'], ['points', '点数'], ['new level', '新等级'], ['base', '基础'], ['modified', '修正'],
+  ['training', '训练'], ['cost', '消耗'], ['targets', '目标'], ['progress', '进度'], ['points', '点数'], ['new level', '新等级'], ['base', '基础'], ['enhanced', '增强'], ['level', '等级'], ['modified', '修正'],
 ])
 const help = new Map([
   ['You have gained great experience. Select the skills to train.', '你获得了大量经验。请选择要训练的技能。'],
@@ -68,6 +68,7 @@ const fit = (zh: string, width: number): string | null => {
 /** Work on display HTML only; live hotkeys remain based on the untouched CRT. */
 export function skillLine(html: string, keys: CrtHotkey[]): string {
   if (!isZh() || !html) return html
+  html = html.replace(/\benhanced\s*\|\s*base\s+level\b/g, '增强|基础等级')
   const plain = crtPlainText(html)
   const rows = keys.length ? keys.filter(key => key.kind === 'row') : passiveSkillRows(plain)
   if (rows.length) {
@@ -104,7 +105,7 @@ export function skillLine(html: string, keys: CrtHotkey[]): string {
   }
   // Keep shortcut markers on their original character cells. Replace longer
   // footer prose only in the last switch, where there is no next key to move.
-  if (keys.length) return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/\b(?:set (?:a )?skill target|clear selected target|clear all targets|Return to skill selection|[Ss]kill descriptions|Help|auto|manual|mode|useful|all|skills|training|cost|targets|progress|points|new level|base|modified)\b( *)/g,
+  if (keys.length) return html.split(/(<[^>]+>)/).map((run, i) => i % 2 ? run : run.replace(/\b(?:set (?:a )?skill target|clear selected target|clear all targets|Return to skill selection|[Ss]kill descriptions|Help|auto|manual|mode|useful|all|skills|training|cost|targets|progress|points|new level|enhanced|base|level|modified)\b( *)/g,
     (full, gap: string, offset: number) => {
       const zh = switches.get(full.trimEnd())!
       return fit(zh, full.length) ?? (keys.length === 1 && offset + full.length === run.length ? zh + gap : full)

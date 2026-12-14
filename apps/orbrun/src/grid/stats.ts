@@ -20,7 +20,7 @@
 import { hasStatus, indexToLetter, type PlayerState, type ServerOptions } from '@orbrun/webtiles'
 import { isZh, t, tItem, translatePlaceValue } from '../i18n'
 import { translatePlayerTitle } from '../i18n/char-overview'
-import { translateStatusLight, translateStatusTooltip } from '../i18n/status'
+import { translateStatusLight, translateStatusTooltip, translateXomLight } from '../i18n/status'
 import { STAT_WIDTH } from './console'
 import { blank, cutRow, fromFormatted, joinRows, padRow, rowLength, wrapRow, type Row, type Span } from './rows'
 
@@ -409,7 +409,9 @@ export function statsRows(p: PlayerState, opts: ServerOptions, prev: BarMemory =
     const light = st.use_html ? fromFormatted(st.light, fg) : [{ text: st.light, fg }]
     if (!light.length) continue
     const statusDescription = st.desc || st.text || undefined
-    lightFields.push(light.map(span => ({ ...span, text: translateStatusLight(span.text), statusDescription: statusDescription ? translateStatusTooltip(statusDescription) : undefined })))
+    const localized = translateXomLight(light)
+    const tooltip = statusDescription ? translateStatusTooltip(statusDescription) : undefined
+    lightFields.push(localized.map(span => ({ ...span, text: localized === light ? translateStatusLight(span.text) : span.text, statusDescription: tooltip })))
   }
   const lights: Row = lightFields.flatMap((field, i) => i ? [blank(1), ...field] : field)
 

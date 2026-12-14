@@ -123,6 +123,18 @@ const STATUS_LIGHT_ZH: Record<string, string> = {
   Hero: '英雄',
   Finesse: '精妙',
   Cleave: '横扫',
+  'Cleave+': '横扫+',
+  Eisegesis: '混沌释经',
+  Guardian: '守卫',
+  Spellstride: '踏法',
+  Troupe: '傀儡剧团',
+  'Troupe+': '傀儡剧团+',
+  Battleshape: '战斗多面体',
+  Protean: '百变血肉',
+  Sneaky: '伪装祝福',
+  Disguised: '已伪装',
+  '-Disguise': '伪装冷却',
+  '-Flesh': '血肉冷却',
   Ambros: '琼浆',
   Channel: '导魔',
   Blood: '血甲',
@@ -212,6 +224,8 @@ export function translateStatusLight(raw: string): string {
   if (!isZh() || !raw) return raw
   const trimmed = raw.trim()
   if (STATUS_LIGHT_ZH[trimmed]) return STATUS_LIGHT_ZH[trimmed]
+  const lock = /^Lock \((\d+)\)$/.exec(trimmed)
+  if (lock) return `楼梯封锁（${lock[1]}）`
 
   const param = /^(Corr|Regen|MPRegen|Flay|Fugue|Gem|Horr|Memories|Enkindled|Phobia|Shield|Torch|Zot|Doom|Bane)\s*\(([^)]+)\)$/.exec(trimmed)
   if (param) {
@@ -247,6 +261,25 @@ export function translateStatusLight(raw: string): string {
 export function translateStatusTooltip(text: string): string {
   if (!isZh() || !text) return text
   return t(text)
+}
+
+/** Translate the whole rainbow label, keeping separately coloured bonuses. */
+export function translateXomLight<T extends { text: string }>(spans: T[]): T[] {
+  if (!isZh() || spans.length < 2) return spans
+  const raw = spans.map(span => span.text).join('')
+  const key = /^(Cleave\+|Eisegesis|Guardian|Spellstride|Troupe|Battleshape|Protean|Sneaky)(?=$|[ !A-Z(])/.exec(raw)?.[0]
+  if (!key) return spans
+  const label = [...STATUS_LIGHT_ZH[key]]
+  let at = 0
+  return spans.flatMap(span => {
+    const start = at
+    at += span.text.length
+    if (start >= key.length) return [span]
+    const from = Math.floor(start * label.length / key.length)
+    const to = Math.floor(Math.min(at, key.length) * label.length / key.length)
+    const text = label.slice(from, to).join('') + span.text.slice(Math.min(span.text.length, key.length - start))
+    return text ? [{ ...span, text }] : []
+  })
 }
 
 const MONSTER_PANEL_STATUS_ZH: Record<string, string> = {

@@ -363,11 +363,18 @@ test.describe('dungeon view on touch screens', () => {
         const { projectCell } = window.__orbrunMapLifecycle
         return [projectCell(11 - 8.5, 5 - 8.5)!, projectCell(11 + 8.5, 5 + 8.5)!]
       })
-      expect(northwest.x).toBeGreaterThanOrEqual(-projectionTolerance)
-      expect(northwest.y).toBeGreaterThanOrEqual(-projectionTolerance)
-      expect(southeast.x).toBeLessThanOrEqual(width + projectionTolerance)
-      expect(southeast.y).toBeLessThanOrEqual(height + projectionTolerance)
+      // Top-down rendering snaps the grid origin to the nearest backing pixel.
+      const edgeTolerance = flat ? Math.max(width, height) / 2 / Math.min(
+        await canvas.evaluate(el => (el as HTMLCanvasElement).width),
+        await canvas.evaluate(el => (el as HTMLCanvasElement).height),
+      ) + projectionTolerance : projectionTolerance
+      expect(northwest.x).toBeGreaterThanOrEqual(-edgeTolerance)
+      expect(northwest.y).toBeGreaterThanOrEqual(-edgeTolerance)
+      expect(southeast.x).toBeLessThanOrEqual(width + edgeTolerance)
+      expect(southeast.y).toBeLessThanOrEqual(height + edgeTolerance)
       const xSpan = southeast.x - northwest.x, ySpan = southeast.y - northwest.y
+      expect(xSpan).toBeLessThanOrEqual(width + projectionTolerance)
+      expect(ySpan).toBeLessThanOrEqual(height + projectionTolerance)
       if (flat) expect(xSpan).toBeCloseTo(ySpan, 6)
       else expect(ySpan).toBeLessThan(xSpan)
     }

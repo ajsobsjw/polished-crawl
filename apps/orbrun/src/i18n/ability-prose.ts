@@ -39,6 +39,8 @@ export const abilityProseVariants = new Map([
 
 export function abilityDetailLine(line: string, translate: (text: string) => string): string | null {
   const plain = line.replace(/<[^>]+>/g, '').trim()
+  if (plain === 'Magic contamination') return '魔法污染'
+  if (/^Using this now could inflict up to \d+% magic contamination\.$/.test(plain)) return translate(plain)
   if (plain === 'This ability costs:') return '此能力消耗：'
   if (/\bof your maximum possible piety\)/.test(plain)) return line.replace(/\bPiety:/g, '虔诚度：')
     .replace(/\(about (\d+)% of your maximum possible piety\)/, '（约占虔诚度上限的 $1%）')

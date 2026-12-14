@@ -21,6 +21,10 @@ for (const touch of [false, true]) {
       await home.getByRole('button', { name: '设置' }).click()
       await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
       await expect(page.getByRole('navigation', { name: '设置' }).getByText('界面', { exact: true })).toBeVisible()
+      if (touch) {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector('body')!).getPropertyValue('--cjk-sans'))).toContain('HarmonyOS Sans SC')
+      }
       await page.getByRole('navigation', { name: '设置' }).getByText('画面', { exact: true }).click()
       const view = page.locator('.settings').filter({ hasText: '2.5D 透视' })
       await expect(view.getByText('动态光照', { exact: true })).toBeVisible()
@@ -44,6 +48,7 @@ for (const touch of [false, true]) {
       await expect(hud.locator('.stats')).toContainText('投网×3')
       expect(await hud.locator('.stats .line').evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth + 1).map(line => line.textContent))).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text-weight').trim())).toBe('500')
       await page.screenshot({ path: test.info().outputPath('portrait-dungeon.png') })
     })
 
@@ -106,7 +111,7 @@ for (const touch of [false, true]) {
       await expect(page.getByRole('tab', { name: '角色' })).toBeVisible()
       await expect(page.getByRole('tab', { name: '系统' })).toBeVisible()
       await expect(page.getByRole('tabpanel', { name: '角色' }).getByText('角色状态', { exact: true })).toBeVisible()
-      for (const label of ['法术库', '重新分配快捷键', '购物清单与金币']) {
+      for (const label of ['技能', '抗性与装备', '记忆法术', '已记忆法术', '消息记录', '重新分配快捷键', '已知物品与自动拾取']) {
         await expect(page.getByRole('tabpanel', { name: '角色' }).getByText(label, { exact: true })).toBeAttached()
       }
       await page.getByRole('tab', { name: '系统' }).tap()
@@ -537,7 +542,16 @@ for (const touch of [false, true]) {
       await page.addStyleTag({ content: '#controls { display: none }' })
       const group = page.locator('.monsters .group').filter({ hasText: touch ? '地精' : '地精×2' })
       await expect(group).toBeVisible()
-      await expect(group.getByRole('button', { name: touch ? '查看地精' : '查看地精（2/2）', exact: true })).toBeVisible()
+      if (touch) {
+        const singleton = group.getByRole('button', { name: '查看地精', exact: true })
+        await singleton.tap()
+        await expect.poll(() => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.at(-1))).toEqual({ msg: 'click_cell', x: 12, y: 3, button: 3 })
+        await expect(page.locator('.monster-picker')).toBeHidden()
+      } else {
+        await group.getByRole('button', { name: '选择要查看的怪物：地精×2', exact: true }).press('Enter')
+        const picker = page.getByRole('region', { name: '选择要查看的怪物：地精×2' })
+        await expect(picker.getByRole('button', { name: '查看地精（2/2） · 未受伤 · 敌对 · 无状态效果' })).toBeVisible()
+      }
       await page.screenshot({ path: test.info().outputPath('nearby-creatures.png') })
     })
 

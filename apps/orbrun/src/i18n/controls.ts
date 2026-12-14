@@ -4,6 +4,16 @@ import { shellText } from './shell'
 
 // Short captions for phone-sized controls. The binding and its raw label remain untouched.
 const captions: Record<string, string> = {
+  'travel to item': '前往物品处', 'delete item': '移出清单', sort: '排序', 'innate abilities': '固有能力',
+  'list spells': '法术列表', 'skill target': '技能目标', 'open / close doors': '开门 / 关门',
+  'character dump text': '角色档案原文', copy: '复制', download: '下载', copied: '已复制',
+  'select the text to copy it manually.': '请选中文字手动复制。', 'choose a door': '选择门',
+  'select target': '选择目标', 'cancel targeting': '取消瞄准', 'cycle targets': '切换目标',
+  'previous target': '上个目标', 'last target': '上次目标', 'target self': '瞄准自己',
+  'clear search': '清空搜索', 'clear selection': '取消选择', 'invert selection': '反选',
+  'search history': '搜索历史', 'shopping list': '购物清单', 'item description': '物品说明',
+  'view inventory': '查看背包', 'view spells': '查看法术', 'show description': '显示说明',
+  'hide description': '隐藏说明', 'toggle training': '切换训练', 'set target level': '设定目标等级',
   wait: '等待', rest: '休息', explore: '探索', autoexplore: '自动探索', fight: '战斗', autofight: '自动战斗', 'auto-fight': '自动战斗',
   fire: '发射', 'confirm target': '确认目标', cast: '施法', throw: '投掷', hit: '击打', reach: '远击', attack: '攻击',
   drink: '喝下', quaff: '饮用', wield: '持握', unwield: '放下武器', wear: '穿上', read: '阅读', evoke: '发动',

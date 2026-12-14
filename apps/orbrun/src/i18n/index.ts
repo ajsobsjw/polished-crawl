@@ -22,6 +22,7 @@ import { ACTION_NAMES } from './action-names'
 import { noteMiss } from './miss-log'
 import { knownMonsterTitle } from './monster-detail'
 import { divineEffectMessage } from './gods'
+import { xomText } from './xom'
 
 export type Lang = 'zh' | 'en'
 
@@ -90,11 +91,16 @@ export function loadDict(): Promise<void> {
         if (slots > 2) continue
         merged.set(k, v)
       }
-      // Gameplay wording overrides for entries whose generated catalogue uses
-      // an unsuitable literal rendering in the message log.
-      merged.set('You already know that spell!', '你已经掌握那个法术了！')
+        // Gameplay wording overrides for entries whose generated catalogue uses
+        // an unsuitable literal rendering in the message log.
+        merged.set('You already know that spell!', '你已经掌握那个法术了！')
+        merged.set('Ashenzari invites you to chain yourself with knowledge of %s.', '艾申札利邀请你以%s的知识束缚自己。')
       matcher = compileDict(merged)
+      cache.clear()
       translationRevision++
+    }).catch(error => {
+      loading = null
+      throw error
     })
   }
   return loading
@@ -118,7 +124,7 @@ export async function initI18n(): Promise<void> {
 }
 
 export async function setLang(next: Lang): Promise<void> {
-  if (next === lang) return
+  if (next === lang && (next !== 'zh' || matcher)) return
   if (next === 'zh') {
     await loadDict()
   }
@@ -239,6 +245,8 @@ function translateCapture(raw: string): string {
     }
   }
   const noArticle = trimmed.replace(/^(?:a|an|the|some)\s+/i, '')
+  const slimeSize = /^(large|very large|enormous|titanic) slime creature$/i.exec(noArticle)
+  if (slimeSize) return `${({ large: '大型', 'very large': '超大型', enormous: '庞大', titanic: '泰坦巨型' } as Record<string, string>)[slimeSize[1].toLowerCase()]}史莱姆生物`
   const pairOfWeapons = /^two ([+-]\d+ .+?)s$/.exec(noArticle)
   if (pairOfWeapons) {
     const name = translateItem(matcher, pairOfWeapons[1]) ?? translateItem(matcher, `${pairOfWeapons[1]}e`)
@@ -568,6 +576,8 @@ const projectileActions = new Map([
 // Only fixed engine dialogue belongs here. Never translate arbitrary text in
 // quotes: it can be a player-supplied name or a user-authored message.
 const monsterDialogue = new Map([
+  ['Take thy face hence whilst thou art whole!', '趁你还全须全尾，赶紧从我眼前消失！'],
+  ['Thy gizzard shall be my breakfast!', '我要拿你的内脏当早餐！'],
   ["What's happening?!", '怎么回事？！'],
   ['Escape, thou infectious beef-witted pissant!', '逃命吧，你这会传染的蠢货！'],
   ['Scamper away, thou erky common-kissing mammet!', '快滚吧，你这讨人嫌的下贱木偶！'],
@@ -1071,7 +1081,7 @@ export function translateMonsterSpeech(line: string): string | null {
   const [, subject, verb, recipient, quote] = speech
   if (/^(?:you|it|he|she|they|something)$/i.test(subject)) return null
   const copy = monsterDialogue.get(quote) ?? monsterLogEntry(monsterLog?.quotes, quote)
-  const speaker = copy && translateCombatActor(subject)
+  const speaker = copy && (translateCombatActor(subject) ?? (/^[A-Z][a-z]{2,24}$/.test(subject) ? subject : null))
   if (!speaker) return null
   const action = dialogueVerbs.get(verb)!
   return `${speaker}${recipient ? '对你' : ''}${action}${action.endsWith('。') ? '' : '：'}“${copy}”`
@@ -1117,16 +1127,25 @@ const floorNumbers = new Map([
 export function floorObject(raw: string): string {
   if (!matcher) return raw
   const bare = raw.replace(/^(?:an?|the)\s+/, '')
+  const raceTag = /^(.*?)\s+\(([^()]+)\)\s+(corpse|skeleton|zombie|simulacrum)$/i.exec(bare)
+  if (raceTag) {
+    const subject = raceTag[1]
+    const form = raceTag[3].toLowerCase()
+    const translated = form === 'corpse' ? '尸体' : form === 'skeleton' ? '骷髅' : form === 'zombie' ? '僵尸' : '冰雕复制体'
+    if (/^(?:a|an)$/i.test(subject)) return `一具${translated}`
+    return `${translateCapture(subject)}的${translated}`
+  }
   // These phrases expose only an appearance or a generated label, not an ID.
   const label = /^scroll labelled (.+)$/.exec(bare)
   if (label) return `标签为「${label[1]}」的卷轴`
   const parchment = /^parchment of (.+)$/.exec(bare)
   if (parchment) return `「${translateCapture(parchment[1])}」羊皮纸`
-  const parts = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (items?|gold pieces?|(?:stone )?(?:stairs|staircases?)(?: leading (?:up|down))?)$/.exec(bare)
+  const parts = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (items?|gold pieces?|flux baubles?|(?:stone )?(?:stairs|staircases?)(?: leading (?:up|down))?)$/.exec(bare)
   if (parts) {
     const n = floorNumbers.get(parts[1]) ?? parts[1]
     if (parts[2].startsWith('item')) return `${n} 件物品`
     if (parts[2].startsWith('gold')) return `${n} 枚金币`
+    if (parts[2].startsWith('flux bauble')) return `${n} 个通量饰物`
     const direction = parts[2].endsWith(' down') ? '向下的' : parts[2].endsWith(' up') ? '向上的' : ''
     return `${n} 段${direction}${parts[2].startsWith('stone ') ? '石' : ''}楼梯`
   }
@@ -1258,6 +1277,22 @@ const OUTER_COLOR_TAG = /^((?:<(?:bg:)?[a-z]+>)+)([^<>]+)((?:<\/?(?:bg:)?[a-z]+>
 /** One attempt, no cache: used for a whole line and for each of its sentences. */
 function translateOne(text: string): string | null {
   const raw = text.trim()
+  const ashenzari = /^Ashenzari invites you to chain yourself with knowledge of ([\s\S]+)\.$/.exec(raw.replace(/[\u200b\u200c\u200d\u2060\ufeff]/g, ''))
+  if (ashenzari) {
+    const skills = ashenzari[1].split(/,\s*|\s+and\s+/).map(skill => {
+      if (skill === 'Melee Combat') return '近战战斗'
+      if (skill === 'Fighting') return '格斗'
+      if (skill === 'Spellcasting') return '施法'
+      const translated = matcher!.exact.get(skill)
+      if (translated && translated !== skill) return translated
+      const capability = matcher!.exact.get(`${skill} skill`)
+      return capability && capability !== `${skill} skill` ? capability.replace(/能力$/, '') : skill
+    })
+    if (skills.every(skill => !/[A-Za-z]/.test(skill))) {
+      const joined = skills.length > 1 ? `${skills.slice(0, -1).join('、')}与${skills.at(-1)}` : skills[0]
+      return `艾申札利邀请你以${joined}的知识束缚自己。`
+    }
+  }
   const outer = OUTER_COLOR_TAG.exec(raw)
   if (outer) {
     const exactTagged = matcher?.exact.get(raw)
@@ -1451,8 +1486,20 @@ function translateOnePlain(text: string): string | null {
   }
   const unravel = /^([^.!?]+)'s magical effects unravel!$/.exec(line)
   if (unravel) return `${translateCapture(unravel[1])}身上的魔法效果消散了！`
-  const wearItem = /^You (finish putting on|remove) your ([^.!?]+)\.$/.exec(line)
-  if (wearItem) return `你${wearItem[1] === 'remove' ? '脱下了' : '穿戴好了'}${floorObject(wearItem[2])}。`
+  const wearItem = /^You (start putting on|continue putting on|finish putting on|start taking off|continue taking off|finish taking off|continue removing|remove) (?:your|the|a|an) ([^.!?]+)\.$/.exec(line)
+  if (wearItem) {
+    const verb: Record<string, string> = {
+      'start putting on': '开始穿',
+      'continue putting on': '继续穿',
+      'finish putting on': '穿戴好了',
+      'start taking off': '开始脱下',
+      'continue taking off': '继续脱下',
+      'finish taking off': '脱下了',
+      'continue removing': '继续脱',
+      remove: '脱下了',
+    }
+    return `你${verb[wearItem[1]]}${floorObject(wearItem[2])}。`
+  }
   const readScroll = /^As you read the (scroll (?:of|labelled) [^.!?]+), it crumbles to dust\.$/.exec(line)
   if (readScroll) return `你读完${floorObject(readScroll[1])}，它随即碎成了粉尘。`
   const smokeCorpse = /^([^.!?]+)'s corpse disappears in a puff of smoke!$/.exec(line)
@@ -1539,6 +1586,8 @@ function translateOnePlain(text: string): string | null {
     }
   }
   const plainText = text.replace(/<[^>]*>/g, '').trim()
+  const chaos = xomText(plainText, t)
+  if (chaos) return chaos
   const divine = divineEffectMessage(plainText, t)
   if (divine) return divine
   const recast = /^Recast (.+?)(?: ability)?$/.exec(plainText)
@@ -1641,6 +1690,17 @@ function translateOnePlain(text: string): string | null {
   // "She is wielding a +5 dagger of holy wrath and carrying a wand of flame."
   // Translate each complete item name rather than relying on a static sentence
   // template whose captures vary with monster gender and equipment.
+  const listedGear = /^(He|She|It|They) (?:is|are) ((?:wielding|wearing|carrying|quivering) .+)\.$/.exec(plainText)
+  if (listedGear) {
+    const gear = listedGear[2].split(/,\s+(?:and\s+)?|\s+and\s+(?=(?:wielding|wearing|carrying|quivering) )/)
+    const verbs: Record<string, string> = { wielding: '手持', wearing: '装备着', carrying: '携带', quivering: '备有' }
+    const subject: Record<string, string> = { He: '他', She: '她', It: '它', They: '它们' }
+    const localized = gear.map(field => {
+      const part = /^(wielding|wearing|carrying|quivering) (.+)$/.exec(field)
+      return part ? verbs[part[1]] + floorObject(part[2]) : null
+    })
+    if (localized.every(part => part !== null)) return `${subject[listedGear[1]]}${localized.join('，')}。`
+  }
   const encounterGear = /^([^.!?]+?) (?:is|are) (wielding|wearing|carrying|quivering) (.+?)(?: and (wielding|wearing|carrying|quivering) (.+?))?\.$/.exec(plainText)
   if (encounterGear) {
     const pronouns: Record<string, string> = { He: '他', She: '她', It: '它', They: '它们' }
@@ -1843,6 +1903,8 @@ function translateOnePlain(text: string): string | null {
 }
 
 function translateWithExclamation(sentence: string): string | null {
+  const binding = /^You bind (.+) in chains and feel the brush of Ashenzari's sight against your mind\.$/.exec(sentence.trim())
+  if (binding) return `你以锁链束缚了${tItem(binding[1])}，感到艾申札利的视界拂过你的心灵。`
   const direct = translateOne(sentence)
   if (direct != null) return direct
   const trimmed = sentence.trim()
@@ -1906,6 +1968,7 @@ export function tExact(text: string): string {
 
 /** Action names are standalone labels, not message templates. */
 export function actionName(text: string): string {
+  if (lang === 'zh' && text.startsWith('Eisegesis: ')) return xomText(text, t) ?? text
   const exact = tExact(text)
   if (exact !== text) return exact
   const lower = text.toLowerCase()
@@ -2113,9 +2176,11 @@ function localizeMoreRun(text: string): string {
     return text.replace('[Y]es or [N]o only, please.', '请只回答是 [Y] 或否 [N]。')
   }
   let out = text
+    .replace(/\bacquire\s*\|\s*examine items?\b/gi, '获取 | 查看物品')
+    .replace(/\bselect item for\s+acquirement\b/gi, '选择要获取的物品')
     .replace(/\btoggle between ability selection and description\./gi, '在选择能力与查看说明之间切换。')
     .replace(/\b(Acquire|Assemble)\s+([^?]+)\?\s*\(([yY]\/N)\)/g, (_all, verb: string, item: string, yn: string) => {
-      const zhItem = tItem(item.trim())
+      const zhItem = verb === 'Acquire' ? floorObject(item.trim()) : tItem(item.trim())
       return `${verb === 'Assemble' ? '组装' : '获取'}${zhItem}？（${yn}）`
     })
     .replace(/\bHit any key to exit\b/gi, '按任意键退出')
@@ -2185,6 +2250,8 @@ function translateNewgamePrompt(plain: string): string {
 export function tTitle(text: string): string {
   if (lang !== 'zh') return text
   const plain = text.replace(/<[^>]*>/g, '').trim()
+  const chaos = xomText(plain, t)
+  if (chaos) return chaos
   const dangerEquip = /^Spend multiple turns changing equipment while (?:an?|the) (.+?) is nearby\?$/i.exec(plain)
   if (dangerEquip) {
     const nearby = translateCapture(dangerEquip[1])

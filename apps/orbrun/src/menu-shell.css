@@ -135,11 +135,57 @@
 .home-status { font: 14px/1.5 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; color: #c5b97c; }
 .home-status:empty { display: none; }
 .home-status > * { margin: 0 0 12px; }
+.home-status > .error { color: #ff9a91; border-inline-start: 3px solid #e45b53; padding: 8px 10px; background: #301311e8; overflow-wrap: anywhere; }
+.home-status > .notice { color: #e6d18e; }
+.save-transfer-quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 22rem;
+  padding: 10px 14px;
+  border: 1px solid rgba(212, 176, 96, 0.45);
+  border-left: 3px solid #d4b060;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(212, 176, 96, 0.14), rgba(16, 23, 15, 0.72));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.save-transfer-quota .quota-title {
+  min-width: 0;
+  font-family: 'Barlow Condensed', 'HarmonyOS Sans SC', 'MiSans', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #e4d6a8;
+}
+.save-transfer-quota .quota-count {
+  min-width: 0;
+  font-family: 'IBM Plex Mono', 'HarmonyOS Sans SC', 'PingFang SC', 'Noto Sans CJK SC', monospace;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f3d789;
+  text-shadow: 0 0 10px rgba(243, 215, 137, 0.32);
+  overflow-wrap: anywhere;
+}
+.save-transfer-quota.locked {
+  border-color: rgba(180, 110, 96, 0.55);
+  border-left-color: #d67a68;
+  background: linear-gradient(90deg, rgba(168, 76, 62, 0.2), rgba(20, 16, 15, 0.78));
+}
+.save-transfer-quota.locked .quota-title {
+  color: #cbb8b0;
+}
+.save-transfer-quota.locked .quota-count {
+  color: #f0a496;
+  text-shadow: 0 0 10px rgba(240, 164, 150, 0.28);
+}
 .offline-report { margin: 12px 0; max-width: 22rem; font: 14px/1.5 'IBM Plex Sans', 'Noto Sans CJK SC', sans-serif; color: #c5b97c; }
 .offline-report summary { width: fit-content; padding: 8px; cursor: pointer; border: 1px solid #776b46; border-radius: 4px; }
 .offline-report summary:is(:focus-visible, .focused) { outline: 2px solid var(--gold); }
 .offline-report pre { margin: 8px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.polished-commands { --command-focus-time: 0ms; display: flex; flex-direction: column; gap: 12px; max-width: 22rem; }
+.polished-commands { --command-focus-time: 0ms; --command-label-size: 19px; display: flex; flex-direction: column; gap: 12px; max-width: 22rem; }
 .command-line { display: flex; align-items: baseline; gap: 8px; }
 .command-line > .item {
   position: relative;
@@ -180,12 +226,12 @@
   text-shadow: 0 0 12px rgba(216, 180, 95, 0.35);
 }
 .command-line > .item:is(.focused, :focus-visible)::before { opacity: 1; transform: none; }
-.polished-commands .label { font-size: 19px; font-weight: 500; overflow-wrap: anywhere; }
+.polished-commands .label { font-size: calc(var(--command-label-size) * var(--ui-text-scale)); font-weight: 500; overflow-wrap: anywhere; }
 .command-marker {
   display: inline-grid;
   flex: none;
   width: 1ch;
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-text-scale));
   color: #8a937d;
   pointer-events: none;
 }
@@ -198,7 +244,7 @@
 .command-line > .item:is(.focused, :focus-visible) .command-marker::after { opacity: 1; transform: none; }
 .command-line > .item:is(.focused, :focus-visible) .command-marker::before { opacity: 0; }
 .command-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.polished-commands .sub { font-size: 13px; font-weight: 400; color: #acb298; text-align: left; overflow-wrap: anywhere; }
+.polished-commands .sub { font-size: calc(13px * var(--ui-text-scale)); font-weight: 400; color: #acb298; text-align: left; overflow-wrap: anywhere; }
 .polished-commands .reserved-sub { min-block-size: 1lh; white-space: pre-line; }
 .polished-commands .reserved-sub[hidden] { display: block; visibility: hidden; }
 .command-also { display: flex; flex: none; }
@@ -243,11 +289,23 @@
 .account-bar :is(button, a, select, input):focus { outline-offset: 2px; }
 .polished-home button:hover, .polished-home a:hover { color: #efd28c; }
 .polished-home button:disabled { opacity: .6; cursor: default; }
-.menu-modal { box-sizing: border-box; color: #d6d7c9; background: #10170f; border: 1px solid #626b44; border-radius: 3px; padding: 28px 30px; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 48px); overflow: hidden; font: 15px/1.6 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; }
+.polished-home .command-line > .item:disabled {
+  opacity: 0.42;
+  color: #888c82;
+  filter: grayscale(0.85);
+  cursor: not-allowed;
+}
+.polished-home .command-line > .item:disabled:hover {
+  color: #888c82;
+}
+.polished-home .command-line > .item:disabled .sub {
+  color: #7d8276;
+}
+.menu-modal { box-sizing: border-box; color: #d6d7c9; background: #10170f; border: 1px solid #626b44; border-radius: 3px; padding: 28px 30px; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 48px); overflow: hidden; overflow-wrap: anywhere; font: calc(15px * var(--ui-text-scale))/1.6 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; }
 .menu-modal[open] { display: flex; flex-direction: column; }
 .menu-modal::backdrop { background: #020703c9; backdrop-filter: blur(4px); }
 .menu-modal header { display: flex; flex: none; align-items: center; justify-content: space-between; border-bottom: 1px solid #37432e; padding-bottom: 16px; margin-bottom: 20px; gap: 16px; }
-.menu-modal header h2 { margin: 0; font: 700 26px/1.1 'Barlow Condensed', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; text-transform: uppercase; }
+.menu-modal header h2 { min-width: 0; margin: 0; font: 700 calc(26px * var(--ui-text-scale))/1.1 'Barlow Condensed', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; text-transform: uppercase; }
 .menu-modal header button { width: 36px; height: 36px; flex: none; color: #d6d7c9; background: #20291a; border: 1px solid #4b5637; cursor: pointer; }
 .menu-modal-body { overflow: auto; min-height: 0; overscroll-behavior: contain; }
 .menu-modal .doc { max-width: none; font: inherit; color: inherit; }
@@ -302,9 +360,16 @@
   .crawl-title { font-size: clamp(58px, 16vw, 72px); }
   .polished-subtitle { font-size: 14px; margin-block: 10px 16px; }
   .polished-subtitle::after { bottom: -9px; }
+  .save-transfer-quota {
+    display: grid;
+    gap: 3px;
+    padding: 8px 12px;
+  }
+  .save-transfer-quota .quota-title { font-size: 13px; letter-spacing: normal; }
+  .save-transfer-quota .quota-count { font-size: 14px; letter-spacing: normal; text-shadow: none; }
   .polished-commands { gap: 4px; }
   .command-line > .item { padding-block: 4px; }
-  .polished-commands .label { font-size: 16px; }
+  .polished-commands { --command-label-size: 16px; }
   .command-copy { gap: 2px; }
   .command-marker { font-size: 16px; }
 }
@@ -362,6 +427,25 @@
   .auth-links :is(button, a) { font-size: 12px; }
   .menu-modal header button { width: 44px; height: 44px; }
 }
+@media (pointer: coarse) and (max-width: 700px), (pointer: coarse) and (max-height: 599px) {
+  :lang(zh) .polished-home,
+  :lang(zh) .menu-frame,
+  :lang(zh) .menu-modal,
+  :lang(zh) .install-promotion {
+    font-family: var(--cjk-sans);
+  }
+
+  :lang(zh) .polished-subtitle { font-size: 15px; line-height: 1.55; }
+  :lang(zh) .polished-commands .label { line-height: 1.35; }
+  :lang(zh) .polished-commands .sub { font-size: calc(max(13px, 0.9rem) * var(--ui-text-scale)); }
+  :lang(zh) .menu-frame .brand :is(.head .lede, .menu-actions .item .sub, .menu-msg) {
+    font-size: max(13px, var(--menu-note-size, 0.9rem));
+    line-height: 1.5;
+  }
+  :lang(zh) .polished-shell:is(.settings, .controls) .menu-frame .settings.menu.game li.row .value {
+    font-size: max(13px, var(--menu-note-size));
+  }
+}
 @media (max-width: 700px) and (orientation: portrait) {
   /* Bring the scene title and arrows toward the sliders within their 44px targets. */
   .polished .menu-replay-scenes :is(.menu-replay-arrow, .menu-replay-picker) { padding-block-start: 20px; }
@@ -381,8 +465,8 @@
 
   .polished-shell:is(.settings, .controls) .menu-frame {
     --settings-gutter: clamp(12px, 4vw, 22px);
-    --menu-action-size: clamp(15px, 1.15rem, 18px);
-    --menu-note-size: clamp(12px, 0.9rem, 14px);
+    --menu-action-base: clamp(15px, 1.15rem, 18px);
+    --menu-note-base: clamp(13px, 0.95rem, 15px);
     --menu-row-height: 44px;
     --menu-label-inset: 1.8rem;
     --menu-cursor-inset: 0.65rem;
@@ -409,7 +493,7 @@
     text-transform: none;
   }
   .polished-shell:is(.settings, .controls) .menu-frame .brand :is(.head .lede, .menu-actions .item .sub, .menu-msg) {
-    font: 400 var(--menu-note-size)/1.35 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+    font: 400 var(--menu-note-size)/1.35 var(--cjk-sans);
   }
   .polished-shell:is(.settings, .controls) .menu-frame .menu-actions {
     gap: 2px;

@@ -50,7 +50,7 @@ export function normalizePunct(s: string): string {
     .replace(SMART_DQUOTES, '"')
     .replace(SMART_DASHES, '-')
     .replace(/\u2026/g, '...')
-    .replace(/\u00a0/g, ' ')
+    .replace(/[\u00a0\u200b\u200c\u200d\u2060\ufeff]/g, ' ')
 }
 
 // Build the literal part of a template regex so it accepts either punctuation
@@ -62,6 +62,7 @@ function flexEscape(s: string): string {
     .replace(/'/g, "['\u2018\u2019]")
     .replace(/"/g, '["\u201c\u201d]')
     .replace(/-/g, '[-\u2010-\u2015\u2212]')
+    .replace(/\\s\+/g, '\\s+')
 }
 
 /** Build a regex from an engine template, capturing each placeholder. */
@@ -89,7 +90,7 @@ function compile(key: string, tmpl: string): Compiled | null {
     if (i < kinds.length) {
       const kind = kinds[i]
       if (kind === 'c') body += '(.)'
-      else if (kind === 's') body += '([^\\n<>]{1,48}?)'  // names, adjectives
+      else if (kind === 's') body += '([^\\n<>]{1,512}?)'  // names, including artefact properties
       else body += '(\\d+)'
     }
   })

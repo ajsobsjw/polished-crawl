@@ -1,3 +1,5 @@
+import { divineEffectMessage, exactGodName, matchGodPrefix } from './gods'
+import { xomEdits, xomText } from './xom'
 import { stripDcss } from '../game/dcss-colors'
 import { floorObject, isZh, t, tExact, tItem, translateAimLine, translateCombatActor, translateMonsterSpeech, translateStatusWord } from './index'
 import { promptText, travelDestinationText } from './prompts'
@@ -161,6 +163,111 @@ function displayFloorList(text: string): string | null {
   }).join('；')
 }
 
+const stockMessages = new Map([
+  ["There's nothing to open nearby.", '附近没有可以打开的门。'], ["There's nothing to close nearby.", '附近没有可以关闭的门。'],
+  ["It's broken and can't be closed.", '门已经损坏，无法关闭。'], ["It's broken and can't be closed!", '门已经损坏，无法关闭！'],
+  ['That door is sealed shut!', '那扇门已被封死！'], ['The door is shut tight!', '门被牢牢锁住了！'],
+  ["It's already open!", '门已经开了！'], ["It's already closed!", '门已经关了！'],
+  ["There isn't anything that you can close there!", '那个方向没有可关闭的门！'],
+  ["There isn't anything that you can open there!", '那个方向没有可打开的门！'],
+  ['Something is blocking the doorway!', '有东西挡住了门口！'], ['You are standing in the doorway!', '你正站在门口！'],
+  ['You are too confused!', '你太混乱了！'], ['You cannot move.', '你无法移动。'],
+  ['You cannot move away from the source of your fear!', '你无法远离令你恐惧的源头！'],
+  ['You are caught in a web!', '你被蛛网缠住了！'], ['You are caught in a net!', '你被网缠住了！'],
+  ['You struggle to detach yourself from the web.', '你挣扎着想摆脱蛛网。'], ['The web tears apart.', '蛛网被扯破了。'],
+  ['You struggle against the net.', '你挣扎着想摆脱束网。'], ['You rip the net and break free!', '你撕破了网，重获自由！'],
+  ['You cannot teleport right now.', '你现在无法传送。'], ['You cannot see that place.', '你看不到那里。'],
+  ['You are too exhausted to go berserk.', '你太疲惫了，无法进入狂暴。'], ['You are too injured to fight recklessly!', '伤势过重，已停止自动战斗！'],
+  ['No monsters in view!', '视野内没有怪物！'], ['No target in view!', '视野内没有目标！'],
+  ['There are no items here.', '这里没有物品。'], ['There is nothing here that can be picked up.', '这里没有可以拾取的物品。'],
+  ['Your pack is full.', '背包已满。'], ['You have no room for that item.', '背包没有空间放这件物品。'],
+  ['You have nothing to drop.', '没有可以丢下的物品。'], ['You have nothing to quiver.', '没有可预备的物品。'],
+  ['You have no spells to cast.', '你还没有可施放的法术。'], ['You have no spells to memorise.', '你没有可记忆的法术。'],
+  ['You do not have enough magic to cast this spell.', '魔力不足，无法施放这个法术。'],
+  ['You cannot cast spells while silenced!', '沉默期间无法施法！'], ['You cannot cast spells while confused.', '混乱期间无法施法。'],
+  ['You are even more covered in liquid fire!', '你身上沾了更多液态火焰！'],
+  ['You are covered in liquid fire!', '你身上沾满了液态火焰！'],
+  ['Ashenzari welcomes you!', '艾申扎利欢迎你！'],
+  ['Ashenzari warns you of distant threats and treasures.', '艾申扎利提醒你远处有威胁和宝藏。'],
+  ['Ashenzari shows you where magical portals lie.', '艾申扎利向你揭示魔法传送门的位置。'],
+  ['There is an entrance to an ossuary on this level. Hurry and find it before the portal is buried!', '本层有一处藏骨堂入口。趁入口还未被掩埋，赶快找到它！'],
+  ['Something appears at your feet!', '有东西出现在你脚下！'],
+])
+
+function stockMessage(text: string): string | undefined {
+  const exact = stockMessages.get(text)
+  if (exact) return exact
+  const attack = /^You attack the floor!(?: x(\d+))?$/.exec(text)
+  if (attack) return `你攻击了地面！${attack[1] ? ` x${attack[1]}` : ''}`
+  const defy = /^You lash out against (.+)'s attempt to control you!$/.exec(text)
+  if (defy) return `你奋力反抗${tExact(defy[1])}的控制！`
+  const sand = /^\(a (very )?distant avalanche of sand\)\.?$/.exec(text)
+  if (sand) return `（${sand[1] ? '极远处' : '远处'}传来沙土崩落声）${text.endsWith('.') ? '。' : ''}`
+}
+
+const blasts = new Map([
+  ['blast of poison', '毒气冲击'], ['blast of flame', '烈焰冲击'], ['blast of fire', '火焰冲击'], ['blast of cold', '寒气冲击'],
+  ['blast of ice', '寒冰冲击'], ['blast of acid', '强酸冲击'], ['blast of steam', '蒸汽冲击'], ['blast of negative energy', '负能量冲击'],
+  ['blast of lightning', '雷电冲击'], ['fiery explosion', '烈焰爆炸'], ['explosion', '爆炸'], ['fireball', '火球'],
+  ['iceblast', '冰爆'], ['freezing blast', '冰冻冲击'], ['flame wave', '火焰波'], ['ball of steam', '蒸汽球'],
+  ['cloud of poison', '毒云'], ['cloud of flame', '火焰云'], ['cloud of freezing vapour', '冰雾'], ['cloud of steam', '蒸汽云'],
+])
+const danger = new Map([['safe', '安全'], ['mildly dangerous', '稍有危险'], ['dangerous', '危险'], ['quite dangerous', '相当危险'], ['extremely dangerous', '极度危险']])
+
+// Match on the complete visible line; edit each field independently so a
+// highlighted spell, warning, percentage or item never takes its neighbour's colour.
+function fieldMessage(text: string, plain: string): string | null {
+  const render = (match: RegExpExecArray, fields: (string | undefined)[]) => {
+    const edits: MessageEdit[] = []
+    fields.forEach((zh, i) => {
+      const range = match.indices![i + 1]
+      if (range && zh !== undefined) edits.push({ start: range[0], end: range[1], zh })
+    })
+    return applyMessageEdits(text, edits)
+  }
+  const faith = /^\s*(You (?:abandon|worship|pray to|kneel at the altar of|have lost your religion with|are now a worshipper of|have incurred the wrath of|have been forgiven by|are under penance with|feel guilty for betraying) |A gift from |Really abandon |Do you wish to join |Do you wish to worship )([^.!?]+)([.!?])\s*$/d.exec(plain)
+  if (faith) {
+    const god = exactGodName(faith[2], t)
+    const prefix: Record<string, string> = {
+      'You abandon ': '你放弃了对', 'You worship ': '你信奉', 'You pray to ': '你向', 'You kneel at the altar of ': '你跪在',
+      'You have lost your religion with ': '你不再信奉', 'You are now a worshipper of ': '你如今信奉',
+      'You have incurred the wrath of ': '你激怒了', 'You have been forgiven by ': '你已得到', 'You are under penance with ': '你正在向',
+      'You feel guilty for betraying ': '你因背弃', 'A gift from ': '神赐来自', 'Really abandon ': '确定要放弃对',
+      'Do you wish to join ': '你愿意信奉', 'Do you wish to worship ': '你愿意信奉',
+    }
+    const suffix: Record<string, string> = { 'You abandon ': '的信仰', 'You pray to ': '祈祷', 'You kneel at the altar of ': '的祭坛前',
+      'You have been forgiven by ': '的宽恕', 'You are under penance with ': '赎罪', 'You feel guilty for betraying ': '而心怀愧疚',
+      'Really abandon ': '的信仰吗', 'Do you wish to join ': '吗', 'Do you wish to worship ': '吗' }
+    if (god) return render(faith, [prefix[faith[1]], god, (suffix[faith[1]] ?? '') + (faith[3] === '?' ? '？' : faith[3] === '!' ? '！' : '。')])
+  }
+  const offer = /^\s*(Vehumet)( offers you knowledge of | offers you the use of )([^.!?]+)([.!])\s*$/d.exec(plain)
+  if (offer) return render(offer, [t(offer[1]), offer[2].includes('knowledge') ? '传授你法术「' : '允许你使用法术「', t(offer[3]), offer[4] === '!' ? '」！' : '」。'])
+  const gift = /^\s*(You (?:gain|lose|recover) )(\d+)( (?:piety|gold pieces?|magic points?|health points?))([.!])\s*$/d.exec(plain)
+  if (gift) return render(gift, [gift[1].includes('lose') ? '你失去了' : gift[1].includes('recover') ? '你恢复了' : '你获得了', undefined,
+    gift[3].includes('gold') ? '枚金币' : gift[3].includes('magic') ? '点魔力' : gift[3].includes('health') ? '点生命' : '点虔诚', gift[4] === '!' ? '！' : '。'])
+  if (text.includes('<') && /^[A-Za-z]/.test(plain)) {
+    const deity = matchGodPrefix(plain)
+    if (deity?.rest) {
+      const translated = divineEffectMessage(plain.trim(), t)
+      const name = t(deity.key)
+      if (translated?.startsWith(name)) {
+        const end = plain.trim().length - deity.rest.length - 1
+        return applyMessageEdits(text, [{ start: 0, end, zh: name }, { start: end, end: plain.trim().length, zh: translated.slice(name.length) }])
+      }
+    }
+  }
+  const shot = /^\s*(Fire:)(\s*[a-zA-Z]\)\s+)(.+?)\s*$/d.exec(plain)
+  if (shot) return render(shot, ['射击：', undefined, visibleItemName(shot[3])])
+  const cast = /^\s*(Casting:|Aiming:)\s*(.+?)\s*(\()([^;()]+)(; )([0-9]+%)( risk of failure)(\))\s*$/d.exec(plain)
+  if (cast && danger.has(cast[4])) return render(cast, [cast[1] === 'Casting:' ? '施法：' : '瞄准：', t(cast[2]), '（', danger.get(cast[4]), '；', undefined, ' 失败率', '）'])
+  const blast = /^\s*(The [a-z ]+)( engulfs )([^.!?<>\n]+?)( but does no damage)?([.!]+)\s*$/d.exec(plain)
+  if (blast) {
+    const source = blasts.get(blast[1].slice(4)), target = combatActor(blast[3])
+    if (source && target) return render(blast, [source, '吞没了', target, '，但没有造成伤害', blast[5].replaceAll('!', '！').replaceAll('.', '。')])
+  }
+  return null
+}
+
 /** Translate the whole message before colour spans split it into fragments. */
 export function displayMessageLine(text: string): string {
   if (!isZh()) return text
@@ -171,6 +278,12 @@ export function displayMessageLine(text: string): string {
     if (exactStyled !== text.trim()) return exactStyled
   }
   const plain = stripDcss(text)
+  const chaosFields = xomEdits(plain, t)
+  if (chaosFields) return applyMessageEdits(text, chaosFields)
+  const chaos = xomText(plain.replace(/\s+/g, ' '), t)
+  if (chaos) return formattedLabel(text, () => chaos, plain.trim())
+  const fields = fieldMessage(text, plain)
+  if (fields) return fields
   if (/^\s*\([A-Za-z0-9!]\)[ \t]+/.test(plain)) {
     const edits: MessageEdit[] = []
     let offset = 0
@@ -204,6 +317,14 @@ export function displayMessageLine(text: string): string {
       return applyMessageEdits(text, [{ start, end: start + question.length, zh: prompt }])
     }
   }
+  const wrapped = plain.trim().replace(/\s+/g, ' ')
+  if (/^Your orb releases a meteor shower!$/i.test(wrapped)) return formattedLabel(text, () => '你的宝珠释放出一阵流星雨！', plain.trim())
+  if (/^Ashenzari invites you to chain yourself with knowledge of /.test(wrapped)) {
+    const localized = t(wrapped)
+    if (localized !== wrapped) return formattedLabel(text, () => localized, plain.trim())
+  }
+  const supplemental = stockMessage(wrapped)
+  if (supplemental) return formattedLabel(text, () => supplemental, plain.trim())
   const exactPlain = tExact(plain.trim())
   if (exactPlain !== plain.trim() && (!/<[^>]+>/.test(text) || plain.trim() === 'Even you can\'t go there right now. Sorry!')) return exactPlain
   const spell = spellRestriction(plain, t)
@@ -282,11 +403,6 @@ export function displayMessageLine(text: string): string {
       .replace('Dir - move target', '方向键 - 移动准星')
       .replace('Dir - look around, f - activate', '方向键 - 环顾，f - 激活')).join('')
   }
-  const fire = /^Fire: ([a-zA-Z]\) .+)$/.exec(plain)
-  if (fire) {
-    const weapon = tItem(fire[1].slice(3))
-    if (weapon !== fire[1].slice(3)) return parts.map((part, i) => i % 2 ? part : part.replace(plain, () => `射击：${fire[1].slice(0, 3)}${weapon}`)).join('')
-  }
   const aim = /^(Aim|Confirm quaff|Heal|Fragment what \(e\.g\. wall or brittle monster\)\?): (.+)$/.exec(plain)
   if (aim && parts.some((part, i) => i % 2 === 0 && part.trim() === `${aim[1]}:`)) {
     const label = aim[1] === 'Aim' ? '瞄准：' : aim[1] === 'Confirm quaff' ? '确认饮用：' : aim[1] === 'Heal' ? '治疗：' : '要击碎什么？（例如墙壁或易碎的怪物）：'
@@ -307,23 +423,6 @@ export function displayMessageLine(text: string): string {
     })
     return shown.join('')
   }
-  const cast = /^(Casting|Aiming): (.+?) \((.+?); (\d+)% risk of failure\)$/.exec(plain)
-  if (cast) {
-    const spell = t(cast[2])
-    const risk = new Map([['safe', '安全'], ['mildly dangerous', '稍有危险'], ['dangerous', '危险'], ['quite dangerous', '相当危险'], ['extremely dangerous', '极度危险']]).get(cast[3])
-    if (spell !== cast[2] && risk) {
-      const substitutions = new Map([[`${cast[1]}:`, cast[1] === 'Casting' ? '施法：' : '瞄准：'], [cast[2], spell], [cast[3], risk], ['(', '（'], [';', '；'], ['risk of failure)', '失败率）']])
-      const seen = new Set<string>()
-      const result = parts.map((part, i) => {
-        const key = part.trim()
-        const zh = substitutions.get(key)
-        if (i % 2 || !zh) return part
-        seen.add(key)
-        return part.replace(key, () => zh)
-      })
-      if (seen.size === substitutions.size) return result.join('')
-    }
-  }
   let complete = true
   const result = parts.map((part, i) => {
     if (i % 2 || !/[A-Za-z]/.test(part)) return part
@@ -338,8 +437,29 @@ export function displayMessageLine(text: string): string {
   if (complete) return result.join('')
   const missCombat = combatMessage(text, plain, true)
   if (missCombat !== null) return missCombat
+  const repeat = /^([\s\S]+?)(\s+x\d+(?:\s*<\/[a-z]+>)?\s*)$/.exec(text)
+  if (repeat) {
+    const inner = displayMessageLine(repeat[1])
+    if (inner !== repeat[1]) return inner + repeat[2]
+  }
   const whole = t(plain.trim())
-  if (whole === plain.trim()) return text
+  if (whole === plain.trim()) {
+    // A new engine line should not force every other sentence back to English.
+    if (plain.length > 2048 || !/[.!?]\s+/.test(plain)) return text
+    const sentences = [...plain.matchAll(/[^.!?\n]+[.!?]+(?=\s|$)/gd)]
+    if (sentences.length < 2) return text
+    const edits: MessageEdit[] = []
+    let cursor = 0
+    for (const sentence of sentences) {
+      if (plain.slice(cursor, sentence.index).trim()) return text
+      const raw = sentence[0].trimStart()
+      cursor = sentence.index! + sentence[0].length
+      const zh = stockMessage(raw) ?? fieldMessage(raw, raw) ?? t(raw)
+      if (zh !== raw) edits.push({ start: cursor - raw.length, end: cursor, zh })
+    }
+    return edits.length && !plain.slice(cursor).trim() ? applyMessageEdits(text, edits) : text
+  }
+  if (!/<[^>]+>/.test(text)) return whole
   // Preserve multi-tag or bg: outer wrappers when there is no interior tag split,
   // or paired outer tags such as <bg:blue>...</bg:blue> / <red>...</red>.
   const outerSingle = /^(\s*(?:<(?:bg:)?[a-z]+>)+)([^<>]+)((?:<\/?(?:bg:)?[a-z]+>)*\s*)$/i.exec(text)

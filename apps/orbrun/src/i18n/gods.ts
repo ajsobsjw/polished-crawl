@@ -30,6 +30,11 @@ export function matchGodPrefix(raw: string): { key: string; rest: string } | nul
   return null
 }
 
+export function exactGodName(name: string, translate: (text: string) => string): string | null {
+  const match = matchGodPrefix(name)
+  return match && !match.rest ? translate(match.key) : null
+}
+
 export function godKey(name: string): string {
   return matchGodPrefix(name)?.key ?? name
 }
@@ -46,6 +51,24 @@ export function godDisplayName(raw: string, translate: (text: string) => string)
 
 // These are complete messages, not a general replacement of god names in prose.
 const divineEffectLines = new Map([
+  ['accepts your kill.', '接受了你的击杀献祭。'], ['accepts your kill!', '接受了你的击杀献祭！'],
+  ['accepts your offering.', '收下了你的献礼。'], ['accepts your prayer.', '回应了你的祈祷。'],
+  ['accepts your worship.', '接纳了你的信奉。'], ['welcomes you!', '欢迎你加入！'],
+  ['welcomes you back!', '欢迎你重归信仰！'], ['has abandoned you.', '已将你抛弃。'],
+  ['is pleased with you.', '对你很满意。'], ['is very pleased with you.', '对你十分满意。'],
+  ['is displeased with you.', '对你颇为不满。'], ['is angry with you.', '对你很生气。'],
+  ['is mollified.', '的怒火已经平息。'], ['is no longer angry with you.', '已经息怒。'],
+  ['forgives your inadvertent transgression.', '宽恕了你的无心之过。'],
+  ['does not appreciate your attack on a friend!', '对你攻击友军的行为很不满！'],
+  ['protects you from harm!', '庇护了你，使你免受伤害！'], ['protects you from harm.', '庇护了你，使你免受伤害。'],
+  ['saves your life!', '救了你一命！'], ['blesses you!', '赐福于你！'],
+  ['grants you a gift!', '赐予你一份礼物！'], ['grants you a gift.', '赐予你一份礼物。'],
+  ['grants you divine favour.', '赐予你神恩。'], ['grants you renewed power.', '让你重获神力。'],
+  ['restores your health!', '为你恢复了生命！'], ['restores your magic!', '为你恢复了魔力！'],
+  ['appreciates your sacrifice.', '对你的献祭很满意。'], ['appreciates your killing of a heretic priest.', '赞许你除掉了异教祭司。'],
+  ['accepts your sacrifice.', '接受了你的献祭。'], ['accepts your sacrifice!', '接受了你的献祭！'],
+  ['claims a new guest.', '迎来了一位新客。'], ['roars with approval!', '发出赞许的咆哮！'],
+  ['is watching you.', '正注视着你。'], ['takes note of your kill.', '注意到了你的战果。'],
   ['strikes the hour, and time shudders.', '敲响报时钟，时间随之震颤。'],
   ['rains destruction down upon you!', '降下毁灭之力惩罚你！'],
   ['sends minions to punish you.', '派来爪牙惩罚你。'],
@@ -79,11 +102,25 @@ const divineEffectStandalone = new Map([
 ])
 
 export function divineEffectMessage(text: string, translate: (text: string) => string): string | null {
+  const fee = /^Gozag exacts a cancellation fee of (\d+) gold\.$/.exec(text)
+  if (fee) return `哥萨戈收取了 ${fee[1]} 枚金币的取消费。`
+  const binding = /^You bind (.+) in chains and feel the brush of Ashenzari's sight against your mind\.$/.exec(text)
+  if (binding) return `你用锁链束缚了${translate(binding[1])}，感到艾申扎利的目光掠过你的心灵。`
+  const vigour = /^(.+) grants you and your allies divine vigour\.$/.exec(text)
+  if (vigour) return `${translate(vigour[1])}赐予你和盟友神圣活力。`
+  const bauble = /^You grip the centipede bauble in your (hand|hands|claw|tentacle) and it winds around your (arm|hand|tentacle) and fuses with it\.$/.exec(text)
+  if (bauble) {
+    const parts: Record<string, string> = { hand: '手', hands: '双手', claw: '爪子', tentacle: '触手', arm: '手臂' }
+    return `你用${parts[bauble[1]]}握紧蜈蚣饰物，它缠住你的${parts[bauble[2]]}，与之融为一体。`
+  }
   const standalone = divineEffectStandalone.get(text)
   if (standalone) return standalone
-  const unlocked = /^You can now (.+)\.$/.exec(text)
-  const action = unlocked && actions.get(unlocked[1])
-  if (action) return `你现在可以${action}。`
+  const change = /^You can (now|once again|no longer) (.+?)([.!])$/.exec(text)
+  if (change) {
+    const verb = actions.get(change[2])
+    const state = change[1] === 'no longer' ? '已无法' : change[1] === 'now' ? '现在可以' : '又可以'
+    if (verb) return '你' + state + verb + (change[3] === '!' ? '！' : '。')
+  }
   const matched = matchGodPrefix(text)
   if (!matched || !matched.rest) return null
   const effect = divineEffectLines.get(matched.rest)

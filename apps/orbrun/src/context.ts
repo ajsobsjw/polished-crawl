@@ -1,5 +1,5 @@
 import { MouseMode, UiState, MSGCH, floorItemsLabel, formattedStringToSpans, formattedStringToText, isStationaryItemName, topMenu, topPopup, type GameState, type InvItem, type MenuState, type Monster, type PlayerState } from '@orbrun/webtiles'
-import { cellAhead, cellUnder, billboardsAt, getCell, isThreat, monstersInView, type Dir8, type Feature, type Scene, type SceneCell } from '@orbrun/scene'
+import { cellAhead, cellUnder, billboardsAt, DIR8_DX, getCell, isThreat, monstersInView, type Dir8, type Feature, type Scene, type SceneCell } from '@orbrun/scene'
 import type { FocusInfo } from './focus'
 import { quiverLine } from './grid/stats'
 import { neighbour, packStrip } from './pack-tabs'
@@ -149,6 +149,11 @@ export interface ShopContext {
   sortOrder?: string
 }
 
+export interface DoorInteraction {
+  dir: Dir8
+  action: 'open' | 'close'
+}
+
 export interface Context {
   mode: Mode
   layer: Layer
@@ -158,6 +163,7 @@ export interface Context {
   readiedTile?: InvItem['tile']
   ahead: Target
   under: Target
+  doors?: DoorInteraction[]
   prompt?: ParsedPrompt
   menu?: MenuContext
   popupType?: string
@@ -861,6 +867,17 @@ export function deriveContext(state: GameState, scene: Scene, facing: Dir8, laye
   const hostiles = inView.filter(isThreat).length
   const p = state.player
   const ctx: Context = { mode, layer, ahead, under, hostilesInView: hostiles, monstersInView: inView.length, readiedAction: readiedAction(p.quiver_desc) }
+  if (mode === 'command' && scene.playerOnLevel) {
+    const doors: DoorInteraction[] = []
+    DIR8_DX.forEach((_, i) => {
+      const dir = i as Dir8
+      const cell = cellAhead(scene, dir)
+      const feature = cell?.feature
+      if (cell?.visibility !== 'visible' || feature?.type !== 'door' || feature.broken || feature.state === 'sealed') return
+      doors.push({ dir, action: feature.state === 'open' ? 'close' : 'open' })
+    })
+    if (doors.length) ctx.doors = doors
+  }
   const quivered = p.quiver_item >= 0 ? p.inv[p.quiver_item]?.tile : undefined
   if (ctx.readiedAction && quivered !== undefined) ctx.readiedTile = quivered
   if (p.hp < p.hp_max || p.mp < p.mp_max) ctx.injured = true

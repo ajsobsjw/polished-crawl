@@ -112,6 +112,17 @@ describe('the north-up projection', () => {
     }
   })
 
+  it('applies each 5% zoom step to top-down touch tiles without smoothing', () => {
+    const { r } = renderer()
+    r.resize(390, 350, 2)
+    r.setOptions({ tilt: null, fitSpan: 15, filterScaling: false })
+    for (const zoom of [0.95, 1, 1.05, 1.1]) {
+      r.setOptions({ zoom })
+      expect(r.project(1, 0).x - r.project(0, 0).x).toBeCloseTo(350 / 15 * zoom, 8)
+    }
+    r.destroy()
+  })
+
   it('keeps the fitted scale through movement, visibility and targeting at the chosen zoom', () => {
     const { r } = renderer()
     const width = 390, height = 350

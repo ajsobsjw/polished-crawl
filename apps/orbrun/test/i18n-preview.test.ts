@@ -10,13 +10,81 @@ import { gameMessageText, translateMessageHistory } from '../src/i18n/messages'
 import { skillLine } from '../src/i18n/skills'
 import { crtPlainText, scrapeCrt } from '../src/crt-scrape'
 import { promptText } from '../src/i18n/prompts'
-import { monsterGroupLabel, monsterInspectLabel } from '../src/i18n/monster-detail'
+import { monsterGroupLabel, monsterInspectLabel, monsterPickerDetails, monsterTitle } from '../src/i18n/monster-detail'
 import inventoryFixture from './fixtures/menus/menu-inventory-1.json'
 
 beforeAll(loadDescript)
 afterEach(() => setLang('en'))
 
 describe('Chinese preview', () => {
+  it('localizes monster detail titles for horrors and slime variants', async () => {
+    await setLang('zh')
+    expect(monsterTitle('the nameless horror')).toBe('无名恐怖')
+    expect(monsterTitle('an unseen horror')).toBe('无形恐怖')
+    expect(monsterTitle('the slime creature')).toBe('史莱姆生物')
+    expect(monsterTitle('the titanic slime creature')).toBe('巨型史莱姆生物')
+    expect(monsterTitle('the Royal Jelly')).toBe('果冻王')
+  })
+  it('localizes acquirement rows and footer while preserving names, hotkeys and values', async () => {
+    const row = 'd + <yellow>597 gold pieces (you have 337 gold)</yellow>'
+    const footer = 'Acquire 597 gold pieces? (y/N)\n[!] acquire | examine items  [a-d] select item for acquirement  [Esc] exit'
+    expect(menuLabel(row, '', 'acquirement')).toBe('d + <yellow>597 gold pieces (you have 337 gold)</yellow>')
+    expect(tMore(footer, 'acquirement')).toBe(footer)
+    await setLang('zh')
+    expect(menuLabel(row, '', 'acquirement')).toBe('d + <yellow>597 枚金币（你现有 337 金币）</yellow>')
+    expect(menuLabel('a - a +0 eveningstar of holy wrath', '', 'acquirement')).toMatch(/^a - \+0.*神圣之怒/)
+    expect(menuLabel('c - the ring of Jeijaych {rN+ MP+9}', '', 'acquirement')).toMatch(/^c - .*Jeijaych.*负能抗\+ 法力\+9/)
+    expect(tMore(footer, 'acquirement')).toMatch(/597 枚金币？（y\/N）\n\[!\] 获取 \| 查看物品  \[a-d\] 选择要获取的物品  \[Esc\] 退出/)
+  })
+
+  it('uses the same translations in live messages and history, but leaves launcher text raw', async () => {
+    await setLang('zh')
+    for (const [source, expected] of [
+      ['<red>You are even more covered in liquid fire!</red>', '<red>你身上沾了更多液态火焰！</red>'],
+      ['(a very distant avalanche of sand).', '（极远处传来沙土崩落声）。'],
+      ['Ashenzari warns you of distant threats and treasures.', '艾申扎利提醒你远处有威胁和宝藏。'],
+      ['There is an entrance to an ossuary on this level. Hurry and find it before the portal is buried!', '本层有一处藏骨堂入口。趁入口还未被掩埋，赶快找到它！'],
+      ['You attack the floor! x2', '你攻击了地面！ x2'],
+    ]) {
+      expect(gameMessageText(source, 0)).toBe(expected)
+      expect(translateMessageHistory('_' + source)).toBe('_' + expected)
+      expect(gameMessageText(source, 32)).toBe(source)
+    }
+    const orc = 'You encounter an orc. It is wielding a +1 dagger of venom, wearing a +5 ring of evasion and quivering boomerangs.'
+    expect(gameMessageText(orc, 0)).toBe('你遭遇了兽人。它手持淬毒的+1匕首，装备着+5闪避戒指，备有回旋镖。')
+    expect(monsterGroupLabel('rat zombie', undefined, 1)).toMatch(/僵尸$/)
+    expect(monsterGroupLabel('kobold zombie', undefined, 1)).toMatch(/僵尸$/)
+  })
+
+  it('translates multiline confirmations, artefact names, repeat suffixes and modified combat actors', async () => {
+    const prompt = 'Acquire the +2 pair of slick slippers {slick, slippery, EV+4}? (y/N)\n\n[!] acquire|examine items  [a-d] select item for acquirement\n[Esc] exit'
+    const bind = "You bind the +2 pair of slick slippers {slick, slippery, EV+4} in chains and feel the brush of Ashenzari's sight against your mind."
+    const cont = 'You continue putting on the +2 pair of slick slippers {slick, slippery, EV+4}. x5'
+    const finish = 'You finish putting on the +2 pair of slick slippers {slick, slippery, EV+4}.'
+    const lines = [
+      'The titanic slime creature hits your mana viper!!!!',
+      'Your ice beast hits the titanic slime creature.',
+      'Your ice beast freezes the titanic slime creature!',
+    ]
+    await setLang('zh')
+    expect(promptText(prompt)).toContain('确定要获取')
+    expect(promptText(prompt)).toContain('\n\n[!] 获取')
+    expect(promptText(prompt)).not.toContain('slick')
+    expect(gameMessageText(bind, 0)).toContain('锁链束缚')
+    expect(gameMessageText(bind, 0)).not.toContain('slick')
+    expect(gameMessageText(cont, 0)).toContain('你继续穿')
+    expect(gameMessageText(cont, 0)).toMatch(/[×x]5/)
+    expect(gameMessageText(cont, 0)).not.toContain('slick')
+    expect(gameMessageText(finish, 0)).toContain('你穿戴好了')
+    expect(gameMessageText(finish, 0)).not.toContain('slick')
+    expect(gameMessageText(lines[0], 0)).toBe('泰坦巨型史莱姆生物击中了你的魔力毒蛇！！！！')
+    expect(gameMessageText(lines[1], 0)).toBe('你的冰兽击中了泰坦巨型史莱姆生物。')
+    expect(gameMessageText(lines[2], 0)).toBe('你的冰兽冻伤了泰坦巨型史莱姆生物！')
+    await setLang('en')
+    expect(promptText(prompt)).toBe(prompt)
+    expect(gameMessageText(bind, 0)).toBe(bind)
+  })
+
   it('localizes branch menus, alternate lists and depth prompts without changing keys, colour or levels', async () => {
     const row = '(N) <yellow>Spider Nest</yellow>    (O) Orcish Mines    (M) Slime Pits'
     await setLang('zh')
@@ -66,6 +134,38 @@ describe('Chinese preview', () => {
     }
     expect(menuLabel('<green>Your third eye is open.</green>', 'Innate Abilities, Weirdness & Mutations', '')).toBe('<green>你的第三只眼已睁开。</green>')
     expect(menuLabel('<red>Your helmet, gloves and ring are melded.</red>', 'Innate Abilities, Weirdness & Mutations', '')).toBe('<red>你的头盔、手套和戒指已融入身体。</red>')
+  })
+
+  it('localizes item counts, floor corpses and split Ashenzari prompts', async () => {
+    await setLang('zh')
+    expect(gameMessageText('Your orb releases a meteor shower!', 0)).toBe('你的宝珠释放出一阵流星雨！')
+    expect(gameMessageText('Your orb releases a meteor shower!', 0)).not.toMatch(/[A-Za-z]/)
+    expect(gameMessageText('You see here 3 flux baubles.', 0)).toBe('你在这里看到3 个通量饰物。')
+    expect(gameMessageText('You see here a long sword (human) corpse.', 0)).toBe('你在这里看到长剑的尸体。')
+    expect(gameMessageText('You see here a long sword (human) skeleton.', 0)).toBe('你在这里看到长剑的骷髅。')
+    expect(gameMessageText('Ashenzari invites you to chain yourself with knowledge of Melee Combat,\nFighting and Spellcasting.', 0))
+      .toBe('艾申札利邀请你以近战战斗、格斗与施法的知识束缚自己。')
+    const skillSwitch = skillLine('[<w>_</w>] enhanced|base level', scrapeCrt('skills', ['[<w>_</w>] enhanced|base level']))
+    expect(crtPlainText(skillSwitch)).toContain('增强')
+    expect(crtPlainText(skillSwitch)).toContain('基础')
+    expect(crtPlainText(skillSwitch)).not.toContain('enhanced')
+  })
+
+  it('translates orb names and common item nouns when full names are absent from the dictionary', async () => {
+    await setLang('zh')
+    const samples: [string, string][] = [
+      ['orb of fire', '火焰之球'],
+      ['orb of winter', '寒冬之球'],
+      ['orb of entropy', '熵之球'],
+      ['orb of destruction', '毁灭法球'],
+      ['orb of electricity', '电光球'],
+      ['orb of power', '力量宝珠'],
+      ['orb of zot', '佐特宝珠'],
+      ['flux bauble', '变形球'],
+      ['a wand of acid', '酸液魔杖'],
+      ['a stone of tremors', '震石'],
+    ]
+    for (const [raw, expected] of samples) expect(tItem(raw)).toBe(expected)
   })
 
   it('translates newly added item and spell gameplay messages in colour-safe form', async () => {
@@ -431,8 +531,14 @@ describe('Chinese preview', () => {
     expect(monsterGroupLabel('quokka', 'quokkas', 3)).toBe('短尾矮袋鼠×3')
     expect(monsterGroupLabel('A Custom Name', undefined, 1)).toBe('A Custom Name')
     expect(monsterInspectLabel('rat', 1, 3)).toBe('查看老鼠（2/3）')
+    const member = { kind: 'monster', x: 4, y: 5, tile: 20, damage: 'heavily_damaged', attitude: 'friendly', statusIcons: [
+      { tile: 1, ox: 0, oy: 0 }, { tile: 2, ox: 0, oy: 0, square: true },
+    ] } as const
+    const details = () => monsterPickerDetails({ ...member, statusIcons: [...member.statusIcons] }, id => id === 1 ? 'POISON' : 'BLIND')
+    expect(details()).toBe('重伤 · 友好 · 中毒')
     await setLang('en')
     expect(monsterGroupLabel('quokka', 'quokkas', 3)).toBe('3 quokkas')
+    expect(details()).toBe('Heavily wounded · Friendly · poisoned')
   })
 
   it('translates pet combat, dismount, and water splash micro-lines', async () => {
@@ -576,6 +682,22 @@ describe('Chinese preview', () => {
     expect(offlineState('Stable', true, '0.34.1')).toBe('稳定版 · 离线已就绪 · 0.34.1')
     expect(gameChoice('Play HellCrawl')).toBe('游玩 HellCrawl')
     expect(gameChoice('Continue DCSS trunk')).toBe('继续 DCSS 开发版')
+  })
+
+  it('localizes touch panel editor labels while preserving their English source', async () => {
+    const labels = [
+      'Character panel preview', 'Message log preview', 'Preview spell bar', 'Portrait preview',
+      'Sample character', 'Hold and drag a panel onto another to swap their positions. With a keyboard, press Enter on each panel.',
+      'Spell bar preview', 'Panel area width', 'Stacked', 'Columns', 'Rows', 'Two-panel column',
+      'Full-width row', 'Panel layout', 'Text size', 'Panel width', 'Panel height', 'Width is a share of its column. Height is in text rows.',
+      'Percentage of the message log’s column', 'Panel settings', 'Character panel', 'Compact character panel', 'Message log',
+      'Top row', 'Bottom row', 'Fits 3 rows on this screen.', 'Fits 4 lines at this scale.',
+      'Export Stable save', 'Export Trunk save', 'Import save file',
+    ]
+    await setLang('zh')
+    for (const label of labels) expect(shellText(label), label).not.toBe(label)
+    await setLang('en')
+    for (const label of labels) expect(shellText(label)).toBe(label)
   })
 
   it('keeps mutation keys, colours, and raw payload; English restores the original display', async () => {

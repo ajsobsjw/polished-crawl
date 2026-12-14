@@ -1,6 +1,17 @@
 import { isZh } from './index'
 
 const copy = new Map(Object.entries({
+  'Character panel preview': '角色面板预览', 'Message log preview': '消息记录预览',
+  'Preview spell bar': '预览法术栏', 'Portrait preview': '竖屏预览', 'Sample character': '角色示例',
+  'Hold and drag a panel onto another to swap their positions. With a keyboard, press Enter on each panel.': '按住一个面板并将其拖到另一个面板上即可交换位置。使用键盘时，请在每个面板上按 Enter。',
+  'Spell bar preview': '法术栏预览', 'Panel area width': '面板区域宽度',
+  Stacked: '堆叠', Columns: '左右排列', Rows: '上下排列', 'Two-panel column': '双面板列',
+  'Full-width row': '整行面板', 'Panel layout': '面板布局', 'Text size': '文字大小',
+  'Panel width': '面板宽度', 'Panel height': '面板高度',
+  'Width is a share of its column. Height is in text rows.': '宽度按所在列的比例计算。高度以文本行数计。',
+  'Percentage of the message log’s column': '占消息记录栏的百分比',
+  'Panel settings': '面板设置', 'Character panel': '角色面板', 'Compact character panel': '紧凑角色面板',
+  'Message log': '消息记录', 'Top row': '顶部', 'Bottom row': '底部', row: '行', rows: '行',
   'Keyboard letter shortcuts': '键盘字母快捷键', Show: '显示', Hide: '隐藏',
   'Show item letters and keyboard shortcuts in menus. Auto hides them on touch devices.': '在菜单中显示物品字母和键盘快捷键。自动模式会在触屏设备上隐藏它们。',
   'Menu footers': '菜单底部操作提示',
@@ -32,6 +43,33 @@ const copy = new Map(Object.entries({
   'Log in': '登录', 'Log out': '退出登录', Register: '注册', 'Forgot password': '忘记密码', Accounts: '账号',
   'About & credits': '关于与致谢', 'What’s new': '更新内容', Play: '开始游戏', Watch: '观战',
   'Play Offline': '离线游玩', 'Back to online play': '返回联机模式', Settings: '设置', Quit: '退出',
+  'Export Stable save': '导出稳定版存档',
+  'Export Trunk save': '导出开发版存档',
+  'Import save file': '导入存档文件',
+  'Download your Stable offline save to continue on another device in Polished Crawl.': '导出稳定版离线存档，便于在另一台设备的 Polished Crawl 离线模式中继续游玩。',
+  'Download your Trunk offline save to continue on another device in Polished Crawl.': '导出开发版离线存档，便于在另一台设备的 Polished Crawl 离线模式中继续游玩。',
+  'Load an exported Polished Crawl offline save file (.orbrun-save.json) on this device.': '在本机导入导出的 Polished Crawl 离线存档文件（.orbrun-save.json）。',
+  'No saved character was found for this game version.': '未找到此游戏版本的离线角色存档。',
+  'Save is too large to export.': '存档过大，无法导出。',
+  'Invalid save file.': '无效的存档文件。',
+  'Unsupported save file format.': '不支持的存档文件格式。',
+  'Save file contains an invalid path or entry.': '存档文件包含无效路径或条目。',
+  'Save file contains invalid data.': '存档文件数据已损坏。',
+  'Save file is too large to import.': '存档文件过大，无法导入。',
+  'Save file does not contain a character save.': '存档文件中未包含角色存档。',
+  'Replace the saved character for this game version?': '此游戏版本已有离线存档，确认覆盖吗？',
+  'Could not export save.': '导出存档失败。',
+  'Could not import save.': '导入存档失败。',
+  'Could not access save database.': '无法访问本机存档。请关闭其他游戏标签页后重试。',
+  'Timed out opening save database.': '打开本机存档超时，请重试。',
+  'Timed out reading save database.': '读取本机存档超时，请重试。',
+  'Timed out writing save database.': '写入本机存档超时，导入未完成。',
+  'Could not write save database.': '写入存档数据库失败。',
+  'This save is currently open in another tab.': '此存档正在另一个标签页中运行，请先退出后再导出或导入。',
+  'Offline save transfer limit (24h)': '24 小时存档导入/导出额度',
+  'Save export and import are limited to 3 times per 24 hours.': '离线存档导出与导入每 24 小时共限 3 次，已用完请稍后再试。',
+  'Export blocked: the 24-hour save transfer limit has been reached.': '导出失败：已达到 24 小时存档传输次数上限，请等待额度恢复。',
+  'Export unavailable: no saved character exists for this game version.': '无法导出：此游戏版本没有可导出的角色存档。',
   "Pinch zoom for character and Message History": "双指缩放角色面板和消息历史",
   "Use two fingers on the character panel or in Message History to change and save its text size.": "在角色面板或消息历史上用双指缩放，即可调整并保存文字大小。",
   "Scale the character text, bars and portrait. Set the width for touch layouts in the Panels tab of the touch layout editor.": "调整角色文字、状态条和肖像的大小。触控布局的宽度可在编辑器的面板选项卡中设置。",
@@ -234,6 +272,8 @@ const copy = new Map(Object.entries({
   'Death debris lifetime': '死亡碎屑持续时间', Shared: '通用', 'Burst variation': '喷溅随机幅度',
   'Sound effects': '音效', 'Master volume': '主音量', 'Effects volume': '音效音量', 'Effect playback': '音效播放模式',
   Hints: '操作提示', 'Layout & scale': '布局与缩放', Layout: '布局', 'UI scale': '界面缩放', HUD: '游戏面板',
+  'Adjust text in the combat log, descriptions and menus.': '调整战斗日志、详情窗口和菜单的文字大小。',
+  'Standard (100%)': '标准（100%）', 'Medium text (108%)': '稍大（108%）', 'Large text (115%)': '大号（115%）',
   'Dungeon camera, health bars, lighting, animation and movement.': '设置地牢视角、生命条、光照、动画和移动效果。',
   '2.5D perspective': '2.5D 透视',
   'Off shows square tiles from directly above. On adds angled terrain and raised walls.': '关闭时从正上方观看方形图块；开启后使用倾斜视角，墙壁带有高度。',
@@ -377,7 +417,7 @@ const copy = new Map(Object.entries({
   'Layout preset': '布局预设', 'Preset name': '预设名称', 'Save preset': '保存预设',
   'Cancel naming preset': '取消命名预设', 'Save as preset…': '另存为预设…', 'Delete saved preset': '删除已保存的预设',
   Preset: '预设', 'Custom layout': '自定义布局', 'Built-in': '内置', 'My presets': '我的预设',
-  Melee: '近战', Caster: '施法', Ranged: '远程', 'Tile arrangement': '按键排列',
+  Battlemage: '战法 · 双主键', Melee: '近战', Caster: '施法', Ranged: '远程', 'Tile arrangement': '按键排列',
   'Two large': '两个大键', 'Large left': '左侧大键', 'Large right': '右侧大键', 'All small': '全用小键',
   'On your layout': '当前布局', 'Quick actions': '快捷动作', 'Inventory menu': '背包菜单', Aiming: '瞄准',
   Selected: '已选', Swap: '交换', 'No matching actions.': '找不到匹配的动作。', 'No hold action': '无长按动作', None: '无',
@@ -462,7 +502,7 @@ const copy = new Map(Object.entries({
   'Show the shortcut panel with the game menu, wands and other usable items.': '显示包含游戏菜单、魔杖及其他可用物品的快捷操作栏。',
   'Shrink the corner stats panel, including its bars and portrait.': '缩小角落的角色状态面板，包括状态条和立绘。',
   'Show your character sprite beside the stats in the corner.': '在角落的状态数据旁显示角色图像。',
-  'Show nearby monsters. Click or tap a portrait to inspect it.': '显示附近怪物。点击或轻触头像可查看详情。',
+  'Show nearby monsters. Select a group to choose which monster to inspect.': '显示附近怪物。选择一组怪物后，可以查看其中任意一只的详情。',
   'Show the explored level during play. Tap the minimap to open the full level map.': '游玩时显示当前楼层已探索区域。轻触小地图可打开完整楼层地图。',
   'Resize the overview. Every size shows the whole explored level.': '调整小地图大小。任何尺寸都显示整个已探索楼层。',
   'Align the minimap in desktop and touch landscape layouts. Touch portrait keeps it at the left edge.': '调整桌面和横屏触控布局中的小地图位置。竖屏触控时固定在左边缘。',
@@ -671,6 +711,27 @@ export function shellText(source: string): string {
     }
     return `${watchedTitle[1]} ${suffix[watchedTitle[2]]}`
   }
+  const fitsRows = /^Fits (\d+) rows? on this screen\.$/.exec(source)
+  if (fitsRows) return `此屏幕可容纳 ${fitsRows[1]} 行。`
+  const fitsLines = /^Fits (\d+) lines? at this scale\.$/.exec(source)
+  if (fitsLines) return `此缩放比例下可显示 ${fitsLines[1]} 行。`
+  const exportedSave = /^Exported (Stable|Trunk) save \((.+)\)\.$/.exec(source)
+  if (exportedSave) return `已导出${exportedSave[1] === 'Trunk' ? '开发版' : '稳定版'}存档（${exportedSave[2]}）。`
+  const importedSave = /^Imported (Stable|Trunk) save\. Choose Continue to play\.$/.exec(source)
+  if (importedSave) return `已导入${importedSave[1] === 'Trunk' ? '开发版' : '稳定版'}存档，点击「继续」即可游玩。`
+  const installBeforeImport = /^Install matching DCSS (Stable|Trunk) \((.+)\) before importing this save\.$/.exec(source)
+  if (installBeforeImport) return `导入前请先安装匹配的 DCSS ${installBeforeImport[1] === 'Trunk' ? '开发版' : '稳定版'}（${installBeforeImport[2]}）。`
+  const quotaRemaining = /^(\d+) \/ (\d+) remaining$/.exec(source)
+  if (quotaRemaining) return `剩余 ${quotaRemaining[1]} / ${quotaRemaining[2]} 次`
+  const quotaLocked = /^Locked · unlocks in (?:(\d+)h )?(?:(\d+)m)?$/.exec(source)
+  if (quotaLocked && (quotaLocked[1] || quotaLocked[2])) {
+    const h = quotaLocked[1] ? `${quotaLocked[1]} 小时` : ''
+    const m = quotaLocked[2] ? `${quotaLocked[2]} 分钟` : ''
+    return `已锁定 · ${h}${h && m ? ' ' : ''}${m}后恢复`
+  }
+  if (source === 'Locked · limit reached') return '已锁定 · 已达 24 小时上限'
+  const quotaReachedSub = /^24h transfer limit reached \((\d+)\/(\d+)\)$/.exec(source)
+  if (quotaReachedSub) return `24 小时额度已用完（${quotaReachedSub[1]}/${quotaReachedSub[2]}）`
   return copy.get(source.charAt(0).toUpperCase() + source.slice(1)) ?? source
 }
 

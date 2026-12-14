@@ -273,12 +273,12 @@ export class Render25d implements MapRenderer {
     const scale = fittedScale(this.opts.fitWidth ?? this.width, this.opts.fitHeight ?? this.height, tilt, this.opts.zoom, this.opts.fitSpan ?? undefined)
     const p = { x: center.x, y: center.y, width: this.width, height: this.height, tilt, scale, corridorCutaway: this.opts.corridorCutaway }
     if (tilt === null && !this.opts.filterScaling) {
-      const cellPixels = scale * this.dpr
-      const fitSight = this.opts.fitSpan !== null && this.opts.zoom <= 1
-      const round = fitSight ? Math.floor : Math.round
-      // Whole atlas-pixel multiples preserve every texel. A view smaller
-      // than the native resolution keeps its coverage with nearest-neighbour downsampling.
-      p.scale = (cellPixels >= 32 ? 32 * round(cellPixels / 32) : Math.min(32, Math.max(1, round(cellPixels)))) / this.dpr
+      // Keep the fitted scale in touch layouts so small zoom changes are visible.
+      // Without a fitted sight span, prefer whole atlas-pixel multiples for crisp tiles.
+      if (this.opts.fitSpan === null) {
+        const cellPixels = scale * this.dpr
+        p.scale = (cellPixels >= 32 ? 32 * Math.round(cellPixels / 32) : Math.max(1, Math.round(cellPixels))) / this.dpr
+      }
       // Snap the grid as one unit so artwork, terrain, and picking share its origin.
       const origin = project(p, -0.5, -0.5)
       p.x += (origin.x - this.snap(origin.x)) / p.scale

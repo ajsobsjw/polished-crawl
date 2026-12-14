@@ -465,6 +465,8 @@ export const TITLE_RULES: TitleRule[] = [
     to: (m) => `速度：${m[1]}（通常比你${m[2] === 'faster' ? '快' : '慢'}）`,
   },
   { re: /^Encumbrance rating: (\d+)$/, to: (m) => `负重等级：${m[1]}` },
+  { re: /^If you equipped this item, your spell failure would worsen:$/, to: () => '如果装备这件物品，你的施法失败率将上升：' },
+  { re: /^If you equipped this item, your spell failure would improve:$/, to: () => '如果装备这件物品，你的施法失败率将下降：' },
   { re: /^If you removed this item, your spell failure would improve:$/, to: () => '如果你取下这件物品，你的施法失败率会改善：' },
   {
     re: /^Your spell failure would improve by up to (\d+)% \(press '!' for details\)\.$/,

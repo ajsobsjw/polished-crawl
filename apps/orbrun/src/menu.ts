@@ -22,7 +22,7 @@ import { deviceDump, deviceMorgues, morgueDate, morgueStamp, parseMorgue, server
 import { morgueHtml } from './morgue-text'
 import { MORGUES_PATH, RC_PATH, VERSIONS_PATH } from './site'
 import type { Session } from './session'
-import { browserRcBook, browserSaveBook, CHANNEL_NAMES, buildOf, profileDatabases } from '@orbrun/offline'
+import { browserRcBook, browserSaveBook, CHANNEL_NAMES, buildOf, exportSave, getSaveTransferQuota, hasExistingSave, importSave, profileDatabases, recordSaveTransferUse, type EngineInfo } from '@orbrun/offline'
 import { readOfflineDiagnostic } from './offline-diagnostic'
 import { engines, updateApp } from './engines'
 import type { PadEvent, PadKind } from './gamepad'
@@ -53,6 +53,15 @@ const BACK = 'back'
 
 function cantRunOffline(): { sub: string; hint: string } {
   return { sub: 'Offline storage unavailable', hint: 'Open this site in a browser with service workers, IndexedDB and Web Locks enabled.' }
+}
+
+function formatUnlockCountdown(ms: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(ms / 60_000))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`
+  if (hours > 0) return `${hours}h`
+  return `${minutes}m`
 }
 
 /** how long a server has to answer for an rc file before the editor says it did not */
@@ -362,7 +371,9 @@ export class FrontEnd {
     const refreshSaves = () => {
       if (document.hidden) return
       if (this._view === 'home') void this.refreshOfflineContinue()
-      if (isMainPage(this._view) && this._view !== 'offline') this.refresh()
+      if (this._view === 'offline') {
+        if (this.home.el.querySelector('.save-transfer-quota.locked')) this.showHome()
+      } else if (isMainPage(this._view)) this.refresh()
     }
     window.addEventListener('focus', refreshSaves, { signal: this.aborter.signal })
     document.addEventListener('visibilitychange', refreshSaves, { signal: this.aborter.signal })
@@ -1154,6 +1165,7 @@ export class FrontEnd {
     const profile = server.offline && offlineRuns() ? chosen?.account.username ?? null : null
     if (this.offlineProfile !== profile) {
       this.offlineProfile = profile
+      this.emptyExportChannels.clear()
       this.unidentifiedSlots = []
       if (profile) void this.refreshOffline()
     }
@@ -1232,7 +1244,7 @@ export class FrontEnd {
       }
     }
     if (server.offline) {
-      this.offlineDownloads(rows, notices)
+      this.offlineDownloads(rows, notices, profile)
       if (profile && !rows.some(row => row.id.startsWith('play:'))) {
         rows.push({ id: 'rc', label: 'Edit rc', marker: '?', fn: () => this.showRc(getDeviceAccount(), null) })
       }
@@ -1268,6 +1280,7 @@ export class FrontEnd {
     if (page === 'play' && !loggedIn && !restoring && !s?.loggingIn && open) {
       notices.push(h('div', { class: 'hint' }, tr('Log in to play.')))
     }
+    if (page === 'offline' && this.offlineFeedback) notices.push(h('div', { class: this.offlineFeedback.kind, role: this.offlineFeedback.kind === 'error' ? 'alert' : 'status' }, tr(this.offlineFeedback.text)))
     if (this.error) { notices.push(h('div', { class: 'error' }, tr(this.error))); this.error = null }
     if (entering) {
       this.setView(page, 'polished')
@@ -1710,6 +1723,10 @@ export class FrontEnd {
   private unidentifiedSlots: string[] = []
   private offlineContinue: string | null = null
   private offlineContinueCheck = 0
+  private offlineFeedback: { kind: 'notice' | 'error'; text: string } | null = null
+  private saveTransferBusy = false
+  private emptyExportChannels = new Set<string>()
+  private checkingExportChannels = new Set<string>()
 
   private async refreshOfflineContinue() {
     const check = ++this.offlineContinueCheck
@@ -1729,7 +1746,7 @@ export class FrontEnd {
     this.showHome()
   }
 
-  private offlineDownloads(rows: Row[], notices: HTMLElement[]) {
+  private offlineDownloads(rows: Row[], notices: HTMLElement[], profile: string | null) {
     if (!offlineRuns()) {
       notices.push(h('div', { class: 'notice' }, tr(cantRunOffline().hint)))
       return
@@ -1738,11 +1755,14 @@ export class FrontEnd {
       notices.push(h('div', { class: 'notice' }, tr(`The original engine for your ${slot} character is unknown. Its save is preserved on this device.`)))
     }
     let shellUnavailable = false
+    const installedEngines: EngineInfo[] = []
     for (const channel of CHANNEL_NAMES) {
       const name = channel === 'stable' ? 'Stable' : 'Trunk'
       const { installed, info, ready, engineReady, bytes, error, progress } = engines.offer(channel)
       const update = installed && info && buildOf(info) !== buildOf(installed)
       if (installed) {
+        installedEngines.push(installed)
+        if (profile) void this.updateEmptyExportChannel(installed, profile)
         const state = ready ? 'Ready offline' : engineReady ? 'Installed' : 'Installation needs repair'
         notices.push(h('div', { class: 'hint' }, tr(`${name} · ${state} · ${installed.version}`)))
         shellUnavailable ||= engineReady && !ready
@@ -1764,7 +1784,169 @@ export class FrontEnd {
         },
       })
     }
+    if (profile && installedEngines.length) {
+      const quota = getSaveTransferQuota(localStorage)
+      const locked = quota.remaining <= 0
+      const transferOff = this.saveTransferBusy || locked
+      const unlockDetail = locked && quota.nextUnlockAt
+        ? formatUnlockCountdown(quota.nextUnlockAt - Date.now())
+        : null
+      notices.push(
+        h(
+          'div',
+          { class: `save-transfer-quota${locked ? ' locked' : ''}`, role: 'status' },
+          h('span', { class: 'quota-title' }, tr('Offline save transfer limit (24h)')),
+          h(
+            'span',
+            { class: 'quota-count' },
+            locked
+              ? tr(`Locked · ${unlockDetail ? `unlocks in ${unlockDetail}` : 'limit reached'}`)
+              : tr(`${quota.remaining} / ${quota.limit} remaining`),
+          ),
+        ),
+      )
+      for (const installed of installedEngines) {
+        const channel = installed.channel === 'trunk' ? 'trunk' : 'stable'
+        const name = channel === 'trunk' ? 'Trunk' : 'Stable'
+        rows.push({
+          id: 'export-save:' + channel,
+          marker: '>',
+          label: `Export ${name} save`,
+          sub: locked
+            ? `24h transfer limit reached (${quota.used}/${quota.limit})`
+            : this.emptyExportChannels.has(channel) ? null : installed.version,
+          hint: locked
+            ? 'Save export and import are limited to 3 times per 24 hours.'
+            : `Download your ${name} offline save to continue on another device in Polished Crawl.`,
+          off: transferOff,
+          fn: () => void this.exportOfflineSave(installed, profile),
+        })
+      }
+      rows.push({
+        id: 'import-save',
+        marker: '+',
+        label: 'Import save file',
+        sub: locked ? `24h transfer limit reached (${quota.used}/${quota.limit})` : null,
+        hint: locked
+          ? 'Save export and import are limited to 3 times per 24 hours.'
+          : 'Load an exported Polished Crawl offline save file (.orbrun-save.json) on this device.',
+        off: transferOff,
+        fn: () => void this.importOfflineSave(profile, installedEngines),
+      })
+    }
     if (shellUnavailable) notices.push(h('div', { class: 'hint' }, tr('Offline access is unavailable. Try continuing again or reconnect to refresh the app.')))
+  }
+
+  private async updateEmptyExportChannel(engine: EngineInfo, profile: string) {
+    const channel = engine.channel === 'trunk' ? 'trunk' : 'stable'
+    const check = `${profile}:${engine.version}:${channel}`
+    if (this.destroyed || this._view !== 'offline' || this.saveTransferBusy || this.checkingExportChannels.has(check)) return
+    this.checkingExportChannels.add(check)
+    try {
+      const hasSave = await hasExistingSave(indexedDB, engine, profile)
+      if (this.destroyed || this._view !== 'offline' || this.saveTransferBusy || profile !== this.offlineProfile) return
+      if (this.emptyExportChannels.has(channel) === !hasSave) return
+      if (hasSave) this.emptyExportChannels.delete(channel)
+      else this.emptyExportChannels.add(channel)
+      this.showHome()
+    } catch {
+      // Inspection failures should not hide a save that may exist.
+    } finally {
+      this.checkingExportChannels.delete(check)
+    }
+  }
+
+  private async exportOfflineSave(engine: EngineInfo, profile: string) {
+    if (this.saveTransferBusy) return
+    if (getSaveTransferQuota(localStorage).remaining <= 0) {
+      this.offlineFeedback = { kind: 'error', text: 'Export blocked: the 24-hour save transfer limit has been reached.' }
+      if (this._view === 'offline') this.showHome()
+      return
+    }
+    const channel = engine.channel === 'trunk' ? 'trunk' : 'stable'
+    this.saveTransferBusy = true
+    if (this._view === 'offline') this.showHome()
+    try {
+      const pack = await exportSave(indexedDB, localStorage, engine, profile, navigator.locks)
+      recordSaveTransferUse(localStorage)
+      this.emptyExportChannels.delete(channel)
+      const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      a.href = url
+      a.download = `polished-crawl-${pack.channel}-${pack.slot}-${stamp}.orbrun-save.json`
+      a.style.display = 'none'
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 30_000)
+      this.offlineFeedback = { kind: 'notice', text: `Exported ${pack.channel === 'trunk' ? 'Trunk' : 'Stable'} save (${pack.engine.version}).` }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Could not export save.'
+      if (msg === 'No saved character was found for this game version.') {
+        this.emptyExportChannels.add(channel)
+        this.offlineFeedback = { kind: 'error', text: 'Export unavailable: no saved character exists for this game version.' }
+      } else {
+        this.offlineFeedback = { kind: 'error', text: msg }
+      }
+    } finally {
+      this.saveTransferBusy = false
+      if (!this.destroyed && this._view === 'offline') this.showHome()
+    }
+  }
+
+  private async importOfflineSave(profile: string, installed: EngineInfo[]) {
+    if (this.saveTransferBusy) return
+    if (getSaveTransferQuota(localStorage).remaining <= 0) {
+      this.offlineFeedback = { kind: 'error', text: 'Save export and import are limited to 3 times per 24 hours.' }
+      if (this._view === 'offline') this.showHome()
+      return
+    }
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.style.position = 'fixed'
+    input.style.left = '-10000px'
+    input.accept = '.json,.orbrun-save.json,application/json'
+    input.onchange = async () => {
+      input.remove()
+      const file = input.files?.[0]
+      if (!file) return
+      if (getSaveTransferQuota(localStorage).remaining <= 0) {
+        this.offlineFeedback = { kind: 'error', text: 'Save export and import are limited to 3 times per 24 hours.' }
+        if (this._view === 'offline') this.showHome()
+        return
+      }
+      this.saveTransferBusy = true
+      if (this._view === 'offline') this.showHome()
+      try {
+        const text = await file.text()
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(text)
+        } catch {
+          throw new Error('Invalid save file.')
+        }
+        const res = await importSave(indexedDB, localStorage, parsed, profile, installed, {
+          confirmReplace: () => window.confirm(tr('Replace the saved character for this game version?')),
+          locks: navigator.locks,
+        })
+        if (!res.cancelled) {
+          recordSaveTransferUse(localStorage)
+          this.emptyExportChannels.delete(res.channel)
+          this.offlineFeedback = { kind: 'notice', text: `Imported ${res.channel === 'trunk' ? 'Trunk' : 'Stable'} save. Choose Continue to play.` }
+          await this.refreshOffline(false)
+        }
+      } catch (error) {
+        this.offlineFeedback = { kind: 'error', text: error instanceof Error ? error.message : 'Could not import save.' }
+      } finally {
+        this.saveTransferBusy = false
+        if (!this.destroyed && this._view === 'offline') this.showHome()
+      }
+    }
+    input.oncancel = () => input.remove()
+    document.body.append(input)
+    input.click()
   }
 
   private async refreshOffline(downloads = true) {

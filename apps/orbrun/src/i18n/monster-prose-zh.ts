@@ -29,6 +29,8 @@ export const MONSTER_PROSE: Record<string, string> = {
 // The first paragraph identifies the precise prose variant; the count tells
 // the renderer where the story ends and the live observations begin.
 export const MONSTER_INTROS: readonly [string, number, string][] = [
+  ['More than any other orc still breathing, she knows the blood and sacrifice', 1,
+    '没有哪个活着的兽人比她更清楚，为了让这里成为族人的避难所，他们付出了多少鲜血与牺牲。她绝不容许任何人闯入，尤其是你。'],
   ['Once a gangly and bedraggled vampire', 2, MONSTER_PROSE['Blorkula the Orcula']],
   ['This spriggan is aged and weathered from years', 1, MONSTER_PROSE.Agnes],
   ['A muscular gale centaur, armoured from head to flank', 2, MONSTER_PROSE.Boreas],

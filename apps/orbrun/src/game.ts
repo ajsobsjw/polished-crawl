@@ -8,7 +8,7 @@ import { escapeHtml, h, onDprChange } from './dom'
 import { LoadingScreen } from './loading-screen'
 import type { Session } from './session'
 import { deriveContext, deriveMode, type Context, type Mode } from './context'
-import { CONTINUE, FORCE_ATTACK, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
+import { CONTINUE, FORCE_ATTACK, HOLD_MS, LEVEL_MAP, barLabels, buttonAction, contextualLabel, doorActionLabel, featureInteractionKey, hasInteractionChoice, picksUpUnderfoot, armsTapOrHold, holdAction, resolve, screenKey, touchExtraAction, touchLabels, typedInLog, type TouchLabel, type Action, type BindingLabel, type CommandCategory, type RelDir } from './bindings'
 import { dungeonOptions } from './dungeon-options'
 import { Runner, type LastStep } from './runner'
 import { Hud, rcFont, commandShortcutPreview, type MonsterHoverPreview } from './hud'
@@ -29,7 +29,7 @@ import { SHORTCUTS, shortcutAvailableWhileTargeting } from './touch-shortcuts'
 import { touchHints, type TouchLesson } from './touch-hints'
 import { openPackKeys } from './pack-tabs'
 import { OKAY_THEN, actionNeighbour, actionTab, actionTabOf, type ActionTabId } from './action-tabs'
-import { CHARACTER_PANEL_SCALE, getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, type Settings } from './settings'
+import { applyTextPreferences, CHARACTER_PANEL_SCALE, getSettings, hideKeyboardHints, hideMenuFooters, saveSettings, TEXT_SIZE_SCALE, type Settings } from './settings'
 import { MESSAGE_LINES_AUTO, messageLinesOf, setAutoMessageLines, type SettingGroup } from './settings-rows'
 import { PerfOverlay, type LogContext } from './perf'
 import { FpsCounter } from './fps'
@@ -412,6 +412,7 @@ export class GameScreen {
     this.root.append(this.nearDeath.root, this.levelUp.root, this.levelUp.announcement, this.moreCue)
     this.perf = new PerfOverlay(this.root, () => this.perfContext())
     this.unsub.push(this.perf.watch(session))
+    applyTextPreferences(this.settings())
     this.grid = new GridHost(this.root, this.textPx())
     // a phone's text comes down to fit a phone's console (host.ts PHONE_COLS), asked again at every resize
     this.grid.setLeast(() => this.settings().layoutPreset !== 'Desktop' && isPhone())
@@ -543,6 +544,7 @@ export class GameScreen {
       gamedata: () => this.session.gamedata,
       watching: () => this.session.watching,
       onClientOverlayChange: () => {
+        this.hud.monsterPicker.close()
         this.cancelMoveSwipe()
         this.tapArmed.clear()
         this.holding = null
@@ -564,7 +566,6 @@ export class GameScreen {
     })
     this.runner = new Runner(session, {
       context: () => this.ctx,
-      facing: () => this.heading,
       direction: dir => {
         this.heading = dir
         this.ctxKey = ''
@@ -622,8 +623,13 @@ export class GameScreen {
           this.onScene()
         } else if (e.type === 'state') {
           this.inputContextDirty = true
+          const wasPreviewing = !!this.monsterPreview?.popup
           if ((e.msg.msg === 'map' && e.msg.clear) || e.msg.msg === 'game_client' || e.msg.msg === 'go_lobby') this.hud.endMapInspection()
           this.observeMonsterPreview(e.msg)
+          if (e.msg.msg === 'map' || (e.msg.msg === 'ui-push' && !this.monsterPreview?.popup) || (e.msg.msg === 'ui-pop' && !wasPreviewing) ||
+            e.msg.msg === 'menu' || e.msg.msg === 'close_menu' || e.msg.msg === 'show_dialog' || e.msg.msg === 'hide_dialog') {
+            this.hud.monsterPicker.close()
+          }
           this.feedback.observe(session.state, e.msg)
           this.nearDeath.observe(session.state, e.msg, performance.now())
           this.levelUp.observe(session.state, e.msg, performance.now(), this.settings().showLevelUpAnimation)
@@ -636,6 +642,7 @@ export class GameScreen {
           if (e.msg.msg === 'game_client' || e.msg.msg === 'go_lobby') {
             this.monsterDescriptions.clear()
             this.hud.cancelMonsterHover()
+            this.hud.monsterPicker.close()
             if (this.session.gamedata && !this.session.loading) this.finishLoadingData()
             else this.showLoading(isZh() ? '正在加载游戏数据…' : 'Loading game data…')
           }
@@ -644,6 +651,7 @@ export class GameScreen {
         } else if (e.type === 'closed') {
           this.finishMonsterPreview()
           this.hud.cancelMonsterHover()
+          this.hud.monsterPicker.close()
           this.nearDeath.clear()
           this.levelUp.clear()
           this.wake()
@@ -795,6 +803,7 @@ export class GameScreen {
     const o = st.options
     const settings = this.settings()
     const characterScale = this.characterPanelPreview ?? settings.characterPanelScale
+    const textScale = TEXT_SIZE_SCALE[settings.textSize]
     const g = this.grid.grid
     this.root.classList.toggle('hide-keyboard-hints', hideKeyboardHints(settings, this.hasTouchInput))
     const mapView = this.mapShown
@@ -845,7 +854,7 @@ export class GameScreen {
       stats: characterReady, monsters, minimap, touch, floatingInteract, hideEditTouchLayout: settings.hideEditTouchLayout,
       msgRows: messageLinesOf({ messageLines: panels.messageLines, layoutPreset: settings.layoutPreset }, st.messages.paneHeight, phoneLayout),
       autoMessageLines: panels.messageLines === MESSAGE_LINES_AUTO,
-      ...touchPanelOptions(panels), spellHeight, characterScale,
+      ...touchPanelOptions(panels), spellHeight, characterScale, messageScale: panels.messageLogScale * textScale,
       fullscreen: !!this.fullscreenButton, panelCell, panelButtons, panelVertical, swapControls: settings.swapTouchControls, controlScale: settings.touchControlHeight, movementWidth: settings.touchMovementWidth, actionsWidth: settings.touchActionsWidth,
     }) : undefined
     const phone = layoutPanels?.(settings, spellHeight, characterScale) ?? null
@@ -944,7 +953,7 @@ export class GameScreen {
       portrait: !settings.showCharacterPortrait, monsters: !monsters || (mobile && hideStats),
       actionPanel: !settings.showActionPanel,
       desktopMenu: manualDesktop,
-    }, characterScale, phone, phone?.portrait ? layoutPanels : undefined)
+    }, characterScale, phone, phone?.portrait ? layoutPanels : undefined, textScale)
     const msgPx = this.grid.px(cells.messages)
     const log = hideMessages || !msgPx.width ? null : msgPx
     const compactChat = phone ? !phone.sidebarChatHeight : this.grid.phone
@@ -997,14 +1006,16 @@ export class GameScreen {
     if (this.pinch?.kind === 'dungeon') this.cancelDrag()
     this.cancelCharacterPinch()
     const wasDesktop = this.settingsCache?.layoutPreset === 'Desktop'
+    const oldTextSize = this.settingsCache?.textSize
     this.settingsCache = null
     const st = this.settings()
     this.nearDeath.setOptions(st)
     if (!st.showLevelUpAnimation) this.levelUp.stopAnimation()
-    document.documentElement.style.setProperty('--ui-scale', String(st.uiScale))
+    applyTextPreferences(st)
     this.grid.setTextSize(this.textPx())
     if (wasDesktop !== (st.layoutPreset === 'Desktop')) this.grid.fit()
     this.shrinkText()
+    if (st.textSize !== oldTextSize) this.overlays.refitCrt()
     if (this.renderer instanceof Render25d) this.renderer.setOptions(this.worldOptions(st))
     else if (this.renderer instanceof Render2d) {
       this.renderer.setOptions({ liquidMotion: st.liquidMotion, lighting: st.depthLighting,
@@ -1678,6 +1689,7 @@ export class GameScreen {
   }
 
   private onScene() {
+    this.hud.monsterPicker.close()
     const now = this.sceneTime ?? performance.now() / 1000
     const scene = this.session.scene
     this.extendedSight ||= hasExtendedSight(scene)
@@ -1967,8 +1979,10 @@ export class GameScreen {
       ev.preventDefault()
       return
     }
+    if (ev.key !== 'Escape' && target?.closest?.('.monster-picker')) return
     this.hud.cancelPendingMonsterHover()
-    if ((ev.key === 'Escape' && this.hud.dismissMonsterTooltip()) || this.monsterPreview) {
+    if ((ev.key === 'Escape' && (this.hud.monsterPicker.close(true) || this.hud.dismissMonsterTooltip())) ||
+      (this.monsterPreview && !target?.closest?.('.monster-inspect'))) {
       ev.preventDefault()
       return
     }
@@ -2181,6 +2195,7 @@ export class GameScreen {
       this.messageTap = null
       this.hud.cancelTouchPresses()
       this.hud.cancelMonsterHover()
+      this.hud.monsterPicker.close()
       this.cancelDrag()
     }
     window.addEventListener('blur', this.onWindowBlur)
@@ -2216,6 +2231,7 @@ export class GameScreen {
   back() {
     if (this.loading.hasActions) { this.loading.back(); return }
     if (this.hud?.editingLayout) { this.hud.closeLayoutEditor(); return }
+    if (this.hud.monsterPicker.close(true)) return
     if (this.ctx.mode === 'command' && !this.session.watching && !this.overlays.hasClientOverlay && !this.chat.capturing) {
       this.runner.send(cm.input('S'))
       return
@@ -2244,7 +2260,7 @@ export class GameScreen {
       const { x, y, item } = target
       return { mode: 'levelmap', x, y, key: JSON.stringify(['levelmap', scene.levelKey, x, y, item.label]) }
     }
-    if (this.ctx.mode !== 'command' || !scene.playerOnLevel || !picksUpUnderfoot(this.ctx)) return
+    if (this.ctx.mode !== 'command' || !scene.playerOnLevel || hasInteractionChoice(this.ctx) || !picksUpUnderfoot(this.ctx)) return
     const cell = cellUnder(scene)
     if (cell?.visibility !== 'visible') return
     const { x, y } = cell
@@ -2359,6 +2375,7 @@ export class GameScreen {
     if (this.hud?.editingLayout) return
     this.hud.cancelMonsterHover()
     const t = ev.target instanceof Element ? ev.target : null
+    this.hud.monsterPicker.dismissOutside(t)
     const touch = ev.pointerType === 'touch'
     if (touch && !ev.isPrimary) {
       this.messageTap = null
@@ -2367,6 +2384,7 @@ export class GameScreen {
     if (t?.closest('.fullscreen-control, .system-menu-button, .layout-launcher')) return
     this.wake()
     this.pointerClosed = false
+    if (t?.closest('.monster-picker, .monster-inspect')) return
     // a finger anywhere (a menu's row, a prompt's chip) is the finger speaking: the touch bar comes up for it
     if (touch) {
       this.inputFrom('touch')
@@ -2810,11 +2828,35 @@ export class GameScreen {
         break
       }
       case 'interact':
-        this.overlays.showChoices(isZh() ? '交互' : 'Interact', [
-          { label: contextualLabel(this.ctx), run: () => this.runner.contextual(false) },
-          { label: isZh() ? '拾取物品' : 'Pick up items', run: () => this.runner.contextual(true) },
-        ])
+      case 'doors': {
+        const { player: { x, y }, levelKey } = this.session.scene
+        const { under, doors = [] } = this.ctx
+        const stillHere = () => {
+          this.prepareInput()
+          const scene = this.session.scene
+          return scene.playerOnLevel && scene.levelKey === levelKey && scene.player.x === x && scene.player.y === y && this.ctx.mode === 'command'
+        }
+        const zh = isZh()
+        const directions = zh ? ['北', '东北', '东', '东南', '南', '西南', '西', '西北']
+          : ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+        const choices: { label: string; run(): void }[] = []
+        if (under.kind === 'feature' && featureInteractionKey(under.feature)) {
+          const label = contextualLabel(this.ctx)
+          choices.push({ label, run: () => {
+            if (stillHere() && this.ctx.under.kind === 'feature' && featureInteractionKey(this.ctx.under.feature) && contextualLabel(this.ctx) === label) this.runner.contextual(false)
+          } })
+        }
+        if (under.kind === 'item' || under.kind === 'feature' && under.items) {
+          choices.push({ label: zh ? '拾取物品' : 'Pick up items', run: () => { if (stillHere()) this.runner.contextual(true) } })
+        }
+        for (const door of doors) choices.push({
+          label: `${tLabel(doorActionLabel(door.action))} · ${directions[door.dir]}`,
+          run: () => { if (stillHere()) this.runner.interactDoor(door) },
+        })
+        const title = op === 'doors' ? (zh ? '选择门' : 'Choose a door') : (zh ? '交互' : 'Interact')
+        if (choices.length) this.overlays.showChoices(title, choices)
         break
+      }
       case 'palette':
         this.overlays.showPalette(category || 'command', section)
         break

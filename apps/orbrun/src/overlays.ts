@@ -39,7 +39,7 @@ import { ACTION_TABS, actionNeighbour, actionTabOf, type ActionTabId } from './a
 import type { Button, PadKind } from './gamepad'
 import { DEFAULT_YESNO, isFocusMode, promptLead, type Context, type Mode, type ParsedPrompt, type Switch } from './context'
 import type { InputDevice } from './game'
-import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
+import { choiceLabel, describeDisplay, menuLabel, menuTitle, newgameTitle, displayProse, formattedLabel, powerRows, godCost, godLine, godHeading, godProse, godServiceFee } from './i18n/game-display'
 import { monsterDetailLine, monsterQuotePane, monsterStatusPane } from './i18n/monster-detail'
 import { featureBody } from './i18n/feature-detail'
 import { dungeonOverviewHtml, isDungeonOverview, translateCharOverview } from './i18n/char-overview'
@@ -260,12 +260,22 @@ function wrapCharOverviewWideCells(html: string): string {
 }
 
 /** ui-layouts.js fmt_body_txt: a paragraph to each blank line; each paragraph's lines kept fit for a narrow popup (console-text.ts) */
+function descriptionParagraph(text: string, monster: boolean, details: boolean): string {
+  const html = consoleHtml(text, monster, details)
+  const plain = formattedStringToText(text)
+  // Keep console columns, stat lines and generated grids at their original metrics.
+  const prose = /[\u3400-\u9fff]/.test(plain) && /[。！？]\s*$/.test(plain) &&
+    !/\n|\t| {2,}|^\s/.test(plain) && !/class="(?:describe-|ctable|grid|form-|keep|right)/.test(html)
+  const note = /^(?:[“"「]|——|储藏搜索词|菜单\/着色前缀)/.test(plain.trimStart()) && !/class="(?:describe-|ctable|grid|form-)/.test(html)
+  return '<div class="describe-paragraph' + (note ? ' reading-note' : prose ? ' reading-prose' : '') + '">' + html + '</div>'
+}
+
 function fmtBody(txt: string, localizedMonster = false, localizedDetails = false): string {
   return txt
     .split('\n\n')
     .filter((s) => s !== '')
     .map((s) => localizedMonster || localizedDetails
-      ? '<div class="describe-paragraph">' + consoleHtml(s, localizedMonster, localizedDetails) + '</div>'
+      ? descriptionParagraph(s, localizedMonster, localizedDetails)
       : '<pre>' + consoleHtml(s) + '</pre>')
     .join('')
 }
@@ -329,12 +339,10 @@ function godPane(d: Record<string, unknown>, pane: number): HTMLElement {
   powers.append(h('div', { class: 'power' }, h('div', null, shellText('Granted powers')), h('div', null, shellText('(Cost)'))))
   // the server's list arrives as a block of lines; the official client drops its
   // heading and its trailing blank, then splits each line into the power and its cost
-  for (const line of str('powers_list').split('\n').slice(3, -1)) {
-    const m = /^(<[a-z]*>)?(.*\.) *(\(.*\))?$/.exec(line)
-    if (!m) continue
-    const power = isZh() ? godLine(m[2]) : m[2]
-    const cost = isZh() ? godCost(m[3] || '') : m[3] || ''
-    powers.append(h('div', { class: 'power fg' + (m[1] === '<darkgrey>' ? 8 : colour) }, h('div', null, power), h('div', null, cost)))
+  for (const entry of powerRows(str('powers_list'))) {
+    const power = isZh() ? godLine(entry.label) : entry.label
+    const cost = isZh() ? godCost(entry.cost) : entry.cost
+    powers.append(h('div', { class: 'power fg' + (entry.inactive ? 8 : colour) }, h('div', null, power), h('div', null, cost)))
   }
   body.append(powers)
   return body
@@ -2451,11 +2459,11 @@ export class Overlays {
 
   private renderCharacterDump(el: HTMLElement, text: string, items: Focusable[], row: number) {
     const plain = formattedStringToSpans(text).map(span => span.text).join('')
-    const body = h('textarea', { class: 'body dump-text', readonly: true, 'aria-label': 'Character dump text', spellcheck: 'false' })
+    const body = h('textarea', { class: 'body dump-text', readonly: true, 'aria-label': controlText('Character dump text'), spellcheck: 'false' })
     body.value = plain
     const status = h('span', { role: 'status' })
     const copy = async () => {
-      status.textContent = await copyText(plain) ? 'Copied' : 'Select the text to copy it manually.'
+      status.textContent = controlText(await copyText(plain) ? 'Copied' : 'Select the text to copy it manually.')
     }
     const download = () => {
       const url = URL.createObjectURL(new Blob([plain], { type: 'text/plain;charset=utf-8' }))
@@ -2467,9 +2475,9 @@ export class Overlays {
     }
     const controls = h('div', { class: 'footer dump-actions' })
     for (const [col, [label, activate]] of ([['Copy', copy], ['Download', download]] as const).entries()) {
-      const button = h('button', { class: 'btn', type: 'button', onclick: activate }, label)
+      const button = h('button', { class: 'btn', type: 'button', onclick: activate }, controlText(label))
       controls.append(button)
-      items.push({ id: label, label, el: button, activate, row, col })
+      items.push({ id: label, label: controlText(label), el: button, activate, row, col })
     }
     el.append(body, controls)
     controls.append(status)
@@ -2863,7 +2871,7 @@ export class Overlays {
   }
 
   /** The overlay stack resized: where the skills screen's layout no longer fits its room, the next update builds it again. */
-  private refitCrt() {
+  refitCrt() {
     this.invalidatePaging()
     const f = this.crtFitted
     if (!f?.el.isConnected) return
@@ -3283,7 +3291,7 @@ export class Overlays {
     const baseSkill = isZh() && ti.tag === 'skill_target' ? /^Enter a base skill target for (.+?):?\s*$/.exec(ti.prompt || '') : null
     const header = skill
       ? h('div', { class: 'header' }, h('span', { class: 'what' }, isZh() ? '技能目标' : 'Skill target'), h('span', { class: 'skill' }, t(skill[1])))
-      : h('div', { class: 'header', html: formattedStringToHtml(baseSkill ? `请输入${t(baseSkill[1])}的基础技能目标：` : ti.prompt || (isZh() ? '在此输入（按 ESC 取消）：' : 'Input here (ESC to cancel): ')) })
+      : h('div', { class: 'header', html: formattedStringToHtml(baseSkill ? `请输入${t(baseSkill[1])}的基础技能目标：` : (ti.prompt && formattedLabel(ti.prompt, promptText)) || (isZh() ? '在此输入（按 ESC 取消）：' : 'Input here (ESC to cancel): ')) })
     el.append(header, h('div', { class: 'body' }, input))
     // the keys, for a keyboard: the pad's keyboard brings its own line, and stands this one down (styles.css)
     if (skill) el.append(h('div', { class: 'keys-hint' }, h('span', null, h('b', null, 'Enter'), isZh() ? ' 设定' : ' set'), h('span', null, h('b', null, '-'), isZh() ? ' 清除' : ' clear'), h('span', null, h('b', null, 'Esc'), isZh() ? ' 取消' : ' cancel')))
@@ -3766,6 +3774,7 @@ export class Overlays {
     const shownTitle = controlText(title)
     const shownRecent = recent ? controlText(recent.title) : ''
     const el = h('div', { class: 'popup menu game command-menu', dataset: recent ? {} : { remember: title } })
+    if (!recent && choices.length <= 8) el.classList.add('short-choices')
     const primary = this.choiceRows(choices)
     const history = recent ? this.choiceRows(recent.choices) : []
     const items = [...primary, ...history]
