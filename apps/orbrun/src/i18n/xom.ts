@@ -24,6 +24,8 @@ const lines = new Map([
   ['Xom thinks this is hilarious!', '佐姆觉得这简直太好笑了！'],
   ['Xom roars with laughter!', '佐姆放声大笑！'],
   ['Xom snickers.', '佐姆偷笑了一声。'],
+  ['Xom smiles on you.', '佐姆向你微笑。'],
+  ["Xom's power touches your surroundings.", '佐姆的力量波及了你周围的环境。'],
   ['Xom snickers loudly.', '佐姆忍不住笑出了声。'],
   ['Xom makes something happen.', '佐姆又搞出了点动静。'],
   ['Xom revives you!', '佐姆让你复活了！'],

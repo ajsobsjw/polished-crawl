@@ -48,6 +48,7 @@ import { controlText } from './i18n/controls'
 import { shellText } from './i18n/shell'
 import { spellSchools } from './i18n/titles'
 import { isZh, t, tMore, tTitle } from './i18n'
+import { stashQuery } from './i18n/items'
 import { translateMessageHistory } from './i18n/messages'
 import { promptOptionText, promptText } from './i18n/prompts'
 import {
@@ -3369,6 +3370,7 @@ export class Overlays {
     input.inputMode = target.numpad ? 'none' : ''
     input.addEventListener('keydown', (ev) => {
       ev.stopPropagation()
+      if (ev.isComposing || ev.keyCode === 229) return
       if (ev.key === 'Escape') {
         ev.preventDefault()
         target.cancel()
@@ -3421,7 +3423,8 @@ export class Overlays {
       this.hooks.send(cm.key(21))
       this.hooks.send(cm.key(11))
     }
-    this.hooks.send(cm.textInput(text + String.fromCharCode(finalChar)))
+    const query = tag === 'stash_search' && isZh() ? stashQuery(text) : text
+    this.hooks.send(cm.textInput(query + String.fromCharCode(finalChar)))
     if (tag === 'stash_search' && finalChar === 13) this.hooks.onItemSearchSubmitted?.(text)
   }
 

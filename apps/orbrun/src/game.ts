@@ -1964,6 +1964,7 @@ export class GameScreen {
   }
 
   private onKeyDown(ev: KeyboardEvent) {
+    if (ev.isComposing || ev.keyCode === 229) return
     if (this.hud?.editingLayout) return
     if (this.loading.hasActions) {
       if (ev.key === 'Escape') {
@@ -2891,7 +2892,7 @@ export class GameScreen {
         const recent = this.touchControls ? this.itemSearchHistory.recent() : []
         this.overlays.showChoices(isZh() ? '查找物品' : 'Find items', [
           { label: 'Items on this level', sub: isZh() ? '当前楼层已知物品' : 'known items on the current floor', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems('.') },
-          { label: 'Search items…', sub: isZh() ? '在已探索楼层中搜索' : 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems() },
+          { label: 'Search items…', sub: isZh() ? '可搜中文名，如「闪烁卷轴」' : 'search across explored levels', tile: 'CMD_SEARCH_STASHES', run: () => this.runner.findItems() },
         ], undefined, recent.length ? {
           title: isZh() ? '最近搜索' : 'Recent searches',
           choices: recent.map(query => ({

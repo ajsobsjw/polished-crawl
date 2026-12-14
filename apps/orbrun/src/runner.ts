@@ -1,6 +1,8 @@
 import { cm, formattedStringToText, Keys, MouseMode, MSGCH, UiState, type ClientMessage, type TextInputState } from '@orbrun/webtiles'
 import { cellUnder, dirFromDelta, type Dir8 } from '@orbrun/scene'
 import type { Session } from './session'
+import { isZh } from './i18n'
+import { stashQuery } from './i18n/items'
 import { AUTOFIGHT, featureInteractionKey, hasInteractionChoice, type Action, type CommandCategory, type KeyOrText, type RelDir } from './bindings'
 import { deriveMode, type Context, type DoorInteraction, type Mode } from './context'
 import type { FocusOp } from './focus'
@@ -164,7 +166,7 @@ export class Runner {
       }
       const timer = setTimeout(() => {
         finish()
-        this.hooks.status('Item search timed out')
+        this.hooks.status(isZh() ? '物品搜索超时，请重试' : 'Item search timed out')
       }, 5000)
       const unsub = this.session.on(e => {
         if (done) return
@@ -176,14 +178,15 @@ export class Runner {
         } else if (st.textInput?.tag === 'stash_search') {
           const prompt = st.textInput
           finish()
-          if (prompt.maxlen && query.length > prompt.maxlen) {
-            this.hooks.status('Recent search is too long for this game')
+          const term = isZh() ? stashQuery(query) : query
+          if (prompt.maxlen && term.length > prompt.maxlen) {
+            this.hooks.status(isZh() ? '最近的搜索词太长，请缩短后重试' : 'Recent search is too long for this game')
             return
           }
           // Match the ordinary text field's submission, including clearing RC/history prefill.
           this.send(cm.key(21))
           this.send(cm.key(11))
-          this.send(cm.textInput(query + '\r'))
+          this.send(cm.textInput(term + '\r'))
           this.hooks.onItemSearchSubmitted?.(query, prompt)
         }
       })

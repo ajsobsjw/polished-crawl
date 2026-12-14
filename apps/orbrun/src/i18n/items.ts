@@ -245,6 +245,28 @@ const PROP_LABELS: Record<string, string> = {
 }
 
 /** Label of a property row: "rPois" → 毒抗, "*Rats" → 鼠群, "MP+10" → 法力+10. */
+// Match whole names only: stash searches also accept regexes, inscriptions and
+// engine-specific prefixes. Never rewrite a fragment of a custom query.
+const stashTerms = new Map<string, string>([
+  ['药水', 'potion'], ['卷轴', 'scroll'], ['戒指', 'ring'], ['护身符', 'amulet'],
+  ['魔杖', 'wand'], ['法杖', 'staff'], ['武器', 'weapon'], ['护甲', 'armour'],
+  ['斗篷', 'cloak'], ['手套', 'gloves'], ['靴子', 'boots'], ['头盔', 'helmet'],
+  ['盾牌', 'shield'], ['魔法药水', 'potion of magic'], ['经验药水', 'potion of experience'],
+  ['狂怒药水', 'potion of berserk rage'], ['加速药水', 'potion of haste'],
+])
+for (const [name, zh] of Object.entries(SCROLL_NAMES)) {
+  if (!stashTerms.has(`${zh}卷轴`)) stashTerms.set(`${zh}卷轴`, `scroll of ${name}`)
+}
+for (const name of ['curing', 'heal wounds', 'haste', 'might', 'brilliance', 'invisibility',
+  'resistance', 'cancellation', 'lignification', 'attraction', 'mutation', 'ambrosia', 'berserk rage',
+  'enlightenment', 'moonshine', 'degeneration', 'flight']) {
+  stashTerms.set(`${SUFFIXES[`of ${name}`]}药水`, `potion of ${name}`)
+}
+
+export function stashQuery(text: string): string {
+  return stashTerms.get(text.trim()) ?? text
+}
+
 export function propLabel(label: string): string {
   return PROP_LABELS[label] ?? propToken(label)
 }

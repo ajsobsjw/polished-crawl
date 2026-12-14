@@ -355,6 +355,29 @@ for (const { tag, command, value, width, enter } of [
   }
 }
 
+test.describe('Chinese stash search', () => {
+  test.use({ appLanguage: 'zh' })
+  test('IME confirmation does not submit; only whole translated names are converted', smoke, async ({ page }) => {
+    await page.goto('/testbed/map-lifecycle.html')
+    await expect(page.locator('.hud .stats')).toBeVisible()
+    await page.keyboard.press('Control+f')
+    await page.evaluate(() => window.__orbrunMapLifecycle.receive({ msg: 'init_input', type: 'messages', tag: 'stash_search', maxlen: 99 }))
+    const field = page.locator('.tag-stash_search input')
+    await expect(field).toBeFocused()
+    const sent = () => page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent)
+    const before = await sent()
+    await field.fill('shan')
+    await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })
+    await field.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true })
+    expect(await sent()).toEqual(before)
+    for (const [input, term] of [['闪烁卷轴', 'scroll of blinking'], ['治愈药水', 'potion of curing'], ['卷轴|ring', '卷轴|ring']]) {
+      await field.fill(input)
+      await field.press('Enter')
+      expect((await sent()).at(-1)).toEqual(cm.textInput(term + '\r'))
+    }
+  })
+})
+
 test('held online commands keep their original repeat delivery during a late reply', smoke, async ({ page }) => {
   const account = { serverId: 'cdi', username: 'pacing-test' }
   await page.addInitScript(account => {
