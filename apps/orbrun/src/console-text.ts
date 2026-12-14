@@ -325,6 +325,20 @@ export function consoleHtml(text: string, localizedMonster = false, localizedDet
   let run = { by: 0, end: -1 }
   for (let i = 0; i < lines.length; i++) {
     if (localizedDetails) {
+      // Keep each value with its label (including any colour spans). Compact
+      // adjacent spell metrics only; long formulae can wrap on their own line.
+      const metric = /^\s*(?:威力|伤害|射程|噪音|防御|抗性)：\s*\S/
+      if (metric.test(rows[i]) && metric.test(rows[i + 1] ?? '')) {
+        let end = i + 2
+        while (end < rows.length && metric.test(rows[end])) end++
+        const cells = lines.slice(i, end).map((line, offset) => {
+          const row = rows[i + offset]
+          return `<span>${spansHtml(slice(line, row.length - row.trimStart().length, row.length))}</span>`
+        }).join('')
+        out.push({ html: `<span class="describe-metrics">${cells}</span>`, block: true, empty: false })
+        i = end - 1
+        continue
+      }
       // These are independent labelled fields, not a sentence padded to fit
       // the engine's English terminal. Wrap between fields where possible.
       const field = /(?:^\s*| {2,})(等级|学派|失败率|基础命中|基础伤害|基础攻击延迟|基础护甲值|基础格挡值|负重等级|每回合最多格挡|闪避)：/g

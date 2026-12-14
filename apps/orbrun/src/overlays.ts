@@ -264,6 +264,9 @@ function wrapCharOverviewWideCells(html: string): string {
 function descriptionParagraph(text: string, monster: boolean, details: boolean): string {
   const html = consoleHtml(text, monster, details)
   const plain = formattedStringToText(text)
+  if (details && /^储藏搜索词/.test(plain.trimStart()) && window.matchMedia('(max-width: 600px)').matches) {
+    return '<details class="describe-prefixes reading-note"><summary>搜索词与菜单前缀</summary>' + html + '</details>'
+  }
   // Keep console columns, stat lines and generated grids at their original metrics.
   const prose = /[\u3400-\u9fff]/.test(plain) && /[。！？]\s*$/.test(plain) &&
     !/\n|\t| {2,}|^\s/.test(plain) && !/class="(?:describe-|ctable|grid|form-|keep|right)/.test(html)

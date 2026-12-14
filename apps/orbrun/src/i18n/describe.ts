@@ -7,6 +7,7 @@ import { getLang, setProseLookup } from './index'
 import { MANUAL_PROSE } from './manual-zh'
 import { EGO_PROSE, egoHeading, translateEgoProse } from './egos'
 import { previewDescriptions } from './preview-content'
+import { detailVariants } from './detail-variants'
 import { godKey } from './gods'
 import { abilityProse, abilityProseVariants } from './ability-prose'
 import { MONSTER_INTROS, MONSTER_PROSE, MONSTER_STATUS_PROSE, MONSTER_PROSE_PAIRS } from './monster-prose-zh'
@@ -309,6 +310,21 @@ function plainOf(para: string): string {
   return norm(para.replace(/<[^>]*>/g, '').replace(/SPELLSET_PLACEHOLDER/g, ''))
 }
 
+// Remove terminal line breaks within Chinese sentences, not paragraph breaks,
+// lists or live rows. The same body can be wrapped differently by WebTiles.
+function flowDetail(text: string): string {
+  return text.replace(/(?<=[\p{Script=Han}，、；。！？）])\n(?![火冰气土]（[东西南北]）：)(?=\p{Script=Han})/gu, '')
+}
+
+function spellPassage(source: string, fallback: string | null): string | null {
+  const plain = plainOf(source)
+  const variant = detailVariants.get(plain)
+  if (variant) return variant
+  const pair = lookupProse(plain)
+  // Prefer the typed spell entry, whose paragraph breaks are still intact.
+  return pair ? fallback ?? pair : null
+}
+
 export function zhDescribe(title: string, body: string, type?: string): string | null {
   if (getLang() !== 'zh' || !dict || !body) return null
   const paras = body.split(/\n[ \t]*\n/)
@@ -325,9 +341,9 @@ export function zhDescribe(title: string, body: string, type?: string): string |
     for (let end = Math.min(paras.length, idx + 8); end >= idx + 2; end--) {
       const source = paras.slice(idx, end).join('\n\n')
       if (/SPELLSET_PLACEHOLDER|(?:^|\n)\s*(?:<[^>]+>)*_{5,}/.test(source)) continue
-      const translated = lookupProse(source)
+      const translated = detailVariants.get(plainOf(source)) ?? lookupProse(source)
       if (translated) {
-        out.splice(idx, end - idx, translated)
+        out.splice(idx, end - idx, flowDetail(translated))
         matchedItem = changed = true
         break
       }
@@ -372,7 +388,8 @@ export function zhDescribe(title: string, body: string, type?: string): string |
     const opening = runtimeAt < 0 ? paras[idx] : openingLines.slice(0, runtimeAt).join('\n')
     const next = paras[idx + 1] ?? ''
     const hasProseTail = /^[A-Za-z(]/.test(plainOf(next)) && !/^(?:[\w /-]+:|You |If you |It (?:can|cannot) be )/.test(plainOf(next))
-    prose = !opening ? null : renderedItemProse(name.toLowerCase(), plainOf(opening)) ?? lookupProse(opening) ?? (hasProseTail ? prose?.split(/\n[ \t]*\n/)[0] : prose) ?? null
+    prose = !opening ? null : detailVariants.get(plainOf(opening)) ?? renderedItemProse(name.toLowerCase(), plainOf(opening)) ?? lookupProse(opening) ?? (hasProseTail ? prose?.split(/\n[ \t]*\n/)[0] : prose) ?? null
+    if (prose) prose = flowDetail(prose)
     if (prose && runtimeAt > 0) prose += '\n' + openingLines.slice(runtimeAt).join('\n')
   }
   if (type === 'describe-monster' && /(?:^|\n)\s*(?:<[^>]+>)*\s*(?:Max HP:|Attack\s+Max Damage|SPELLSET_PLACEHOLDER|You have about)/.test(paras[idx])) prose = null
@@ -383,16 +400,24 @@ export function zhDescribe(title: string, body: string, type?: string): string |
   if (!prose && (!type || type === 'describe-god') && proseMap) {
     prose = proseMap.get(plainOf(paras[idx])) ?? null
   }
-  if (prose) {
-    if (type === 'describe-spell') {
+  if (type === 'describe-spell') {
       // Both spell panels append runtime text after the entire database
       // entry. The monster panel has no Level/School heading.
       const stats = /\n+(?=[ \t]*(?:Level: \d+[ \t]+Schools?:|Range\s*:|Defences\s*:|Resists\s*:|[^\n]+ creates living [^\n]+ spells\.|If you are struck by this,|You currently have no enchantments that could be removed by this\.|<magenta>(?:This spell cannot be performed|When cast) via Aphotic Marionette|[^\n]+ can sustain at most [^\n]+ summoned by this spell\.|Chance to defeat your Will:|You cannot be affected by this spell right now\.|_{5,}\s*(?:\n|$)))/.exec(body)
-      if (stats) {
-        const tail = body.slice(stats.index + stats[0].length)
-        return prose + '\n\n' + localizeSpellQuotes(tail)
-      }
+    const source = stats ? body.slice(0, stats.index) : body
+    const tail = stats ? body.slice(stats.index + stats[0].length) : ''
+    const parts = source.split(/\n[ \t]*\n/)
+    // Match longest first: an opening paragraph may itself be a catalogue hit.
+    // Keep unknown notes after a known passage, even on pages without stats.
+    for (let end = Math.min(parts.length, idx + 8); end > idx; end--) {
+      const passage = parts.slice(idx, end).join('\n\n')
+      if (passage.includes('SPELLSET_PLACEHOLDER')) continue
+      const entry = spellPassage(passage, prose)
+      if (entry) return [flowDetail(entry), ...parts.slice(end), localizeSpellQuotes(tail)].filter(Boolean).join('\n\n')
     }
+    if (stats && prose && source.trim()) return flowDetail(prose) + '\n\n' + localizeSpellQuotes(tail)
+  }
+  if (prose) {
     // Keep the spellset slot marker (it is replaced by the real list later).
     const slot = /(?:<[^>]*>)?SPELLSET_PLACEHOLDER/.exec(paras[idx])?.[0] ?? ''
     out[idx] = prose + slot

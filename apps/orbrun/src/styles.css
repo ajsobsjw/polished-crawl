@@ -3608,6 +3608,53 @@ canvas.minimap { display: block; image-rendering: pixelated; }
   margin-bottom: 0.6em;
 }
 
+.popup .describe-metrics > span {
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .popup:is(.type-describe-spell, .type-describe-item):lang(zh) .localized-describe {
+    line-height: 1.4;
+  }
+  .popup:is(.type-describe-spell, .type-describe-item):lang(zh) .describe-paragraph {
+    margin-bottom: 0.38em;
+    font-weight: 400;
+  }
+  .popup:is(.type-describe-spell, .type-describe-item):lang(zh) .describe-paragraph:not(:has(.grid, .ctable, .form-scroll)) {
+    font-size: var(--zh-copy);
+  }
+  .popup .localized-describe .describe-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.08em 0.9em;
+    margin-bottom: 0.2em;
+  }
+  .popup .localized-describe .describe-metrics > span {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .popup .localized-describe :is(.describe-metrics, .describe-fields) {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  .popup:is(.type-describe-spell, .type-describe-item) .localized-describe .rule {
+    height: 0.5em;
+    overflow: hidden;
+    color: transparent;
+    border-bottom: 1px solid #484848;
+  }
+  .popup .describe-prefixes > summary {
+    padding: 0.65em 0;
+    color: #d3c4a3;
+    cursor: pointer;
+    border-top: 1px solid #484848;
+  }
+  .popup .localized-describe .reading-note span[style*="color"] {
+    color: inherit !important;
+  }
+}
+
 .popup .describe-fields {
   display: flex;
   flex-wrap: wrap;

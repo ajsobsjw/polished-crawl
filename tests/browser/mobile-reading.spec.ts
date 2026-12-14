@@ -43,7 +43,21 @@ for (const width of [320,360,390,430,1280]) test(`reading ${width} @smoke`, asyn
       expect(size).toBeLessThanOrEqual(m.heading)
       expect(m.heading - size).toBeLessThanOrEqual(2)
     }
-    if (id === 'randart-armour') console.log(width, m)
+    if (id === 'randart-armour' && width < 600) {
+      const summary = body.locator('summary')
+      const before = await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.length)
+      await expect(body).toContainText('6.9 → 5.4')
+      await summary.tap()
+      await expect(body.locator('details[open]')).toContainText('{inventory}')
+      expect((await measure()).excess).toBeLessThanOrEqual(1)
+      expect(await page.evaluate(() => window.__orbrunMapLifecycle.snapshot().sent.length)).toBe(before)
+    }
+    if (id === 'spell-magic-dart' && width < 600) {
+      const metrics = body.locator('.describe-metrics > span')
+      await expect(metrics).toHaveCount(4)
+      expect(await metrics.evaluateAll(nodes => new Set(nodes.map(n => n.getBoundingClientRect().top)).size)).toBeLessThan(4)
+      await expect(body).toContainText('1d6')
+    }
     count+=m.fonts.length
     await page.evaluate(()=>window.__orbrunMapLifecycle.receive({msg:'ui-pop'}))
     await expect(body).toHaveCount(0)

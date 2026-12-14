@@ -1,9 +1,25 @@
 ﻿import { afterEach, expect, it } from 'vitest'
 import { setLang } from '../src/i18n'
+import { loadDescript } from '../src/i18n/describe'
 import { describeDisplay, displayProse } from '../src/i18n/game-display'
 import samples from './fixtures/describes.json'
 
 afterEach(() => setLang('en'))
+
+it('distinguishes spell versions and keeps live notes after multi-paragraph prose', async () => {
+  await setLang('zh')
+  await loadDescript()
+  const show = (body: string) => describeDisplay('describe-spell', 'Invisibility', body).body
+  const source = 'Turns the caster invisible and randomly displaces them a short distance away.\n\nWhile an enemy is invisible to you, your accuracy against them is reduced and\nyou suffer a major penalty to your evasion and ability to block any attacks they make against you.'
+  expect(show('Turns the caster invisible.')).not.toContain('随机移')
+  for (const suffix of ['', '\nLevel: 6        School: Hexes        Fail: 22%']) {
+    const shown = show(source + '\n\n<yellow>17/24</yellow>' + suffix)
+    expect(shown.match(/随机移/g)).toHaveLength(1)
+    expect(shown).not.toContain('While an enemy')
+    expect(shown).toContain('<yellow>17/24</yellow>')
+    if (suffix) expect(shown).toContain('失败率：22%')
+  }
+})
 
 it('keeps live stats and spell slots while localizing both engines’ wrapped detail passages', async () => {
   await setLang('zh')
