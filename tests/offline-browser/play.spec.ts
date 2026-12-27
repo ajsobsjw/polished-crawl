@@ -174,6 +174,8 @@ test('install, save, edit the local rc and resume without a connection', async (
   })
   const engineRequests: string[] = []
   context.on('request', req => { if (req.url().includes('/engine/')) engineRequests.push(req.url()) })
+  const compatibility = process.env.OFFLINE_TEST_ASYNCIFY === '1'
+  if (compatibility) await page.evaluate(() => sessionStorage.setItem('orbrun:offline-runtime', 'asyncify'))
   await page.goto(origin.url)
   await expect(page.getByRole('button', { name: 'Play Offline' })).toBeVisible()
   expect(engineRequests).toEqual([])
@@ -370,6 +372,6 @@ test('install, save, edit the local rc and resume without a connection', async (
   }
   const wasm = engineRequests.find(url => url.endsWith('/crawl.wasm'))
   expect(wasm).toBeDefined()
-  if (testInfo.project.name === 'firefox-asyncify') expect(wasm).toContain('/asyncify/')
+  if (compatibility || testInfo.project.name === 'firefox-asyncify') expect(wasm).toContain('/asyncify/')
   await testInfo.attach('runtime', { body: wasm!.includes('/asyncify/') ? 'Asyncify' : 'JSPI' })
 })

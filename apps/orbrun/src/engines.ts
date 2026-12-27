@@ -46,14 +46,18 @@ function checkSaveStorage(): Promise<void> {
   })
 }
 
+// Capture before navigation normalizes the URL.
+const forcedAsyncify = typeof location !== 'undefined' && (
+  new URLSearchParams(location.search).get('offlineRuntime') === 'asyncify' ||
+  sessionStorage.getItem('orbrun:offline-runtime') === 'asyncify'
+)
 let variant: Promise<EngineVariant> | undefined
 export function detectVariant(): Promise<EngineVariant> {
   return variant ??= new Promise<EngineVariant>((resolve, reject) => {
     const worker = new Worker(new URL('./engine-capability.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = e => {
       worker.terminate()
-      const compatible = new URLSearchParams(location.search).get('offlineRuntime') === 'asyncify'
-      resolve(compatible ? 'asyncify' : e.data)
+      resolve(forcedAsyncify ? 'asyncify' : e.data)
     }
     worker.onerror = () => { worker.terminate(); reject(new Error('This browser could not start the offline worker.')) }
   }).catch(error => { variant = undefined; throw error })
