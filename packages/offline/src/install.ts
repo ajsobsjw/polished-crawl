@@ -218,10 +218,10 @@ export class EngineStore {
   }
 
   /** Fetch the full published or archived manifest for an exact build to switch its runtime variant without changing engine version. */
-  private async upgradeToJspi(cache: Cache, build: EngineInfo): Promise<EngineInfo | null> {
+  private async switchRuntime(cache: Cache, build: EngineInfo, runtime: EngineVariant): Promise<EngineInfo | null> {
     const exact = buildOf(build)
     const direct = [this.read(RECORD + slotOf(build)), this.published.get(build.channel)].find(candidate =>
-      candidate && buildOf(candidate) === exact && candidate.variant === 'jspi')
+      candidate && buildOf(candidate) === exact && candidate.variant === runtime)
     if (direct) {
       try { await this.ensure(cache, direct); return direct }
       catch { return null }
@@ -234,9 +234,9 @@ export class EngineStore {
       const full = await res.json() as EngineInfo
       validateManifest(full, build.channel)
       if (buildOf(full) !== exact) return null
-      const jspi = selectVariant(full, 'jspi')
-      await this.ensure(cache, jspi)
-      return jspi
+      const selected = selectVariant(full, runtime)
+      await this.ensure(cache, selected)
+      return selected
     } catch { return null }
   }
 
@@ -312,16 +312,17 @@ export class EngineStore {
     build ??= current
     if (!build) throw new Error('Install this channel before playing.')
     const runtime = await this.o.variant()
+    const cache = await this.cache()
     if (!canRun(build, runtime)) {
       const exact = buildOf(build)
       const compatible = [current, this.published.get(build.channel)].find(candidate =>
         candidate && buildOf(candidate) === exact && canRun(candidate, runtime))
+        ?? (files.length && build.variants?.includes(runtime) ? await this.switchRuntime(cache, build, runtime) : null)
       if (!compatible) throw new Error('This browser needs the compatible runtime for this exact build. Reconnect and repair the channel. Your save is preserved.')
       build = compatible
     }
-    const cache = await this.cache()
     if (runtime === 'jspi' && build.variant === 'asyncify' && build.variants?.includes('jspi')) {
-      const upgraded = await this.upgradeToJspi(cache, build)
+      const upgraded = await this.switchRuntime(cache, build, runtime)
       if (upgraded) build = upgraded
     }
     if (build.variants) {

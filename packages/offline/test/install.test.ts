@@ -173,6 +173,24 @@ describe('explicit offline installs', () => {
     await resumed.release()
   })
 
+  it('recovers a JSPI save with Asyncify after the channel advances, only for an exact archive', async () => {
+    const f = fixture(), before = f.make('jspi')
+    const original = f.published.get('stable')!, slot = channelOf(original)
+    await before.refresh()
+    await before.install('stable')
+    const game = await before.prepare(slot, 'Player')
+    f.saves.add('/crawl-0.34')
+    await game.release()
+    const after = f.make('asyncify')
+    f.published.set('stable', manifest('stable', '3'))
+    await after.refresh()
+    await expect(after.prepare(slot, 'Player')).rejects.toThrow('exact build')
+    f.published.set('archive', original)
+    const resumed = await after.prepare(slot, 'Player')
+    expect(resumed.channel).toMatchObject({ build: slot.build, variant: 'asyncify' })
+    await resumed.release()
+  })
+
   it('repairs the same pinned build when the browser loses JSPI support', async () => {
     const f = fixture(), before = f.make('jspi')
     const slot = channelOf(f.published.get('stable')!)
